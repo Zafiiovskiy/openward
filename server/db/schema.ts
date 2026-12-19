@@ -1,0 +1,146 @@
+import type { Generated } from 'kysely'
+import type {
+  AdministrationId, AdmissionId, BedId, DrugId, MovementId, PatientId, RoomId, UserId, WardId,
+} from '#shared/ids'
+import type { RoomKind } from '#shared/types/board'
+
+/**
+ * Table types. Columns are only what code depends on (joins, constraints, totals, the journal).
+ * Everything else lives in each table's `fields` JSON column and is described by field definitions.
+ * Dates are ISO strings; booleans are 0/1 integers (SQLite).
+ */
+type Json = string
+type Flag = 0 | 1
+
+export type Role = 'nurse' | 'head_nurse' | 'doctor' | 'admin'
+export type MovementKind = 'receive' | 'administer' | 'correction' | 'adjust'
+
+export interface UsersTable {
+  id: UserId
+  name: string
+  login: string
+  password_hash: string | null
+  pin_hash: string | null
+  role: Role
+  extra_permissions: Json
+  active: Flag
+  created_at: string
+}
+
+export interface WardsTable {
+  id: WardId
+  name: string
+  floor_plan: Json | null
+  fields: Json
+}
+
+export interface RoomsTable {
+  id: RoomId
+  ward_id: WardId
+  name: string
+  kind: RoomKind
+  sort: number
+  shape: Json | null
+  fields: Json
+}
+
+export interface BedsTable {
+  id: BedId
+  room_id: RoomId
+  number: number
+  sort: number
+  in_use: Flag
+  x: number | null
+  y: number | null
+  rotation: number | null
+  fields: Json
+}
+
+export interface PatientsTable {
+  id: PatientId
+  history_no: string
+  last_name: string
+  first_name: string
+  patronymic: string | null
+  birth_date: string | null
+  fields: Json
+  created_at: string
+}
+
+export interface AdmissionsTable {
+  id: AdmissionId
+  patient_id: PatientId
+  bed_id: BedId
+  admitted_at: string
+  discharged_at: string | null
+  planned_discharge_on: string | null
+  isolation: Flag
+  fields: Json
+}
+
+export interface DrugsTable {
+  id: DrugId
+  name: string
+  detail: string
+  unit: string
+  min_stock: number
+  controlled: Flag
+  active: Flag
+  fields: Json
+}
+
+/** The ledger. Never updated or deleted: a mistake gets a correction row. */
+export interface StockMovementsTable {
+  id: MovementId
+  drug_id: DrugId
+  kind: MovementKind
+  quantity: number
+  batch: string | null
+  expires_on: string | null
+  source: string | null
+  document: string | null
+  administration_id: AdministrationId | null
+  user_id: UserId
+  created_at: string
+  fields: Json
+}
+
+/** One line of the journal: who gave what to whom, when. Append-only like the ledger. */
+export interface AdministrationsTable {
+  id: AdministrationId
+  admission_id: AdmissionId
+  bed_id: BedId
+  drug_id: DrugId
+  quantity: number
+  given_at: string
+  recorded_at: string
+  given_by: UserId
+  recorded_by: UserId
+  witness_id: UserId | null
+  corrects_id: AdministrationId | null
+  reason: string | null
+  fields: Json
+}
+
+export interface AuditLogTable {
+  id: Generated<number>
+  at: string
+  user_id: UserId | null
+  action: string
+  object: string
+  object_id: string
+  data: Json
+}
+
+export interface DB {
+  users: UsersTable
+  wards: WardsTable
+  rooms: RoomsTable
+  beds: BedsTable
+  patients: PatientsTable
+  admissions: AdmissionsTable
+  drugs: DrugsTable
+  stock_movements: StockMovementsTable
+  administrations: AdministrationsTable
+  audit_log: AuditLogTable
+}

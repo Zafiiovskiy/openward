@@ -1,0 +1,43 @@
+/* Generated from design-system/project/tokens.json by `npm run tokens`. Do not edit. */
+:root, [data-theme="day"] {
+  color-scheme: light;
+  --paper: #ffffff;
+  --sheet: #f3f3f1;
+  --raised: #ffffff;
+  --ink: #172033;
+  --ink-muted: #5b6475;
+  --line: #d6d9df;
+  --line-strong: #8a92a3;
+  --ballpoint: #2340a8;
+  --ballpoint-deep: #1a3088;
+  --on-ballpoint: #ffffff;
+  --ballpoint-soft: #e3e8fa;
+  --marigold: #f2a93b;
+  --on-marigold: #172033;
+  --marigold-ink: #8a5300;
+  --danger: #c2362b;
+  --danger-soft: #fbe5e2;
+  --focus: var(--ballpoint);
+  --shadow-sheet: 0 16px 40px rgba(23, 32, 51, 0.18);
+}
+
+[data-theme="night"] {
+  color-scheme: dark;
+  --paper: #10131a;
+  --sheet: #181c25;
+  --raised: #1f2430;
+  --ink: #e8ebf2;
+  --ink-muted: #9aa3b5;
+  --line: #2e3443;
+  --line-strong: #66708a;
+  --ballpoint: #8fa8ff;
+  --ballpoint-deep: #b3c3ff;
+  --on-ballpoint: #10131a;
+  --ballpoint-soft: #1e2a52;
+  --marigold: #f5b651;
+  --on-marigold: #10131a;
+  --marigold-ink: #f5b651;
+  --danger: #ff7a6e;
+  --danger-soft: #3a1a1a;
+  --shadow-sheet: 0 16px 40px rgba(0, 0, 0, 0.55);
+}

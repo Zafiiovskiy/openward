@@ -1,0 +1,59 @@
+<!-- @dsCard group="Ward" height=440 subtitle="Floor plan in centimetres, beds at real size" -->
+<!doctype html>
+<html lang="uk">
+<head><meta charset="utf-8"><title>Ward map</title></head>
+<body>
+<div class="ow-pad">
+<svg class="ow-map" viewBox="0 0 2400 1120" role="group" aria-label="План відділення, 5 поверх">
+<!-- sample ward: every unit is 1 cm; beds are 90 × 200 -->
+<defs><pattern id="ow-hatch-map" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="ow-hatch-bg" width="16" height="16"/><path class="ow-hatch-line" d="M0 0 V16" style="stroke-width:4"/></pattern></defs>
+<rect class="floor" x="0" y="0" width="2400" height="1120"/>
+<rect class="room" x="40" y="40" width="800" height="410"/>
+<rect class="room" x="840" y="40" width="400" height="410"/>
+<rect class="room" x="1240" y="40" width="680" height="410"/>
+<rect class="room" x="1920" y="40" width="440" height="410"/>
+<rect class="station" x="40" y="650" width="600" height="430"/>
+<rect class="room" x="640" y="650" width="720" height="430"/>
+<rect class="room" x="1360" y="650" width="1000" height="430"/>
+<rect class="door" x="140" y="642" width="380" height="16"/>
+<rect class="door" x="720" y="442" width="90" height="16"/><path class="swing" d="M720 450 L720 360 A90 90 0 0 1 810 450"/>
+<rect class="door" x="1120" y="442" width="90" height="16"/><path class="swing" d="M1120 450 L1120 360 A90 90 0 0 1 1210 450"/>
+<rect class="door" x="1800" y="442" width="90" height="16"/><path class="swing" d="M1800 450 L1800 360 A90 90 0 0 1 1890 450"/>
+<rect class="door" x="2240" y="442" width="90" height="16"/><path class="swing" d="M2240 450 L2240 360 A90 90 0 0 1 2330 450"/>
+<rect class="door" x="1240" y="642" width="90" height="16"/><path class="swing" d="M1240 650 L1240 740 A90 90 0 0 0 1330 650"/>
+<rect class="door" x="1380" y="642" width="90" height="16"/><path class="swing" d="M1380 650 L1380 740 A90 90 0 0 0 1470 650"/>
+<text class="label" x="70" y="425">Палата 512</text>
+<text class="label-sm" x="340" y="425">2 з 3</text>
+<text class="label" x="870" y="425">Бокс 514</text>
+<text class="label-sm" x="1090" y="425">1 з 1</text>
+<text class="label" x="1270" y="425">Палата 516</text>
+<text class="label-sm" x="1540" y="425">2 з 2</text>
+<text class="label" x="1950" y="425">Процедурна</text>
+<text class="label" x="70" y="740">Пост медсестри</text>
+<text class="label" x="670" y="710">Палата 513</text>
+<text class="label-sm" x="940" y="710">2 з 3</text>
+<text class="label" x="1390" y="710">Палата 515</text>
+<text class="label-sm" x="1660" y="710">3 з 4</text>
+<text class="label-sm" x="1200" y="565" text-anchor="middle">Коридор</text>
+<g role="button" tabindex="0" aria-label="Палата 512, ліжко 1, Коваленко О."><g transform="translate(110 70)"><rect class="bed-frame" x="0" y="0" width="90" height="200" rx="6"/><polygon class="blanket" points="0,54 58,54 90,86 90,200 0,200"/><polygon class="corner" points="58,54 90,54 90,86"/><rect class="bed-pillow" x="12" y="9" width="66" height="30" rx="6"/><path class="bed-fold" d="M0 54 H90 M58 54 L90 86"/></g><text class="bed-text" x="155" y="210" text-anchor="middle">К. О.</text></g>
+<g role="button" tabindex="0" aria-label="Палата 512, ліжко 2, Ткачук І., виписка сьогодні"><g transform="translate(340 70)"><rect class="bed-frame" x="0" y="0" width="90" height="200" rx="6"/><polygon class="blanket-leaving" points="0,54 58,54 90,86 90,200 0,200"/><polygon class="corner" points="58,54 90,54 90,86"/><rect class="bed-pillow" x="12" y="9" width="66" height="30" rx="6"/><path class="bed-fold" d="M0 54 H90 M58 54 L90 86"/></g><text class="bed-text-ink" x="385" y="210" text-anchor="middle">Т. І.</text></g>
+<g role="button" tabindex="0" aria-label="Палата 512, ліжко 3, вільне"><g transform="translate(570 70)"><rect class="bed-frame" x="0" y="0" width="90" height="200" rx="6"/><rect class="bed-pillow" x="12" y="9" width="66" height="30" rx="6"/><path class="bed-fold" d="M0 54 H90 M58 54 L90 86"/></g></g>
+<g role="button" tabindex="0" aria-label="Бокс 514, ліжко 1, Бондар С., ізоляція"><g transform="translate(995 70)"><path class="rail" d="M-14 34 V214 H104 V34"/><path class="rings" d="M-14 34 V214 H104 V34"/><rect class="bed-frame" x="0" y="0" width="90" height="200" rx="6"/><polygon class="blanket" points="0,54 58,54 90,86 90,200 0,200"/><polygon class="corner" points="58,54 90,54 90,86"/><rect class="bed-pillow" x="12" y="9" width="66" height="30" rx="6"/><path class="bed-fold" d="M0 54 H90 M58 54 L90 86"/></g><text class="bed-text" x="1040" y="210" text-anchor="middle">Б. С.</text></g>
+<g role="button" tabindex="0" aria-label="Палата 516, ліжко 1, Мельник Д."><g transform="translate(1380 70)"><rect class="bed-frame" x="0" y="0" width="90" height="200" rx="6"/><polygon class="blanket" points="0,54 58,54 90,86 90,200 0,200"/><polygon class="corner" points="58,54 90,54 90,86"/><rect class="bed-pillow" x="12" y="9" width="66" height="30" rx="6"/><path class="bed-fold" d="M0 54 H90 M58 54 L90 86"/></g><text class="bed-text" x="1425" y="210" text-anchor="middle">М. Д.</text></g>
+<g role="button" tabindex="0" aria-label="Палата 516, ліжко 2, Шевчук А."><g transform="translate(1620 70)"><rect class="bed-frame" x="0" y="0" width="90" height="200" rx="6"/><polygon class="blanket" points="0,54 58,54 90,86 90,200 0,200"/><polygon class="corner" points="58,54 90,54 90,86"/><rect class="bed-pillow" x="12" y="9" width="66" height="30" rx="6"/><path class="bed-fold" d="M0 54 H90 M58 54 L90 86"/></g><text class="bed-text" x="1665" y="210" text-anchor="middle">Ш. А.</text></g>
+<g role="button" tabindex="0" aria-label="Палата 513, ліжко 1, Лисенко В."><g transform="translate(810 1050) rotate(180)"><rect class="bed-frame" x="0" y="0" width="90" height="200" rx="6"/><polygon class="blanket" points="0,54 58,54 90,86 90,200 0,200"/><polygon class="corner" points="58,54 90,54 90,86"/><rect class="bed-pillow" x="12" y="9" width="66" height="30" rx="6"/><path class="bed-fold" d="M0 54 H90 M58 54 L90 86"/></g><text class="bed-text" x="765" y="930" text-anchor="middle">Л. В.</text></g>
+<g role="button" tabindex="0" aria-label="Палата 513, ліжко 2, вільне"><g transform="translate(1040 1050) rotate(180)"><rect class="bed-frame" x="0" y="0" width="90" height="200" rx="6"/><rect class="bed-pillow" x="12" y="9" width="66" height="30" rx="6"/><path class="bed-fold" d="M0 54 H90 M58 54 L90 86"/></g></g>
+<g role="button" tabindex="0" aria-label="Палата 513, ліжко 3, Гнатюк М."><g transform="translate(1270 1050) rotate(180)"><rect class="bed-frame" x="0" y="0" width="90" height="200" rx="6"/><polygon class="blanket" points="0,54 58,54 90,86 90,200 0,200"/><polygon class="corner" points="58,54 90,54 90,86"/><rect class="bed-pillow" x="12" y="9" width="66" height="30" rx="6"/><path class="bed-fold" d="M0 54 H90 M58 54 L90 86"/></g><text class="bed-text" x="1225" y="930" text-anchor="middle">Г. М.</text></g>
+<g role="button" tabindex="0" aria-label="Палата 515, ліжко 1, Павленко Н."><g transform="translate(1550 1050) rotate(180)"><rect class="bed-frame" x="0" y="0" width="90" height="200" rx="6"/><polygon class="blanket" points="0,54 58,54 90,86 90,200 0,200"/><polygon class="corner" points="58,54 90,54 90,86"/><rect class="bed-pillow" x="12" y="9" width="66" height="30" rx="6"/><path class="bed-fold" d="M0 54 H90 M58 54 L90 86"/></g><text class="bed-text" x="1505" y="930" text-anchor="middle">П. Н.</text></g>
+<g role="button" tabindex="0" aria-label="Палата 515, ліжко 2, Руденко Т."><g transform="translate(1790 1050) rotate(180)"><rect class="bed-frame" x="0" y="0" width="90" height="200" rx="6"/><polygon class="blanket" points="0,54 58,54 90,86 90,200 0,200"/><polygon class="corner" points="58,54 90,54 90,86"/><rect class="bed-pillow" x="12" y="9" width="66" height="30" rx="6"/><path class="bed-fold" d="M0 54 H90 M58 54 L90 86"/></g><text class="bed-text" x="1745" y="930" text-anchor="middle">Р. Т.</text></g>
+<g role="button" tabindex="0" aria-label="Палата 515, ліжко 3, Савчук Я., виписка сьогодні"><g transform="translate(2030 1050) rotate(180)"><rect class="bed-frame" x="0" y="0" width="90" height="200" rx="6"/><polygon class="blanket-leaving" points="0,54 58,54 90,86 90,200 0,200"/><polygon class="corner" points="58,54 90,54 90,86"/><rect class="bed-pillow" x="12" y="9" width="66" height="30" rx="6"/><path class="bed-fold" d="M0 54 H90 M58 54 L90 86"/></g><text class="bed-text-ink" x="1985" y="930" text-anchor="middle">С. Я.</text></g>
+<g role="button" tabindex="0" aria-label="Палата 515, ліжко 4, вільне"><g transform="translate(2270 1050) rotate(180)"><rect class="bed-frame" x="0" y="0" width="90" height="200" rx="6"/><rect class="bed-pillow" x="12" y="9" width="66" height="30" rx="6"/><path class="bed-fold" d="M0 54 H90 M58 54 L90 86"/></g></g>
+</svg>
+</div>
+<script>
+document.querySelectorAll('.ow-map g[tabindex]').forEach(function (g) {
+  g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); g.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
+});
+</script>
+</body>
+</html>

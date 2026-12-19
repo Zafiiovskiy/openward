@@ -1,0 +1,66 @@
+<!-- @dsCard height=288 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OpenWard</title>
+<style>
+  html, body { margin:0; height:100%; }
+  body { background:var(--paper); color:var(--ink); font-family:var(--font-sans); overflow:hidden; }
+  .cover { position:relative; height:288px; overflow:hidden; }
+  .art { position:absolute; top:0; left:480px; width:480px; height:288px; overflow:hidden; }
+  .art svg { display:block; width:480px; height:288px; }
+  .slab { fill:var(--ballpoint); rx:var(--radius-bed); }
+  .tint { fill:var(--ballpoint-soft); rx:var(--radius-bed); }
+  .deep { fill:var(--ink); rx:var(--radius-bed); }
+  .gold { fill:var(--marigold); rx:var(--radius-sm); }
+  .fr { fill:var(--raised); stroke:var(--ink); stroke-width:1.5; rx:var(--radius-sm); }
+  .pil { fill:none; stroke:var(--ink); stroke-width:1.2; rx:2px; }
+  .ln { fill:none; stroke:var(--ink); stroke-width:1.2; }
+  .fillb { fill:var(--ballpoint); }
+  .fillm { fill:var(--marigold); }
+  .frcut { fill:none; stroke:var(--ballpoint-soft); stroke-width:1.5; rx:var(--radius-sm); }
+  .pilcut { fill:none; stroke:var(--ballpoint-soft); stroke-width:1.2; rx:2px; }
+  .lncut { fill:none; stroke:var(--ballpoint-soft); stroke-width:1.2; }
+  .words { position:absolute; left:var(--space-6); right:var(--space-6); bottom:var(--space-6); max-width:440px; }
+  .name { margin:0; font-size:88px; line-height:.92; font-weight:600; letter-spacing:-.02em; color:var(--ink); }
+  .tag { margin:var(--space-3) 0 0 4px; font-size:14px; line-height:20px; color:var(--ink-muted); }
+</style>
+</head>
+<body>
+<div class="cover">
+<div class="art" aria-hidden="true">
+<svg viewBox="0 0 480 288" width="480" height="288">
+<!--
+  blocks      ballpoint 144x240 slab bled off the top (the pen, the brand) · ballpoint-soft 144x184 tint · ink 160x216 bleeding off the right · marigold 64x24 once (attention, used sparingly)
+  arrangement one tall ballpoint slab with satellites, bottoms on one line space-6 above the edge, space-4 gutters
+  pattern     literal motif: the floor-plan bed symbol, from "The bed is the button": a ward of 12 beds on the tint (blanket filled = occupied, lines only = free, one marigold = isolation), two drawn into the slab in ballpoint-soft
+  scales      sides in space-2 multiples; gutters space-4; bed pitch 32 x 56; corners radius-bed on blocks, radius-sm on beds and the marigold tag
+-->
+<rect class="slab" x="16" y="-16" width="144" height="240" rx="12"/>
+<rect class="gold" x="16" y="240" width="64" height="24" rx="4"/>
+<rect class="tint" x="176" y="80" width="144" height="184" rx="12"/>
+<rect class="deep" x="336" y="48" width="160" height="216" rx="12"/>
+<rect class="fr" x="188" y="96" width="24" height="44"/><polygon class="fillb" points="188,109 203,109 212,118 212,140 188,140"/><rect class="pil" x="192" y="99" width="16" height="6"/><path class="ln" d="M188 109 H212 M203 109 L212 118"/>
+<rect class="fr" x="220" y="96" width="24" height="44"/><polygon class="fillb" points="220,109 235,109 244,118 244,140 220,140"/><rect class="pil" x="224" y="99" width="16" height="6"/><path class="ln" d="M220 109 H244 M235 109 L244 118"/>
+<rect class="fr" x="252" y="96" width="24" height="44"/><rect class="pil" x="256" y="99" width="16" height="6"/><path class="ln" d="M252 109 H276 M267 109 L276 118"/>
+<rect class="fr" x="284" y="96" width="24" height="44"/><polygon class="fillb" points="284,109 299,109 308,118 308,140 284,140"/><rect class="pil" x="288" y="99" width="16" height="6"/><path class="ln" d="M284 109 H308 M299 109 L308 118"/>
+<rect class="fr" x="188" y="152" width="24" height="44"/><polygon class="fillb" points="188,165 203,165 212,174 212,196 188,196"/><rect class="pil" x="192" y="155" width="16" height="6"/><path class="ln" d="M188 165 H212 M203 165 L212 174"/>
+<rect class="fr" x="220" y="152" width="24" height="44"/><polygon class="fillm" points="220,165 235,165 244,174 244,196 220,196"/><rect class="pil" x="224" y="155" width="16" height="6"/><path class="ln" d="M220 165 H244 M235 165 L244 174"/>
+<rect class="fr" x="252" y="152" width="24" height="44"/><polygon class="fillb" points="252,165 267,165 276,174 276,196 252,196"/><rect class="pil" x="256" y="155" width="16" height="6"/><path class="ln" d="M252 165 H276 M267 165 L276 174"/>
+<rect class="fr" x="284" y="152" width="24" height="44"/><rect class="pil" x="288" y="155" width="16" height="6"/><path class="ln" d="M284 165 H308 M299 165 L308 174"/>
+<rect class="fr" x="188" y="208" width="24" height="44"/><rect class="pil" x="192" y="211" width="16" height="6"/><path class="ln" d="M188 221 H212 M203 221 L212 230"/>
+<rect class="fr" x="220" y="208" width="24" height="44"/><polygon class="fillb" points="220,221 235,221 244,230 244,252 220,252"/><rect class="pil" x="224" y="211" width="16" height="6"/><path class="ln" d="M220 221 H244 M235 221 L244 230"/>
+<rect class="fr" x="252" y="208" width="24" height="44"/><polygon class="fillb" points="252,221 267,221 276,230 276,252 252,252"/><rect class="pil" x="256" y="211" width="16" height="6"/><path class="ln" d="M252 221 H276 M267 221 L276 230"/>
+<rect class="fr" x="284" y="208" width="24" height="44"/><polygon class="fillb" points="284,221 299,221 308,230 308,252 284,252"/><rect class="pil" x="288" y="211" width="16" height="6"/><path class="ln" d="M284 221 H308 M299 221 L308 230"/>
+<rect class="frcut" x="40" y="150" width="24" height="44"/><rect class="pilcut" x="44" y="153" width="16" height="6"/><path class="lncut" d="M40 163 H64 M55 163 L64 172"/>
+<rect class="frcut" x="72" y="150" width="24" height="44"/><rect class="pilcut" x="76" y="153" width="16" height="6"/><path class="lncut" d="M72 163 H96 M87 163 L96 172"/>
+</svg>
+</div>
+<div class="words">
+<h1 class="name">OpenWard</h1>
+<p class="tag">Beds and drug write-offs for one hospital ward.</p>
+</div>
+</div>
+</body>
+</html>

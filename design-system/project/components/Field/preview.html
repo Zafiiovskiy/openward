@@ -1,0 +1,41 @@
+<!-- @dsCard group="Controls" height=420 subtitle="Custom fields with validation and conditional visibility" -->
+<!doctype html>
+<html lang="uk">
+<head><meta charset="utf-8"><title>Field</title></head>
+<body>
+<div class="ow-pad" style="display:grid;gap:var(--space-6)">
+  <div class="ow-field">
+    <label class="ow-label" for="f-dx">Діагноз</label>
+    <select class="ow-select" id="f-dx">
+      <option value="ALL" selected>ГЛЛ, гострий лімфобластний лейкоз</option>
+      <option value="AML">ГМЛ, гострий мієлоїдний лейкоз</option>
+      <option value="NB">Нейробластома</option>
+    </select>
+  </div>
+  <div class="ow-field" id="f-proto-wrap" data-error>
+    <label class="ow-label" for="f-proto">Протокол <small>обовʼязкове</small></label>
+    <select class="ow-select" id="f-proto" aria-describedby="f-proto-err f-proto-why">
+      <option value="" selected>Не вибрано</option>
+      <option>ALL IC-BFM 2009</option>
+      <option>AIEOP-BFM ALL 2017</option>
+    </select>
+    <p class="ow-error" id="f-proto-err">Оберіть протокол, щоб зберегти госпіталізацію.</p>
+    <p class="ow-why" id="f-proto-why">Показується, коли діагноз ГЛЛ або ГМЛ</p>
+  </div>
+  <div class="ow-field">
+    <label class="ow-label" for="f-weight">Вага, кг</label>
+    <input class="ow-input ow-num" id="f-weight" inputmode="decimal" value="18,4" aria-describedby="f-weight-h">
+    <p class="ow-help" id="f-weight-h">Від 2 до 150 кг. Потрібна для розрахунку доз.</p>
+  </div>
+</div>
+<script>
+{
+  const dx = document.getElementById('f-dx'), wrap = document.getElementById('f-proto-wrap'), proto = document.getElementById('f-proto');
+  const sync = () => { wrap.hidden = !['ALL', 'AML'].includes(dx.value); };
+  dx.addEventListener('change', sync);
+  proto.addEventListener('change', () => { if (proto.value) wrap.removeAttribute('data-error'); else wrap.setAttribute('data-error', ''); document.getElementById('f-proto-err').hidden = !!proto.value; });
+  sync();
+}
+</script>
+</body>
+</html>

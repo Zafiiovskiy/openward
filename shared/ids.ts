@@ -1,0 +1,49 @@
+/**
+ * Prefixed, time-sortable ids: `pat_0193f2c4a1b07c3e9a5d4f6b8e2c1a07`.
+ * The prefix says what the id points at; the branded type stops a bed id
+ * being passed where a patient id is expected.
+ */
+const PREFIX = {
+  user: 'usr',
+  ward: 'wrd',
+  room: 'rom',
+  bed: 'bed',
+  patient: 'pat',
+  admission: 'adm',
+  drug: 'drg',
+  movement: 'mov',
+  administration: 'adn',
+  field: 'fld',
+  audit: 'aud',
+} as const
+
+export type Entity = keyof typeof PREFIX
+
+declare const brand: unique symbol
+export type Id<E extends Entity> = string & { readonly [brand]: E }
+
+export type UserId = Id<'user'>
+export type WardId = Id<'ward'>
+export type RoomId = Id<'room'>
+export type BedId = Id<'bed'>
+export type PatientId = Id<'patient'>
+export type AdmissionId = Id<'admission'>
+export type DrugId = Id<'drug'>
+export type MovementId = Id<'movement'>
+export type AdministrationId = Id<'administration'>
+
+const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+
+/** UUIDv7 layout without dashes: 48-bit millisecond timestamp, then randomness. */
+function uuidv7(): string {
+  const random = globalThis.crypto.getRandomValues(new Uint8Array(10))
+  return Date.now().toString(16).padStart(12, '0') + hex(random)
+}
+
+export function newId<E extends Entity>(entity: E): Id<E> {
+  return `${PREFIX[entity]}_${uuidv7()}` as Id<E>
+}
+
+export function isId<E extends Entity>(entity: E, value: unknown): value is Id<E> {
+  return typeof value === 'string' && /^[a-z]{3}_[0-9a-f]{32}$/.test(value) && value.startsWith(`${PREFIX[entity]}_`)
+}

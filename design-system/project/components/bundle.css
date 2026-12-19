@@ -1,0 +1,135 @@
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap");
+
+/* OpenWard component styles. Every value comes from tokens.css. Prefix: ow- */
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font-sans); font-size: 17px; line-height: 26px; background: var(--paper); color: var(--ink); -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.ow-pad { padding: var(--space-6); }
+.ow-row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.ow-num { font-variant-numeric: tabular-nums; }
+
+/* Button */
+.ow-btn { font: inherit; font-size: 17px; font-weight: 600; line-height: 1.1; min-height: var(--control-h); padding: 0 var(--space-6); border-radius: var(--radius-md); border: 2px solid var(--line-strong); background: var(--raised); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.ow-btn:hover { border-color: var(--ink); }
+.ow-btn-primary { background: var(--ballpoint); border-color: var(--ballpoint); color: var(--on-ballpoint); }
+.ow-btn-primary:hover { background: var(--ballpoint-deep); border-color: var(--ballpoint-deep); }
+.ow-btn-quiet { background: transparent; border-color: transparent; color: var(--ballpoint); }
+.ow-btn-quiet:hover { background: var(--ballpoint-soft); border-color: transparent; }
+.ow-btn-danger { color: var(--danger); border-color: var(--danger); }
+.ow-btn-danger:hover { background: var(--danger-soft); border-color: var(--danger); }
+.ow-btn-compact { min-height: var(--control-h-compact); padding: 0 var(--space-4); font-size: 15px; }
+.ow-btn[disabled] { opacity: .45; cursor: not-allowed; }
+
+/* Bed: the architect's plan symbol, 1px per cm of a 90 × 200 cm bed. Frame, pillow, blanket line with a turned-down corner. */
+.ow-bed { appearance: none; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; width: 120px; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; border-radius: var(--radius-md); }
+.ow-bed svg { display: block; width: 114px; height: 224px; overflow: visible; }
+.ow-bed .frame { fill: var(--raised); stroke: var(--ink); stroke-width: 2; }
+.ow-bed .pillow { fill: var(--raised); stroke: var(--ink); stroke-width: 1.5; }
+.ow-bed .fold { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.ow-bed .blanket { fill: var(--ballpoint); }
+.ow-bed .corner { fill: var(--ballpoint-soft); }
+.ow-bed .cross { fill: none; stroke: var(--line-strong); stroke-width: 1.5; }
+.ow-bed .ring { fill: none; stroke: var(--ballpoint); stroke-width: 3; }
+.ow-bed .rail { fill: none; stroke: var(--marigold); stroke-width: 2.5; }
+.ow-bed .rings { fill: none; stroke: var(--marigold); stroke-width: 8; stroke-linecap: round; stroke-dasharray: 0 14; }
+.ow-bed .blanket, .ow-bed .corner, .ow-bed .cross, .ow-bed .ring, .ow-bed .rail, .ow-bed .rings { display: none; }
+.ow-bed[data-state="occupied"] :is(.blanket, .corner), .ow-bed[data-state="isolation"] :is(.blanket, .corner, .rail, .rings), .ow-bed[data-state="leaving"] :is(.blanket, .corner), .ow-bed[aria-pressed="true"] .ring { display: inline; }
+.ow-bed[data-state="leaving"] .blanket { fill: url(#ow-hatch); }
+.ow-bed[data-state="closed"] { cursor: default; }
+.ow-bed[data-state="closed"] .frame { fill: var(--sheet); }
+.ow-bed[data-state="closed"] .cross { display: inline; }
+.ow-bed[data-state="closed"] :is(.pillow, .fold) { display: none; }
+.ow-bed:not([disabled]):hover .frame { stroke: var(--ballpoint); }
+.ow-bed-text { display: flex; flex-direction: column; gap: 1px; }
+.ow-bed-name { font-size: 15px; line-height: 20px; font-weight: 600; }
+.ow-bed-hist { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.ow-bed-state { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--ink-muted); }
+.ow-bed[data-state="free"] .ow-bed-name, .ow-bed[data-state="closed"] .ow-bed-name { color: var(--ink-muted); }
+.ow-bed[data-state="isolation"] .ow-bed-state { color: var(--marigold-ink); }
+.ow-bed[data-state="leaving"] .ow-bed-state, .ow-bed[aria-pressed="true"] .ow-bed-state { color: var(--ballpoint); }
+.ow-hatch-bg { fill: var(--ballpoint-soft); }
+.ow-hatch-line { stroke: var(--ballpoint); stroke-width: 2; }
+
+/* Room: drawn as a plan, with walls, a window on the outer wall and a door to the corridor */
+.ow-room { display: flex; flex-direction: column; gap: var(--space-3); }
+.ow-room-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
+.ow-room-name { margin: 0; font-size: 20px; line-height: 26px; font-weight: 600; }
+.ow-room-count { font-size: 14px; line-height: 18px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.ow-room-tag { font-size: 13px; line-height: 18px; font-weight: 500; padding: 1px var(--space-2); border-radius: var(--radius-sm); background: var(--marigold); color: var(--on-marigold); }
+.ow-room-plan { position: relative; display: flex; flex-wrap: wrap; gap: var(--space-6) 20px; padding: 26px 26px 92px; background: var(--raised); border: 10px solid var(--ink); }
+.ow-room-window { position: absolute; top: -10px; left: 36px; width: 128px; height: 10px; box-sizing: border-box; background: var(--raised); border-block: 2px solid var(--ink); }
+.ow-room-door { position: absolute; bottom: -10px; right: 30px; width: 72px; height: 82px; }
+.ow-room-door .gap { fill: var(--raised); }
+.ow-room-door .swing { fill: none; stroke: var(--line-strong); stroke-width: 1.5; }
+
+/* Ward map: SVG, units are centimetres; beds use the same plan symbol */
+.ow-map { display: block; width: 100%; height: auto; }
+.ow-map .floor { fill: var(--sheet); }
+.ow-map .room { fill: var(--raised); stroke: var(--ink); stroke-width: 12; }
+.ow-map .station { fill: var(--ballpoint-soft); stroke: var(--ink); stroke-width: 12; }
+.ow-map .door { fill: var(--sheet); }
+.ow-map .swing { fill: none; stroke: var(--line-strong); stroke-width: 4; }
+.ow-map .label { fill: var(--ink); font-family: var(--font-sans); font-size: 44px; font-weight: 600; }
+.ow-map .label-sm { fill: var(--ink-muted); font-family: var(--font-sans); font-size: 34px; }
+.ow-map .bed-frame { fill: var(--raised); stroke: var(--ink); stroke-width: 4; }
+.ow-map .bed-pillow { fill: var(--raised); stroke: var(--ink); stroke-width: 3; }
+.ow-map .bed-fold { fill: none; stroke: var(--ink); stroke-width: 3; }
+.ow-map .blanket { fill: var(--ballpoint); }
+.ow-map .blanket-leaving { fill: url(#ow-hatch-map); }
+.ow-map .corner { fill: var(--ballpoint-soft); }
+.ow-map .rail { fill: none; stroke: var(--marigold); stroke-width: 5; }
+.ow-map .rings { fill: none; stroke: var(--marigold); stroke-width: 14; stroke-linecap: round; stroke-dasharray: 0 26; }
+.ow-map .bed-text { fill: var(--on-ballpoint); font-family: var(--font-sans); font-size: 26px; font-weight: 600; }
+.ow-map .bed-text-ink { fill: var(--ink); font-family: var(--font-sans); font-size: 26px; font-weight: 600; paint-order: stroke; stroke: var(--ballpoint-soft); stroke-width: 8px; }
+.ow-map g[tabindex] { cursor: pointer; outline: none; }
+.ow-map g[tabindex]:focus-visible .bed-frame { stroke: var(--focus); stroke-width: 10; }
+
+/* Write-off sheet: opens from a bed */
+.ow-sheet { max-width: 560px; border: 2px solid var(--line); border-radius: var(--radius-lg); background: var(--raised); box-shadow: var(--shadow-sheet); display: grid; }
+.ow-sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); padding: var(--space-6) var(--space-6) var(--space-4); border-bottom: 2px solid var(--line); }
+.ow-sheet-title { margin: 0; font-size: 26px; line-height: 32px; font-weight: 600; }
+.ow-sheet-meta { margin: var(--space-1) 0 0; font-size: 15px; line-height: 22px; color: var(--ink-muted); }
+.ow-sheet-body { padding: var(--space-6); display: grid; gap: var(--space-6); }
+.ow-sheet-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-6) var(--space-6); border-top: 2px solid var(--line); }
+.ow-sheet-foot .ow-sign { margin: 0 auto 0 0; font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+.ow-sign b { font-weight: 400; font-style: italic; color: var(--ballpoint); }
+.ow-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-2); }
+.ow-pick { font: inherit; text-align: left; min-height: 64px; padding: var(--space-2) var(--space-3); border: 2px solid var(--line-strong); border-radius: var(--radius-md); background: var(--raised); color: var(--ink); cursor: pointer; display: grid; align-content: center; }
+.ow-pick b { font-size: 15px; line-height: 20px; font-weight: 600; }
+.ow-pick span { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.ow-pick[aria-pressed="true"] { border-color: var(--ballpoint); background: var(--ballpoint-soft); }
+.ow-pick:hover { border-color: var(--ink); }
+.ow-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-6); }
+.ow-step { display: inline-grid; grid-template-columns: var(--control-h) 72px var(--control-h); height: var(--control-h); border: 2px solid var(--line-strong); border-radius: var(--radius-md); overflow: hidden; }
+.ow-step button { font: inherit; font-size: 24px; border: 0; background: var(--sheet); color: var(--ink); cursor: pointer; }
+.ow-step button:hover { background: var(--ballpoint-soft); }
+.ow-step output { display: grid; place-items: center; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; border-inline: 2px solid var(--line); }
+
+/* Field */
+.ow-field { display: grid; gap: var(--space-2); max-width: 420px; }
+.ow-label { font-size: 14px; line-height: 18px; font-weight: 500; display: flex; gap: var(--space-2); align-items: baseline; }
+.ow-label small { font-size: 13px; font-weight: 400; color: var(--ink-muted); }
+.ow-input, .ow-select { font: inherit; font-size: 17px; min-height: var(--control-h); width: 100%; padding: 0 var(--space-3); border: 2px solid var(--line-strong); border-radius: var(--radius-md); background: var(--raised); color: var(--ink); }
+.ow-input::placeholder { color: var(--ink-muted); }
+.ow-help { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.ow-field[data-error] .ow-input, .ow-field[data-error] .ow-select { border-color: var(--danger); }
+.ow-error { margin: 0; font-size: 14px; line-height: 20px; color: var(--danger); font-weight: 500; }
+.ow-why { margin: 0; font-size: 13px; line-height: 18px; color: var(--marigold-ink); }
+.ow-field[hidden] { display: none; }
+
+/* Journal: the paper journal's columns, ruled like the page */
+.ow-scroll { overflow-x: auto; }
+.ow-journal { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 15px; line-height: 22px; font-variant-numeric: tabular-nums; }
+.ow-journal th { text-align: left; font-size: 14px; line-height: 18px; font-weight: 500; color: var(--ink-muted); background: var(--sheet); padding: var(--space-2) var(--space-3); border-bottom: 2px solid var(--line-strong); }
+.ow-journal td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); vertical-align: top; }
+.ow-journal td.q { text-align: right; white-space: nowrap; }
+.ow-journal td.sig { font-style: italic; color: var(--ballpoint); white-space: nowrap; }
+.ow-journal tr.corrected td { color: var(--ink-muted); }
+.ow-journal tr.corrected td.q { text-decoration: line-through; }
+.ow-journal tr.correction td { background: var(--ballpoint-soft); }
+.ow-journal .fix { display: inline-block; margin-bottom: var(--space-1); font-size: 13px; line-height: 18px; font-weight: 500; padding: 0 var(--space-2); border-radius: var(--radius-sm); background: var(--marigold); color: var(--on-marigold); }
+.ow-journal .why { display: block; font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.ow-journal tr.correction .why { color: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

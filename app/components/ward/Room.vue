@@ -1,0 +1,50 @@
+<script setup lang="ts">
+import type { BoardBed, BoardRoom } from '#shared/types/board'
+
+/** A room drawn as a small floor plan: walls, a window, a door, and its beds in order. */
+const { room, selectedBedId = null } = defineProps<{ room: BoardRoom; selectedBedId?: string | null }>()
+const emit = defineEmits<{ select: [bed: BoardBed] }>()
+
+const label = (bed: BoardBed) => {
+  const who = bed.patient ? `${bed.patient.shortName}, історія ${bed.patient.historyNo}` : BED_STATE_LABEL[bed.state]
+  const extra = bed.patient && bed.state !== 'occupied' ? `, ${BED_STATE_LABEL[bed.state]}` : ''
+  return `${room.name}, ліжко ${bed.number}, ${who}${extra}`
+}
+</script>
+
+<template>
+  <section :aria-label="room.name" class="flex flex-col gap-2.5">
+    <div class="flex items-baseline gap-2.5">
+      <h2 class="text-lg leading-6 font-semibold">{{ room.name }}</h2>
+      <span class="text-sm text-muted">{{ room.taken }} з {{ room.open }}</span>
+    </div>
+    <div class="relative flex gap-3 border-8 border-ink bg-raised px-[18px] pt-[18px] pb-[60px]">
+      <span aria-hidden="true" class="absolute -top-2 left-7 h-2 w-24 border-y-2 border-ink bg-raised" />
+      <svg aria-hidden="true" width="52" height="60" viewBox="0 0 52 60" class="absolute right-5 -bottom-2">
+        <rect x="0" y="52" width="52" height="8" fill="var(--raised)" />
+        <path d="M51 52 V1 A51 51 0 0 1 0 52" fill="none" stroke="var(--line-strong)" stroke-width="1.5" />
+      </svg>
+      <button
+        v-for="bed in room.beds"
+        :key="bed.id"
+        type="button"
+        class="group flex w-22 flex-col items-center gap-1.5 text-center disabled:cursor-default"
+        :aria-label="label(bed)"
+        :aria-pressed="bed.id === selectedBedId"
+        :disabled="bed.state === 'closed'"
+        @click="emit('select', bed)"
+      >
+        <WardBed :state="bed.state" :number="bed.number" :selected="bed.id === selectedBedId" />
+        <span class="flex flex-col">
+          <span class="text-sm leading-[18px] font-semibold" :class="!bed.patient && 'text-muted'">{{ bed.patient?.shortName ?? (bed.state === 'free' ? 'Вільне' : 'Закрите') }}</span>
+          <span v-if="bed.patient" class="text-[13px] leading-[18px] text-muted">{{ bed.patient.historyNo }}</span>
+          <span v-if="bed.state === 'isolation' || bed.state === 'leaving' || bed.state === 'closed'" class="text-[13px] leading-[18px] font-medium" :class="bed.state === 'isolation' ? 'text-mari-ink' : bed.state === 'leaving' ? 'text-bp' : 'text-muted'">{{ BED_STATE_LABEL[bed.state] }}</span>
+        </span>
+      </button>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.group:not(:disabled):hover :deep(.frame) { stroke: var(--ballpoint); }
+</style>

@@ -1,0 +1,66 @@
+<!-- @dsCard group="Journal" height=640 subtitle="Opens when a nurse clicks an occupied bed" -->
+<!doctype html>
+<html lang="uk">
+<head><meta charset="utf-8"><title>Write-off sheet</title></head>
+<body>
+<div class="ow-pad">
+<section class="ow-sheet" aria-labelledby="wo-title">
+  <header class="ow-sheet-head">
+    <div>
+      <h2 class="ow-sheet-title" id="wo-title">Коваленко Олена</h2>
+      <p class="ow-sheet-meta">Історія <span class="ow-num">1482</span><br>Палата 512, ліжко 1</p>
+    </div>
+    <button class="ow-btn ow-btn-quiet ow-btn-compact" type="button">Закрити</button>
+  </header>
+  <div class="ow-sheet-body">
+    <div class="ow-field" style="max-width:none">
+      <label class="ow-label" for="wo-drug">Препарат</label>
+      <input class="ow-input" id="wo-drug" type="search" placeholder="Почніть вводити назву" autocomplete="off">
+      <p class="ow-help">Нещодавно для цієї пацієнтки</p>
+      <div class="ow-picks" id="wo-picks">
+        <button class="ow-pick" type="button" aria-pressed="true" data-unit="amp"><b>Ондансетрон</b><span>8 мг, ампула</span></button>
+        <button class="ow-pick" type="button" data-unit="amp"><b>Метамізол натрію</b><span>500 мг/мл, ампула</span></button>
+        <button class="ow-pick" type="button" data-unit="vial"><b>Натрію хлорид 0,9%</b><span>250 мл, флакон</span></button>
+      </div>
+    </div>
+    <div class="ow-pair">
+      <div class="ow-field">
+        <span class="ow-label" id="wo-qty-l">Кількість</span>
+        <div class="ow-step" role="group" aria-labelledby="wo-qty-l">
+          <button type="button" id="wo-minus" aria-label="Менше">−</button>
+          <output id="wo-qty" aria-live="polite">2</output>
+          <button type="button" id="wo-plus" aria-label="Більше">+</button>
+        </div>
+        <p class="ow-help">На складі відділення: <span class="ow-num" id="wo-stock">38</span></p>
+      </div>
+      <div class="ow-field">
+        <label class="ow-label" for="wo-time">Час введення</label>
+        <input class="ow-input ow-num" id="wo-time" type="time" value="14:20">
+        <p class="ow-help">Запис буде о 14:32. Обидва часи потраплять у журнал.</p>
+      </div>
+    </div>
+  </div>
+  <footer class="ow-sheet-foot">
+    <p class="ow-sign">Підписує <b>Петренко О. В.</b><br>PIN підтвердить підпис</p>
+    <button class="ow-btn" type="button">Скасувати</button>
+    <button class="ow-btn ow-btn-primary" type="button" id="wo-go">Списати 2 ампули</button>
+  </footer>
+</section>
+</div>
+<script>
+{
+  const forms = { amp: ['ампулу', 'ампули', 'ампул'], vial: ['флакон', 'флакони', 'флаконів'] };
+  const plural = (n, f) => { const t = n % 10, h = n % 100; return t === 1 && h !== 11 ? f[0] : t >= 2 && t <= 4 && (h < 12 || h > 14) ? f[1] : f[2]; };
+  const qty = document.getElementById('wo-qty'), go = document.getElementById('wo-go');
+  let n = 2, unit = 'amp';
+  const draw = () => { qty.textContent = n; go.textContent = 'Списати ' + n + ' ' + plural(n, forms[unit]); };
+  document.getElementById('wo-minus').onclick = () => { if (n > 1) { n--; draw(); } };
+  document.getElementById('wo-plus').onclick = () => { n++; draw(); };
+  document.querySelectorAll('#wo-picks .ow-pick').forEach(p => p.onclick = () => {
+    document.querySelectorAll('#wo-picks .ow-pick').forEach(o => o.setAttribute('aria-pressed', 'false'));
+    p.setAttribute('aria-pressed', 'true'); unit = p.dataset.unit; draw();
+  });
+}
+</script>
+</body>
+</html>

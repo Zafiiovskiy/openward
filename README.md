@@ -1,0 +1,52 @@
+# OpenWard
+
+A bed board and drug write-off journal for one hospital ward.
+
+- **Bed board.** See which beds are taken and by whom, as rooms, a floor plan or a list.
+- **Drug write-offs.** Click a bed, pick the drug and the quantity, sign with a PIN. The paper journal's columns, without the rewriting.
+- **Ward stock.** What came in, what was given, what is running low, every movement on one ledger.
+- **Reports.** The month-end stock report and any report you build from patients, drugs and write-offs.
+
+It runs as **one container on a small server inside the hospital**: patient data never leaves the building. The interface is in Ukrainian.
+
+> **Status:** early development. Not ready for real patient data yet.
+
+## Run it
+
+```bash
+docker run -d --name openward --restart unless-stopped \
+  -p 3000:3000 -v /srv/openward:/data ghcr.io/<owner>/openward:latest
+```
+
+Open `http://<server>:3000`. Everything OpenWard stores is in the `/data` folder.
+
+To stream continuous backups to a NAS or another disk, set `LITESTREAM_REPLICA_URL` (for example `file:///backup/openward` or an `sftp://` URL). See `docs/DESIGN.md`, section 9.
+
+## Develop
+
+Requires Node 24.
+
+```bash
+cp .env.example .env    # NUXT_DEMO=1 fills an empty database with an invented ward
+npm install
+npm run dev             # http://localhost:3000
+npm run check           # types, lint and tests: run before every commit
+```
+
+| Folder | What's in it |
+|---|---|
+| `app/` | The Vue app: pages, layout, components (`ui/` are the reusable ones) |
+| `server/api/` | Thin API routes: validate input, call a service |
+| `server/services/` | All business logic, plain TypeScript, tested without a server |
+| `server/db/` | Schema types, migrations, demo seed |
+| `shared/` | Types and helpers used by both the app and the server |
+| `design-system/` | Design tokens, brand book and component references |
+| `docs/` | Design decisions |
+
+## Patient data
+
+Never commit real patient data: not in seeds, tests, screenshots or issues. Every name in this repository is invented.
+
+## Licence
+
+MIT. Anyone can use, change and build on OpenWard. See `LICENSE`.
