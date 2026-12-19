@@ -1,8 +1,22 @@
 <script setup lang="ts">
 import { Building2, ChevronsUpDown, CloudCheck, Moon, PanelLeft, Settings } from 'lucide-vue-next'
+import { ROLE_LABEL } from '#shared/permissions'
 
 const route = useRoute()
-const { night, collapsed } = usePreferences()
+const { startCollapsed = false } = defineProps<{ startCollapsed?: boolean }>()
+const { night, collapsed: preferCollapsed } = usePreferences()
+/** Settings opens with the sidebar folded, as it adds its own menu; the person can still unfold it. */
+const override = ref<boolean | null>(null)
+const collapsed = computed({
+  get: () => override.value ?? (startCollapsed || preferCollapsed.value),
+  set: (value) => {
+    override.value = value
+    if (!startCollapsed) preferCollapsed.value = value
+  },
+})
+const auth = useAuth()
+const switching = ref(false)
+const canSettings = computed(() => auth.can('accounts.manage') || auth.can('settings.manage') || auth.can('fields.manage'))
 const isCurrent = (to: string) => route.path === to || route.path.startsWith(`${to}/`)
 const row = 'flex min-h-12 items-center gap-3.5 rounded-lg px-3 text-ink no-underline'
 </script>
@@ -57,18 +71,26 @@ const row = 'flex min-h-12 items-center gap-3.5 rounded-lg px-3 text-ink no-unde
         <CloudCheck :size="22" :stroke-width="1.75" aria-hidden="true" />
         <span v-if="!collapsed" class="flex-1 text-[15px]">Резервні копії</span>
       </NuxtLink>
-      <NuxtLink to="/settings" :class="[row, 'rounded-none border-t border-line', collapsed && 'justify-center', isCurrent('/settings') && 'bg-bp-soft']" aria-label="Налаштування">
+      <NuxtLink v-if="canSettings" to="/settings" :class="[row, 'rounded-none border-t border-line', collapsed && 'justify-center', isCurrent('/settings') && 'bg-bp-soft']" aria-label="Налаштування">
         <Settings :size="22" :stroke-width="1.75" aria-hidden="true" />
         <span v-if="!collapsed" class="flex-1 text-[15px] font-semibold">Налаштування</span>
       </NuxtLink>
     </div>
 
-    <button type="button" class="flex min-h-15 items-center gap-3 px-2 pt-2 text-left" :class="collapsed && 'justify-center'" aria-label="Змінити користувача">
-      <span aria-hidden="true" class="grid size-[42px] shrink-0 place-items-center rounded-full bg-bp-soft text-[15px] font-semibold text-bp">ОП</span>
+    <button
+      v-if="auth.user.value"
+      type="button"
+      class="flex min-h-15 items-center gap-3 rounded-lg px-2 pt-2 text-left"
+      :class="collapsed && 'justify-center'"
+      :aria-label="`${auth.user.value.name}, ${ROLE_LABEL[auth.user.value.role]}. Змінити користувача`"
+      @click="switching = true"
+    >
+      <span aria-hidden="true" class="grid size-[42px] shrink-0 place-items-center rounded-full bg-bp-soft text-[15px] font-semibold text-bp">{{ initials(auth.user.value.name) }}</span>
       <template v-if="!collapsed">
-        <span class="flex flex-1 flex-col"><span class="text-base font-semibold">Петренко О. В.</span><span class="text-sm text-muted">Медсестра</span></span>
+        <span class="flex min-w-0 flex-1 flex-col"><span class="truncate text-base font-semibold">{{ auth.user.value.name }}</span><span class="text-sm text-muted">{{ ROLE_LABEL[auth.user.value.role] }}</span></span>
         <ChevronsUpDown :size="20" :stroke-width="1.75" aria-hidden="true" />
       </template>
     </button>
+    <AppSwitchUser v-model:open="switching" />
   </nav>
 </template>

@@ -1,7 +1,8 @@
 import type { Generated } from 'kysely'
 import type {
-  AdministrationId, AdmissionId, BedId, DrugId, MovementId, PatientId, RoomId, UserId, WardId,
+  AdministrationId, AdmissionId, BedId, DrugId, InviteId, MovementId, PatientId, RoomId, UserId, WardId,
 } from '#shared/ids'
+import type { Role } from '#shared/permissions'
 import type { RoomKind } from '#shared/types/board'
 
 /**
@@ -12,7 +13,7 @@ import type { RoomKind } from '#shared/types/board'
 type Json = string
 type Flag = 0 | 1
 
-export type Role = 'nurse' | 'head_nurse' | 'doctor' | 'admin'
+export type { Role }
 export type MovementKind = 'receive' | 'administer' | 'correction' | 'adjust'
 
 export interface UsersTable {
@@ -24,7 +25,33 @@ export interface UsersTable {
   role: Role
   extra_permissions: Json
   active: Flag
+  must_change_password: Flag
   created_at: string
+}
+
+/** Signed-in browsers. `id` is the SHA-256 of the cookie token, never the token itself. */
+export interface SessionsTable {
+  id: string
+  user_id: UserId
+  created_at: string
+  last_seen_at: string
+  expires_at: string
+  user_agent: string | null
+}
+
+/** Invite links. Only the hash of the token is stored, so a link is shown once, when created. */
+export interface InvitesTable {
+  id: InviteId
+  token_hash: string
+  label: string | null
+  role: Role
+  extra_permissions: Json
+  max_uses: number | null
+  uses: number
+  expires_at: string
+  created_by: UserId
+  created_at: string
+  revoked_at: string | null
 }
 
 export interface WardsTable {
@@ -134,6 +161,8 @@ export interface AuditLogTable {
 
 export interface DB {
   users: UsersTable
+  sessions: SessionsTable
+  invites: InvitesTable
   wards: WardsTable
   rooms: RoomsTable
   beds: BedsTable

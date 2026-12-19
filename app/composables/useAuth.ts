@@ -1,0 +1,26 @@
+import type { Permission } from '#shared/permissions'
+import type { CurrentUser } from '#shared/types/auth'
+
+/** The signed-in person, loaded once per page load and refreshed after sign-in changes. */
+export function useAuth() {
+  const user = useState<CurrentUser | null>('auth-user', () => null)
+  const loaded = useState('auth-loaded', () => false)
+  const needsSetup = useState('auth-needs-setup', () => false)
+
+  async function refresh() {
+    const result = await $fetch('/api/auth/me')
+    user.value = result.user
+    needsSetup.value = result.needsSetup
+    loaded.value = true
+  }
+
+  const can = (permission: Permission) => Boolean(user.value?.permissions.includes(permission))
+
+  async function logout() {
+    await $fetch('/api/auth/logout', { method: 'POST' })
+    user.value = null
+    await navigateTo('/login')
+  }
+
+  return { user, loaded, needsSetup, refresh, can, logout }
+}

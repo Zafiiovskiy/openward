@@ -2,6 +2,10 @@ import { newId, type BedId, type UserId } from '#shared/ids'
 import { localDate } from '#shared/utils/dates'
 import type { Db } from './client'
 import type { RoomKind } from '#shared/types/board'
+import { hashSecret } from '../services/secrets'
+
+/** Demo sign-ins, printed in the README. Only ever used with the invented demo ward. */
+export const DEMO_PASSWORD = 'openward-demo'
 
 /**
  * An invented ward for development and demos. Every name and number here is made up.
@@ -42,9 +46,16 @@ export async function seedDemo(db: Db, now = new Date()): Promise<void> {
   const today = localDate(now)
   await db.transaction().execute(async (trx) => {
     const admin: UserId = newId('user')
+    const password = await hashSecret(DEMO_PASSWORD)
+    const user = (id: UserId, name: string, login: string, role: 'admin' | 'nurse' | 'head_nurse' | 'doctor', pin: string | null) => ({
+      id, name, login, role, password_hash: password, pin_hash: pin, extra_permissions: '[]', active: 1 as const, must_change_password: 0 as const, created_at: at,
+    })
     await trx.insertInto('users').values([
-      { id: admin, name: 'Адміністратор', login: 'admin', password_hash: null, pin_hash: null, role: 'admin', extra_permissions: '[]', active: 1, created_at: at },
-      { id: newId('user'), name: 'Петренко Олена Василівна', login: 'petrenko.o', password_hash: null, pin_hash: null, role: 'nurse', extra_permissions: '[]', active: 1, created_at: at },
+      user(admin, 'Мазур Віктор', 'admin', 'admin', null),
+      user(newId('user'), 'Петренко Олена Василівна', 'petrenko.o', 'nurse', await hashSecret('1234')),
+      user(newId('user'), 'Гуменюк Тетяна', 'humeniuk.t', 'nurse', await hashSecret('2345')),
+      user(newId('user'), 'Шевчук Лідія', 'shevchuk.l', 'head_nurse', await hashSecret('3456')),
+      user(newId('user'), 'Гнатишин Роман', 'hnatyshyn.r', 'doctor', await hashSecret('4567')),
     ]).execute()
 
     const ward = newId('ward')

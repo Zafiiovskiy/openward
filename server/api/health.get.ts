@@ -1,3 +1,3 @@
-export default defineApi({
+export default definePublicApi({
   handler: () => ({ ok: true as const }),
 })

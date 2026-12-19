@@ -33,6 +33,18 @@ npm run dev             # http://localhost:3000
 npm run check           # types, lint and tests: run before every commit
 ```
 
+With `NUXT_DEMO=1` the invented ward comes with these sign-ins (never use them on a real install):
+
+| Login | Password | PIN | Role |
+|---|---|---|---|
+| `admin` | `openward-demo` | — | Адміністратор |
+| `petrenko.o` | `openward-demo` | 1234 | Медсестра |
+| `humeniuk.t` | `openward-demo` | 2345 | Медсестра |
+| `shevchuk.l` | `openward-demo` | 3456 | Старша медсестра |
+| `hnatyshyn.r` | `openward-demo` | 4567 | Лікар |
+
+A fresh install without the demo opens a one-time setup screen to create the first administrator.
+
 | Folder | What's in it |
 |---|---|
 | `app/` | The Vue app: pages, layout, components (`ui/` are the reusable ones) |
