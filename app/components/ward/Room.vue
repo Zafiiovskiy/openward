@@ -24,7 +24,8 @@ const label = (bed: BoardBed) => {
       <span aria-hidden="true" class="absolute -top-2 left-7 h-2 w-24 border-y-2 border-ink bg-raised" />
       <svg aria-hidden="true" width="52" height="60" viewBox="0 0 52 60" class="absolute right-5 -bottom-2">
         <rect x="0" y="52" width="52" height="8" fill="var(--raised)" />
-        <path d="M51 52 V1 A51 51 0 0 1 0 52" fill="none" stroke="var(--line-strong)" stroke-width="1.5" />
+        <!-- The logo's swing as a line: the arc is centred on the hinge (bottom right), so it bulges away from it. -->
+        <path d="M51 52 V1 A51 51 0 0 0 0 52" fill="none" stroke="var(--line-strong)" stroke-width="1.5" />
       </svg>
       <button
         v-for="bed in room.beds"
