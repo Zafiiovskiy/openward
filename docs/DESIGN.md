@@ -188,6 +188,10 @@ Errors are structured for people and agents:
 { "field": "protocol", "code": "required_when", "because": "diagnosis = ALL" }
 ```
 
+### Reports
+
+A report is a source (what one row is: a write-off, a drug's movement, a stay), the columns to show, filters and grouping; the period is chosen when it runs and is not saved. Columns include the clinic's fields, so a new field is reportable at once. Write-offs are counted once, with their corrected quantity. Three reports are built in (write-offs with patient data, the monthly stock report, controlled drugs); others are saved per ward. Results open on their own page with refresh, Excel (.xlsx) and print.
+
 ## 7. Ward map
 
 Three views of the same data:

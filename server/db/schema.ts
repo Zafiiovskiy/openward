@@ -1,6 +1,6 @@
 import type { Generated } from 'kysely'
 import type {
-  AdministrationId, AdmissionId, BedId, DrugId, FieldDefId, InviteId, MovementId, PatientId, RoomId, StatusId, TransferId, UserId, WardId,
+  AdministrationId, AdmissionId, BedId, DrugId, FieldDefId, InviteId, MovementId, PatientId, ReportId, RoomId, StatusId, TransferId, UserId, WardId,
 } from '#shared/ids'
 import type { Role } from '#shared/permissions'
 import type { RoomKind } from '#shared/types/board'
@@ -196,6 +196,17 @@ export interface AdministrationsTable {
   fields: Json
 }
 
+/** Saved report definitions. The period is chosen at run time and not stored. */
+export interface ReportsTable {
+  id: ReportId
+  name: string
+  definition: Json
+  created_by: UserId
+  created_at: string
+  updated_at: string
+  archived_at: string | null
+}
+
 export interface AuditLogTable {
   id: Generated<number>
   at: string
@@ -218,6 +229,7 @@ export interface DB {
   transfers: TransfersTable
   field_defs: FieldDefsTable
   statuses: StatusesTable
+  reports: ReportsTable
   drugs: DrugsTable
   stock_movements: StockMovementsTable
   administrations: AdministrationsTable

@@ -32,8 +32,8 @@ const groups = computed(() => {
 </script>
 
 <template>
-  <div class="overflow-x-auto">
-    <table class="w-full border-separate border-spacing-0 rounded-xl border border-line text-[15px] leading-[22px] tabular-nums" :style="{ minWidth }">
+  <div class="overflow-x-auto print:overflow-visible">
+    <table class="w-full border-separate print:!min-w-0 print:text-[11px] print:leading-4 border-spacing-0 rounded-xl border border-line text-[15px] leading-[22px] tabular-nums" :style="{ minWidth }">
       <caption class="sr-only">{{ caption }}</caption>
       <colgroup>
         <col v-for="column in columns" :key="column.key" :style="{ width: column.width }">
@@ -44,7 +44,7 @@ const groups = computed(() => {
             v-for="column in columns"
             :key="column.key"
             scope="col"
-            class="border-b border-line bg-sheet px-4 py-2.5 text-sm leading-[18px] font-medium text-muted first:rounded-tl-xl last:rounded-tr-xl"
+            class="border-b border-line bg-sheet px-4 py-2.5 text-sm leading-[18px] font-medium whitespace-nowrap text-muted first:rounded-tl-xl last:rounded-tr-xl"
             :class="column.align === 'right' ? 'text-right' : 'text-left'"
           >
             <span :class="column.srOnly && 'sr-only'">{{ column.label }}</span>

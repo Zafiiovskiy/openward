@@ -56,3 +56,9 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* Printing: paper, black text, no app chrome (the shell hides itself with print:hidden). */
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+  html, body { background: var(--paper) !important; }
+}

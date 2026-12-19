@@ -1,0 +1,41 @@
+import type { ReportDefinition, ReportSource } from '../schemas/reports'
+
+export type CellKind = 'text' | 'number' | 'date' | 'datetime'
+export type Cell = string | number | null
+
+/** A column a report can show, in the words of its object and the clinic's fields. */
+export interface ReportColumn {
+  key: string
+  label: string
+  /** The object it belongs to: Списання, Пацієнт, Перебування, Препарат, Рух. */
+  group: string
+  kind: CellKind
+  /** Choices for filtering (select fields, yes/no). */
+  options?: { value: string; label: string }[]
+  /** Numbers that add up in totals. */
+  summable?: boolean
+}
+
+export interface ReportSourceInfo { key: ReportSource; label: string; description: string; columns: ReportColumn[] }
+
+export interface SavedReport {
+  id: string
+  name: string
+  definition: ReportDefinition
+  /** Built-in reports can be run and copied, not changed. */
+  builtIn: boolean
+  updatedAt: string | null
+}
+
+export interface ReportResult {
+  name: string
+  from: string
+  to: string
+  generatedAt: string
+  columns: ReportColumn[]
+  rows: Record<string, Cell>[]
+  /** Sums of summable columns over all rows. */
+  totals: Record<string, number>
+  /** Plain words for what was asked: fields, grouping and filters. */
+  summary: string
+}

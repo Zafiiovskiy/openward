@@ -5,7 +5,9 @@
   "description": "Bed board and drug write-off journal for one hospital ward. One container, runs inside the hospital.",
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "nuxt dev",
     "build": "nuxt build",
@@ -20,6 +22,7 @@
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.3.1",
     "better-sqlite3": "^13.2.0",
+    "fflate": "^0.8.4",
     "kysely": "^0.29.10",
     "lucide-vue-next": "^1.0.0",
     "nuxt": "^4.7.1",
