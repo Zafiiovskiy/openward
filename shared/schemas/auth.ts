@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PERMISSIONS, ROLES } from '../permissions'
+import { PERMISSIONS, ROLE_ONLY, ROLES } from '../permissions'
 
 /** Shared by the forms and the API, so both reject the same input with the same words. */
 export const loginName = z.string().trim().toLowerCase()
@@ -24,7 +24,7 @@ export const changePinInput = z.object({ pin })
 export const createAccountInput = z.object({ name: personName, login: loginName, role })
 export const updateAccountInput = z.object({
   role: role.optional(),
-  extraPermissions: z.array(permission).optional(),
+  extraPermissions: z.array(permission).refine((list) => !list.some((p) => ROLE_ONLY.includes(p)), 'Цей доступ має лише адміністратор').optional(),
   active: z.boolean().optional(),
 })
 

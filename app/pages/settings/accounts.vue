@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { createAccountInput } from '#shared/schemas/auth'
-import { PERMISSIONS, PERMISSION_LABEL, ROLE_LABEL, ROLE_PERMISSIONS, ROLE_SUMMARY, ROLES, type Permission, type Role } from '#shared/permissions'
+import { PERMISSIONS, PERMISSION_LABEL, ROLE_LABEL, ROLE_ONLY, ROLE_PERMISSIONS, ROLE_SUMMARY, ROLES, type Permission, type Role } from '#shared/permissions'
 import type { AccountRow } from '#shared/types/auth'
 
 definePageMeta({ layout: 'settings', can: 'accounts.manage' })
@@ -89,7 +89,7 @@ const menu = (a: AccountRow) => [
 const extrasFor = ref<AccountRow | null>(null)
 const extrasChosen = ref<Permission[]>([])
 const extrasOpen = computed({ get: () => extrasFor.value !== null, set: (open) => { if (!open) extrasFor.value = null } })
-const extraOptions = computed(() => (extrasFor.value ? PERMISSIONS.filter((p) => !ROLE_PERMISSIONS[extrasFor.value!.role].includes(p)) : []))
+const extraOptions = computed(() => (extrasFor.value ? PERMISSIONS.filter((p) => !ROLE_PERMISSIONS[extrasFor.value!.role].includes(p) && !ROLE_ONLY.includes(p)) : []))
 function openExtras(a: AccountRow) {
   extrasFor.value = a
   extrasChosen.value = [...a.extraPermissions]

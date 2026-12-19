@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { describeCondition } from '#shared/fields/engine'
-import { FIELD_OBJECT_LABEL, FIELD_OBJECTS, FIELD_TYPE_LABEL, type FieldDef, type FieldObject } from '#shared/fields/types'
+import { FIELD_OBJECT_LABEL, FIELD_OBJECTS, FIELD_TYPE_LABEL } from '#shared/fields/types'
+import type { Usage, FieldDef, FieldObject } from '#shared/fields/types'
+import { pluralUk } from '#shared/utils/plural'
 import type { MenuItem } from '~/utils/menu'
 
 definePageMeta({ layout: 'settings', can: 'fields.manage' })
@@ -8,6 +10,7 @@ useHead({ title: 'Поля' })
 
 /** Settings › Поля: what the clinic records about patients, stays and drugs. */
 const toast = useToast()
+const auth = useAuth()
 const { confirm } = useConfirm()
 const fieldDefs = useFieldDefs()
 const object = ref<FieldObject>('patient')
@@ -36,13 +39,49 @@ async function post(url: string, body: unknown) {
   }
 }
 
+const inRecords = (n: number) => `${n} ${pluralUk(n, ['записі', 'записах', 'записах'])}`
+const usageOf = (def: FieldDef) => $fetch<Usage>(`/api/fields/${def.id}/usage`)
+
+/** Archiving hides a field from forms and keeps every value; the question says how many. */
 async function archive(def: FieldDef) {
+  problem.value = ''
+  const usage = await usageOf(def)
+  const kept = usage.records ? ` Значення є в ${inRecords(usage.records)}: вони залишаться в картках та історії.` : ''
+  const deps = usage.dependents.length ? ` Від нього залежать: ${usage.dependents.join(', ')}.` : ''
   if (await confirm({
     title: 'Архівувати поле?',
-    text: `«${def.label}» зникне з форм. Збережені значення залишаться в картках та історії, і поле можна повернути.`,
+    text: `«${def.label}» зникне з форм.${kept}${deps} Поле можна повернути.`,
     confirmLabel: 'Архівувати',
     danger: true,
   })) await post(`/api/fields/${def.id}/archive`, { archived: true })
+}
+
+/** Permanent deletion: administrators only, from the archive, with the name typed when it holds data. */
+async function remove(def: FieldDef) {
+  problem.value = ''
+  const usage = await usageOf(def)
+  if (usage.dependents.length) {
+    problem.value = `«${def.label}» не можна видалити: від нього залежать ${usage.dependents.join(', ')}.`
+    return
+  }
+  const hasData = usage.records > 0 && def.type !== 'computed'
+  if (!(await confirm({
+    title: 'Видалити поле назавжди?',
+    text: hasData
+      ? `Значення «${def.label}» в ${inRecords(usage.records)} буде видалено. Відновити їх не можна. Записи в історії змін залишаться.`
+      : `«${def.label}» не має збережених значень. Поле буде видалено з налаштувань.`,
+    confirmLabel: 'Видалити назавжди',
+    danger: true,
+    requireText: hasData ? def.label : undefined,
+  }))) return
+  try {
+    const result = await $fetch<{ message: string }>(`/api/fields/${def.id}`, { method: 'DELETE', body: { confirm: def.label } })
+    toast.success(result.message)
+  } catch (error) {
+    problem.value = apiErrors(error)[0]?.message ?? GENERIC_ERROR
+  } finally {
+    await fieldDefs.refresh()
+  }
 }
 
 function move(def: FieldDef, by: -1 | 1) {
@@ -55,7 +94,10 @@ function move(def: FieldDef, by: -1 | 1) {
 }
 
 const actions = (def: FieldDef): MenuItem[] => def.archived
-  ? [{ label: 'Повернути', select: () => post(`/api/fields/${def.id}/archive`, { archived: false }) }]
+  ? [
+      { label: 'Повернути', select: () => post(`/api/fields/${def.id}/archive`, { archived: false }) },
+      ...(auth.can('config.delete') ? [{ label: 'Видалити назавжди', danger: true, select: () => remove(def) }] : []),
+    ]
   : [
       { label: 'Змінити', select: () => edit(def) },
       { label: 'Вище', select: () => move(def, -1) },

@@ -124,3 +124,52 @@ describe('unanswered fields', () => {
     expect(formatValue(line, { central_line: null })).toBe('—')
   })
 })
+
+describe('archiving and deleting configuration', () => {
+  let db: Db
+  beforeEach(async () => {
+    db = await freshDb()
+    const { seedDemo } = await import('../server/db/seed')
+    await seedDemo(db)
+  })
+  const field = async (object: string, key: string) => (await listFieldDefs(db)).find((d) => d.object === object && d.key === key)!
+
+  it('counts the records that hold a value and the fields that depend on it', async () => {
+    const { fieldUsage } = await import('../server/services/fields')
+    const weight = await field('admission', 'weight')
+    const usage = await fieldUsage(db, weight.id)
+    expect(usage.records).toBe(21)
+    expect(usage.dependents).toEqual(['Площа тіла: обчислення'])
+    const diagnosis = await fieldUsage(db, (await field('admission', 'diagnosis')).id)
+    expect(diagnosis.dependents).toEqual(['Протокол: умова показу', 'Протокол: умова обов’язковості'])
+  })
+
+  it('deletes a field only from the archive, only without dependents, and only with its name typed when it holds data', async () => {
+    const { deleteField } = await import('../server/services/fields')
+    const allergies = await field('patient', 'allergies')
+    await expect(deleteField(db, SYSTEM, allergies.id, undefined)).rejects.toMatchObject({ code: 'not_archived' })
+    await setFieldArchived(db, SYSTEM, allergies.id, true)
+    await expect(deleteField(db, SYSTEM, allergies.id, 'алергії')).rejects.toMatchObject({ code: 'confirm_required' })
+    await deleteField(db, SYSTEM, allergies.id, 'Алергії')
+    const left = await db.selectFrom('patients').select('fields').execute()
+    expect(left.some((p) => 'allergies' in JSON.parse(p.fields))).toBe(false)
+
+    const weight = await field('admission', 'weight')
+    await expect(setFieldArchived(db, SYSTEM, weight.id, true)).rejects.toMatchObject({ code: 'field_in_use' })
+  })
+
+  it('never deletes a status a stay has had; an unused one goes, and others stop pointing to it', async () => {
+    const { deleteStatus } = await import('../server/services/statuses')
+    const { setStatusArchived } = await import('../server/services/statuses')
+    const statuses = await listStatuses(db)
+    const leaving = statuses.find((s) => s.key === 'leaving')!
+    await setStatusArchived(db, SYSTEM, statuses.find((s) => s.key === 'transferred_out')!.id, true)
+    await expect(deleteStatus(db, SYSTEM, leaving.id)).rejects.toMatchObject({ code: 'not_archived' })
+    const discharged = statuses.find((s) => s.key === 'discharged')!
+    await setStatusArchived(db, SYSTEM, discharged.id, true)
+    await expect(deleteStatus(db, SYSTEM, discharged.id)).rejects.toMatchObject({ code: 'status_in_use' })
+    const out = statuses.find((s) => s.key === 'transferred_out')!
+    await deleteStatus(db, SYSTEM, out.id)
+    expect((await listStatuses(db)).find((s) => s.key === 'treatment')?.next).not.toContain('transferred_out')
+  })
+})

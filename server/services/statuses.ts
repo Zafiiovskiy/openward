@@ -1,6 +1,6 @@
 import { newId, type StatusId } from '#shared/ids'
 import type { Actor } from './audit'
-import type { BedLook, StatusBrief, StatusTone, StayStatus } from '#shared/fields/types'
+import type { BedLook, StatusBrief, StatusTone, StayStatus, Usage } from '#shared/fields/types'
 import type { z } from 'zod'
 import type { statusInput, updateStatusInput } from '#shared/schemas/fields'
 import type { Db } from '../db/client'
@@ -97,4 +97,39 @@ export async function setStatusArchived(db: Db, user: Actor, id: string, archive
   }
   await db.updateTable('statuses').set({ archived_at: archived ? new Date().toISOString() : null }).where('id', '=', s.id).execute()
   await audit(db, { userId: user.id, action: archived ? 'archive' : 'restore', object: 'status', objectId: s.id, data: { key: s.key } })
+}
+
+/** Stays that had this status (ever, and now), and statuses that lead to it. */
+export async function statusUsage(db: Db, id: string): Promise<Usage> {
+  const row = await db.selectFrom('statuses').selectAll().where('id', '=', id as StatusId).executeTakeFirst()
+  if (!row) throw notFound('Статус')
+  const s = toStatus(row)
+  const [total, open] = await Promise.all([
+    db.selectFrom('admissions').select((eb) => eb.fn.countAll<number>().as('n')).where('status_id', '=', s.id).executeTakeFirstOrThrow(),
+    db.selectFrom('admissions').select((eb) => eb.fn.countAll<number>().as('n')).where('status_id', '=', s.id).where('discharged_at', 'is', null).executeTakeFirstOrThrow(),
+  ])
+  const leadHere = (await listStatuses(db)).filter((x) => !x.archived && x.next.includes(s.key)).map((x) => `${x.label}: наступний крок`)
+  return { records: Number(total.n), open: Number(open.n), dependents: leadHere }
+}
+
+/**
+ * Delete a status for good (administrators only, after archiving). Only a status no stay has
+ * ever had: otherwise those stays would lose their history, so it stays archived instead.
+ */
+export async function deleteStatus(db: Db, user: Actor, id: string) {
+  const row = await db.selectFrom('statuses').selectAll().where('id', '=', id as StatusId).executeTakeFirst()
+  if (!row) throw notFound('Статус')
+  const s = toStatus(row)
+  if (!s.archived) throw new AppError(409, 'not_archived', 'Спершу архівуйте статус. Видалити можна лише статус з архіву.')
+  const usage = await statusUsage(db, id)
+  if (usage.records > 0) throw new AppError(409, 'status_in_use', `Цей статус мали ${usage.records} перебувань. Щоб їхня історія не зламалася, він залишиться в архіві.`)
+  const pointing = (await listStatuses(db)).filter((x) => x.next.includes(s.key))
+  await db.transaction().execute(async (trx) => {
+    for (const other of pointing) {
+      await trx.updateTable('statuses').set({ next: JSON.stringify(other.next.filter((k) => k !== s.key)) }).where('id', '=', other.id).execute()
+    }
+    await trx.deleteFrom('statuses').where('id', '=', s.id).execute()
+  })
+  await audit(db, { userId: user.id, action: 'delete', object: 'status', objectId: s.id, data: { key: s.key, label: s.label } })
+  return { message: `Статус видалено: ${s.label}` }
 }

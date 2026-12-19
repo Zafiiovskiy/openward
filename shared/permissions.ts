@@ -15,6 +15,7 @@ export const PERMISSIONS = [
   'stock.receive',
   'reports.run',
   'fields.manage',
+  'config.delete',
   'accounts.manage',
   'settings.manage',
 ] as const
@@ -48,7 +49,8 @@ export const PERMISSION_LABEL: Record<Permission, string> = {
   'stock.view': 'склад',
   'stock.receive': 'отримання на склад',
   'reports.run': 'звіти',
-  'fields.manage': 'налаштування полів',
+  'fields.manage': 'налаштування полів і статусів',
+  'config.delete': 'видалення полів і статусів назавжди',
   'accounts.manage': 'облікові записи',
   'settings.manage': 'налаштування',
 }
@@ -66,6 +68,9 @@ export function isPermission(value: unknown): value is Permission {
   return typeof value === 'string' && (PERMISSIONS as readonly string[]).includes(value)
 }
 
+/** Permissions that come only with a role and can't be given as extras: destroying data is for administrators. */
+export const ROLE_ONLY: readonly Permission[] = ['config.delete']
+
 export function permissionsFor(role: Role, extra: readonly Permission[] = []): Permission[] {
-  return [...new Set([...ROLE_PERMISSIONS[role], ...extra])]
+  return [...new Set([...ROLE_PERMISSIONS[role], ...extra.filter((p) => !ROLE_ONLY.includes(p))])]
 }

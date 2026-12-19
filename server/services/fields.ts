@@ -1,7 +1,8 @@
 import { newId, type FieldDefId } from '#shared/ids'
+import { sql } from 'kysely'
 import type { Actor } from './audit'
 import { activeDefs, formatValue, validateFields, type ValidateOptions } from '#shared/fields/engine'
-import type { Condition, FieldDef, FieldObject, FieldOption, FieldValues } from '#shared/fields/types'
+import type { Condition, FieldDef, FieldObject, FieldOption, FieldValues, Usage } from '#shared/fields/types'
 import type { z } from 'zod'
 import type { createFieldInput, updateFieldInput } from '#shared/schemas/fields'
 import type { Db } from '../db/client'
@@ -134,4 +135,60 @@ export function drugDetail(defs: FieldDef[], fieldsJson: string): string {
   const values = readFields(fieldsJson)
   return activeDefs(defs, 'drug').filter((d) => d.showInList).map((d) => (values[d.key] === null || values[d.key] === undefined || values[d.key] === '' ? '' : formatValue(d, values)))
     .filter(Boolean).join(', ')
+}
+
+/* ---------- usage and deletion ---------- */
+
+const TABLE: Record<FieldObject, 'patients' | 'admissions' | 'drugs'> = { patient: 'patients', admission: 'admissions', drug: 'drugs' }
+
+const mentions = (cond: Condition | null, key: string): boolean => {
+  if (!cond) return false
+  if ('all' in cond) return cond.all.some((c) => mentions(c, key))
+  if ('any' in cond) return cond.any.some((c) => mentions(c, key))
+  if ('not' in cond) return mentions(cond.not, key)
+  return cond.field === key
+}
+
+/** Other active fields that read this one: calculations and show/require conditions. */
+function dependentsOf(def: FieldDef, siblings: FieldDef[]): string[] {
+  return siblings.filter((s) => s.id !== def.id && !s.archived).flatMap((s) => [
+    ...(s.compute?.from.includes(def.key) ? [`${s.label}: обчислення`] : []),
+    ...(mentions(s.visibleWhen, def.key) ? [`${s.label}: умова показу`] : []),
+    ...(mentions(s.requiredWhen, def.key) ? [`${s.label}: умова обов’язковості`] : []),
+  ])
+}
+
+/** How many records hold a value for this field (for a calculated field: for what it is calculated from). */
+export async function fieldUsage(db: Db, id: string): Promise<Usage> {
+  const row = await db.selectFrom('field_defs').selectAll().where('id', '=', id as FieldDefId).executeTakeFirst()
+  if (!row) throw notFound('Поле')
+  const def = toDef(row)
+  const siblings = await listFieldDefs(db, def.object)
+  const key = def.type === 'computed' ? def.compute?.from[0] ?? def.key : def.key
+  const path = `$.${key}`
+  const result = await sql<{ n: number }>`SELECT count(*) AS n FROM ${sql.table(TABLE[def.object])}
+    WHERE json_extract(fields, ${path}) IS NOT NULL
+      AND CASE json_type(fields, ${path}) WHEN 'text' THEN json_extract(fields, ${path}) <> '' WHEN 'array' THEN json_array_length(fields, ${path}) > 0 ELSE 1 END`.execute(db)
+  return { records: Number(result.rows[0]?.n ?? 0), dependents: dependentsOf(def, siblings) }
+}
+
+/**
+ * Delete a field for good (administrators only, after archiving). Refused while other fields
+ * depend on it. Its stored values are removed from every record; the change history keeps
+ * what was written. `confirm` must repeat the field's name when records hold values.
+ */
+export async function deleteField(db: Db, user: Actor, id: string, confirm: string | undefined) {
+  const row = await db.selectFrom('field_defs').selectAll().where('id', '=', id as FieldDefId).executeTakeFirst()
+  if (!row) throw notFound('Поле')
+  const def = toDef(row)
+  if (!def.archived) throw new AppError(409, 'not_archived', 'Спершу архівуйте поле. Видалити можна лише поле з архіву.')
+  const usage = await fieldUsage(db, id)
+  if (usage.dependents.length) throw new AppError(409, 'field_in_use', `Від поля залежать: ${usage.dependents.join(', ')}. Спершу змініть їх.`)
+  if (usage.records > 0 && def.type !== 'computed' && confirm?.trim() !== def.label) throw new AppError(422, 'confirm_required', `Щоб видалити, введіть назву поля: ${def.label}.`, 'confirm')
+  await db.transaction().execute(async (trx) => {
+    if (def.type !== 'computed') await sql`UPDATE ${sql.table(TABLE[def.object])} SET fields = json_remove(fields, ${`$.${def.key}`})`.execute(trx)
+    await trx.deleteFrom('field_defs').where('id', '=', def.id).execute()
+  })
+  await audit(db, { userId: user.id, action: 'delete', object: 'field', objectId: def.id, data: { object: def.object, key: def.key, label: def.label, records: usage.records } })
+  return { message: `Поле видалено: ${def.label}` }
 }

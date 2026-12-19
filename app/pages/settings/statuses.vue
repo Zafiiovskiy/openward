@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { BED_LOOK_LABEL, type StayStatus } from '#shared/fields/types'
+import { BED_LOOK_LABEL } from '#shared/fields/types'
+import type { Usage, StayStatus } from '#shared/fields/types'
+import { pluralUk } from '#shared/utils/plural'
 import type { MenuItem } from '~/utils/menu'
 
 definePageMeta({ layout: 'settings', can: 'fields.manage' })
@@ -7,6 +9,7 @@ useHead({ title: 'Статуси перебування' })
 
 /** Settings › Статуси: the steps a stay goes through, like a booking's statuses. */
 const toast = useToast()
+const auth = useAuth()
 const { confirm } = useConfirm()
 const statuses = useStatuses()
 const problem = ref('')
@@ -21,14 +24,26 @@ function edit(s: StayStatus | null) {
   editorOpen.value = true
 }
 
+const stays = (n: number) => `${n} ${pluralUk(n, ['перебування', 'перебування', 'перебувань'])}`
+const usageOf = (s: StayStatus) => $fetch<Usage>(`/api/statuses/${s.id}/usage`)
+
 async function setArchived(s: StayStatus, archived: boolean) {
-  if (archived && !(await confirm({
-    title: 'Архівувати статус?',
-    text: `«${s.label}» більше не можна буде обрати. Перебування, які вже мали цей статус, його збережуть. Статус можна повернути.`,
-    confirmLabel: 'Архівувати',
-    danger: true,
-  }))) return
   problem.value = ''
+  if (archived) {
+    const usage = await usageOf(s)
+    if (usage.open) {
+      problem.value = `«${s.label}» зараз мають ${stays(usage.open)}. Спершу змініть їхній статус, потім архівуйте.`
+      return
+    }
+    const had = usage.records ? ` Його мали ${stays(usage.records)}: вони його збережуть.` : ''
+    const leads = usage.dependents.length ? ` До нього ведуть: ${usage.dependents.map((d) => d.split(':')[0]).join(', ')}.` : ''
+    if (!(await confirm({
+      title: 'Архівувати статус?',
+      text: `«${s.label}» більше не можна буде обрати.${had}${leads} Статус можна повернути.`,
+      confirmLabel: 'Архівувати',
+      danger: true,
+    }))) return
+  }
   try {
     const result = await $fetch<{ message: string }>(`/api/statuses/${s.id}/archive`, { method: 'POST', body: { archived } })
     toast.success(result.message)
@@ -39,8 +54,35 @@ async function setArchived(s: StayStatus, archived: boolean) {
   }
 }
 
+/** Permanent deletion: administrators only, archived statuses no stay has ever had. */
+async function remove(s: StayStatus) {
+  problem.value = ''
+  const usage = await usageOf(s)
+  if (usage.records) {
+    problem.value = `«${s.label}» мали ${stays(usage.records)}, тож він залишиться в архіві, щоб їхня історія не зламалася.`
+    return
+  }
+  if (!(await confirm({
+    title: 'Видалити статус назавжди?',
+    text: `Жодне перебування не мало статусу «${s.label}». Його буде видалено з налаштувань і з кроків інших статусів.`,
+    confirmLabel: 'Видалити назавжди',
+    danger: true,
+  }))) return
+  try {
+    const result = await $fetch<{ message: string }>(`/api/statuses/${s.id}`, { method: 'DELETE' })
+    toast.success(result.message)
+  } catch (error) {
+    problem.value = apiErrors(error)[0]?.message ?? GENERIC_ERROR
+  } finally {
+    await statuses.refresh()
+  }
+}
+
 const actions = (s: StayStatus): MenuItem[] => s.archived
-  ? [{ label: 'Повернути', select: () => setArchived(s, false) }]
+  ? [
+      { label: 'Повернути', select: () => setArchived(s, false) },
+      ...(auth.can('config.delete') ? [{ label: 'Видалити назавжди', danger: true, select: () => remove(s) }] : []),
+    ]
   : [{ label: 'Змінити', select: () => edit(s) }, { label: 'Архівувати', danger: true, select: () => setArchived(s, true) }]
 
 const columns = defineColumns<StayStatus>([

@@ -4,6 +4,8 @@ export interface ConfirmOptions {
   confirmLabel: string
   cancelLabel?: string
   danger?: boolean
+  /** For destroying data: the person types this (usually the item's name) before confirming. */
+  requireText?: string
 }
 
 interface ConfirmState extends ConfirmOptions { open: boolean; resolve: ((ok: boolean) => void) | null }

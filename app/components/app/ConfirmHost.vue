@@ -11,6 +11,7 @@ const open = computed({ get: () => state.value.open, set: (value) => { if (!valu
     :confirm-label="state.confirmLabel"
     :cancel-label="state.cancelLabel"
     :danger="state.danger"
+    :require-text="state.requireText"
     @confirm="settle(true)"
     @cancel="settle(false)"
   />

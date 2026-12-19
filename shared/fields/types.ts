@@ -102,3 +102,13 @@ export interface StayStatus {
 }
 
 export type StatusBrief = Pick<StayStatus, 'key' | 'label' | 'tone' | 'look' | 'endsStay' | 'initial'>
+
+/** How much a field or status is in use: shown before archiving, checked before deleting. */
+export interface Usage {
+  /** Records holding a value (fields) or stays that ever had it (statuses). */
+  records: number
+  /** For statuses: stays in it right now. */
+  open?: number
+  /** Other fields or statuses that depend on it, in words ("Протокол: умова показу"). */
+  dependents: string[]
+}
