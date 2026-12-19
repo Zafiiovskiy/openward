@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { X } from 'lucide-vue-next'
+import { Plus, X } from 'lucide-vue-next'
 import { z } from 'zod'
-import { reportDefinition, type ReportDefinition, type ReportFilter, type ReportSource } from '#shared/schemas/reports'
+import { DAY_END, DAY_START, reportDefinition, type ReportDefinition, type ReportFilter, type ReportSource } from '#shared/schemas/reports'
 import type { ReportSourceInfo, SavedReport } from '#shared/types/reports'
-import { formatDay } from '#shared/utils/dates'
+import { formatPeriod } from '#shared/utils/dates'
 import type { PeriodPreset } from '~/utils/reports'
 
 definePageMeta({ can: 'reports.run' })
@@ -30,20 +30,31 @@ const blankDefinition = (source: ReportSource = 'administrations'): ReportDefini
 
 const preset = ref<PeriodPreset>('this')
 const selectedId = ref<string>('new')
-const schema = z.object({ name: z.string(), definition: reportDefinition, from: z.string(), to: z.string() })
-  .refine((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.from), { message: 'Вкажіть дату', path: ['from'] })
-  .refine((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.to), { message: 'Вкажіть дату', path: ['to'] })
-  .refine((p) => p.from <= p.to, { message: 'Кінець не може бути раніше початку', path: ['to'] })
-const form = useForm(schema, { name: 'Новий звіт', definition: blankDefinition(), ...periodFor('this') }, async (data) => {
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+const wholeDays = { fromTime: DAY_START, toTime: DAY_END }
+const schema = z.object({ name: z.string(), definition: reportDefinition, from: z.string(), to: z.string(), fromTime: z.string(), toTime: z.string() })
+  .superRefine((p, ctx) => {
+    if (!DAY.test(p.from)) ctx.addIssue({ code: 'custom', message: 'Вкажіть дату', path: ['from'] })
+    if (!DAY.test(p.to)) ctx.addIssue({ code: 'custom', message: 'Вкажіть дату', path: ['to'] })
+    if (!TIME.test(p.fromTime)) ctx.addIssue({ code: 'custom', message: 'Вкажіть час', path: ['fromTime'] })
+    if (!TIME.test(p.toTime)) ctx.addIssue({ code: 'custom', message: 'Вкажіть час', path: ['toTime'] })
+    // On the same day it is the time that is wrong, so the message goes under the time.
+    else if (`${p.from}T${p.fromTime}` > `${p.to}T${p.toTime}`) ctx.addIssue({ code: 'custom', message: 'Кінець не може бути раніше початку', path: [p.from === p.to ? 'toTime' : 'to'] })
+  })
+const form = useForm(schema, { name: 'Новий звіт', definition: blankDefinition(), ...periodFor('this'), ...wholeDays }, async (data) => {
   const query: Record<string, string> = { from: data.from, to: data.to, name: data.name }
+  // Times travel only when they narrow the days, so a whole-days link stays short.
+  if (data.fromTime !== DAY_START) query['fromTime'] = data.fromTime
+  if (data.toTime !== DAY_END) query['toTime'] = data.toTime
   const savedOne = saved.value.find((r) => r.id === selectedId.value)
   if (savedOne && !dirty.value) query['report'] = savedOne.id
   else query['def'] = encodeDefinition(data.definition)
   if (selectedId.value !== 'new') query['from_report'] = selectedId.value
   await navigateTo({ path: '/reports/result', query })
 })
-const v = form.values as { name: string; definition: ReportDefinition; from: string; to: string }
-watch(preset, (p) => { if (p !== 'custom') Object.assign(v, periodFor(p)) })
+const v = form.values as { name: string; definition: ReportDefinition; from: string; to: string; fromTime: string; toTime: string }
+watch(preset, (p) => { if (p !== 'custom') Object.assign(v, periodFor(p), wholeDays) })
 
 const loaded = ref(JSON.stringify(v.definition))
 const dirty = computed(() => JSON.stringify(v.definition) !== loaded.value)
@@ -56,7 +67,8 @@ function load(id: string, definition: ReportDefinition, name: string) {
   form.errors.value = {}
 }
 async function choose(id: string) {
-  if (id === selectedId.value) return
+  // A saved report that is already open stays as it is; "Новий звіт" always starts again from a blank sheet.
+  if (id === selectedId.value && (id !== 'new' || !dirty.value)) return
   if (dirty.value && !(await confirm({ title: 'Скасувати зміни?', text: 'Зміни в цьому звіті не збережуться.', confirmLabel: 'Скасувати зміни', cancelLabel: 'Залишитися', danger: true }))) return
   const r = saved.value.find((x) => x.id === id)
   if (r) load(r.id, r.definition, r.name)
@@ -67,7 +79,8 @@ async function choose(id: string) {
 onMounted(() => {
   const from = typeof route.query['from'] === 'string' ? route.query['from'] : null
   const to = typeof route.query['to'] === 'string' ? route.query['to'] : null
-  if (from && to) { preset.value = 'custom'; Object.assign(v, { from, to }) }
+  const time = (k: string, fallback: string) => (typeof route.query[k] === 'string' ? route.query[k] : fallback)
+  if (from && to) { preset.value = 'custom'; Object.assign(v, { from, to, fromTime: time('fromTime', DAY_START), toTime: time('toTime', DAY_END) }) }
   const id = typeof route.query['report'] === 'string' ? route.query['report'] : typeof route.query['from_report'] === 'string' ? route.query['from_report'] : null
   const r = id ? saved.value.find((x) => x.id === id) : undefined
   if (r) load(r.id, r.definition, r.name)
@@ -127,6 +140,9 @@ const SOURCE_SHORT: Record<ReportSource, string> = { administrations: 'Спис�
 
 <template>
   <AppPage title="Звіти">
+    <template #actions>
+      <UiButton variant="primary" class="h-12" @click="choose('new')"><Plus :size="20" :stroke-width="2" aria-hidden="true" />Новий звіт</UiButton>
+    </template>
     <div class="grid items-start gap-6 lg:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]">
       <nav aria-label="Збережені звіти" class="flex min-w-0 flex-col gap-2">
         <h2 class="text-[13px] text-muted">Збережені звіти</h2>
@@ -139,13 +155,13 @@ const SOURCE_SHORT: Record<ReportSource, string> = { administrations: 'Спис�
           :aria-current="r.id === selectedId ? 'true' : undefined"
           @click="choose(r.id)"
         />
-        <UiOptionCard title="Новий звіт" subtitle="З чистого аркуша" :selected="selectedId === 'new'" @click="choose('new')" />
       </nav>
 
       <form class="flex min-w-0 flex-col gap-6 rounded-2xl border border-line px-5 py-5 sm:px-6" novalidate @submit.prevent="form.submit">
-        <header class="flex flex-wrap items-center gap-3">
+        <header class="flex flex-wrap items-center gap-x-3">
           <h2 class="mr-auto min-w-0 truncate text-2xl font-semibold" :title="v.name">{{ v.name }}</h2>
-          <span v-if="dirty" class="text-[13px] text-muted">є незбережені зміни</span>
+          <!-- Always takes its place (only hidden while nothing changed), so the form below never jumps when it appears. -->
+          <span class="text-[13px] leading-[18px] text-muted" :class="{ invisible: !dirty }">є незбережені зміни</span>
         </header>
         <UiAlert v-if="form.formError.value">{{ form.formError.value }}</UiAlert>
 
@@ -157,11 +173,14 @@ const SOURCE_SHORT: Record<ReportSource, string> = { administrations: 'Спис�
           <UiField v-slot="f" label="Період" help="Обирається під час запуску, у звіті не зберігається.">
             <UiSegmented :id="f.id" v-model="preset" label="Період" :options="[{ value: 'this', label: 'Цей місяць' }, { value: 'last', label: 'Минулий місяць' }, { value: 'custom', label: 'Свій період' }]" />
           </UiField>
-          <div v-if="preset === 'custom'" class="grid max-w-md gap-4 sm:grid-cols-2">
+          <!-- Each end on its own line, the day and then the time: 00:00 to 23:59 is whole days. -->
+          <div v-if="preset === 'custom'" class="grid max-w-md grid-cols-[minmax(0,1fr)_8.5rem] gap-x-3 gap-y-4">
             <UiField v-slot="f" label="З" :error="form.errors.value['from']"><UiInput :id="f.id" v-model="v.from" type="date" :invalid="f.invalid" :aria-describedby="f.describedBy" /></UiField>
+            <UiField v-slot="f" label="Час початку" :error="form.errors.value['fromTime']"><UiInput :id="f.id" v-model="v.fromTime" type="time" :invalid="f.invalid" :aria-describedby="f.describedBy" /></UiField>
             <UiField v-slot="f" label="По" :error="form.errors.value['to']"><UiInput :id="f.id" v-model="v.to" type="date" :invalid="f.invalid" :aria-describedby="f.describedBy" /></UiField>
+            <UiField v-slot="f" label="Час кінця" :error="form.errors.value['toTime']"><UiInput :id="f.id" v-model="v.toTime" type="time" :invalid="f.invalid" :aria-describedby="f.describedBy" /></UiField>
           </div>
-          <p v-else class="text-[15px] text-muted">{{ formatDay(v.from) }} – {{ formatDay(v.to) }}</p>
+          <p v-else class="text-[15px] text-muted">{{ formatPeriod(v.from, v.to) }}</p>
         </div>
 
         <section aria-labelledby="fields-title" class="flex flex-col gap-2">

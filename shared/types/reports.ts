@@ -31,6 +31,9 @@ export interface ReportResult {
   name: string
   from: string
   to: string
+  /** "HH:MM", local; 00:00 to 23:59 is whole days. */
+  fromTime: string
+  toTime: string
   generatedAt: string
   columns: ReportColumn[]
   rows: Record<string, Cell>[]

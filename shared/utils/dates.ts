@@ -17,3 +17,12 @@ export function ageYears(birthDate: string, today = localDate()): number {
   const [ty = 0, tm = 0, td = 0] = today.split('-').map(Number)
   return ty - by - (tm < bm || (tm === bm && td < bd) ? 1 : 0)
 }
+
+/**
+ * A report period in words: "01.12.2026 – 19.12.2026" for whole days,
+ * "19.12.2026 08:00 – 19.12.2026 20:00" when either end has its own time.
+ */
+export function formatPeriod(from: string, to: string, fromTime = '00:00', toTime = '23:59'): string {
+  if (fromTime === '00:00' && toTime === '23:59') return `${formatDay(from)} – ${formatDay(to)}`
+  return `${formatDay(from)} ${fromTime} – ${formatDay(to)} ${toTime}`
+}

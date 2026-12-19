@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from 'fflate'
 import type { ReportResult } from '#shared/types/reports'
-import { formatDay } from '#shared/utils/dates'
+import { formatDay, formatPeriod } from '#shared/utils/dates'
 import { pluralUk } from '#shared/utils/plural'
 
 /**
@@ -17,7 +17,7 @@ export function reportToXlsx(r: ReportResult): Uint8Array {
   const num = (ref: string, v: number, style = 0) => `<c r="${ref}"${style ? ` s="${style}"` : ''}><v>${v}</v></c>`
   const lines: string[] = []
   lines.push(`<row r="1">${text('A1', r.name, 1)}</row>`)
-  lines.push(`<row r="2">${text('A2', `${formatDay(r.from)} – ${formatDay(r.to)}, ${r.rows.length} ${pluralUk(r.rows.length, ['рядок', 'рядки', 'рядків'])}, сформовано ${when(r.generatedAt)}`)}</row>`)
+  lines.push(`<row r="2">${text('A2', `${formatPeriod(r.from, r.to, r.fromTime, r.toTime)}, ${r.rows.length} ${pluralUk(r.rows.length, ['рядок', 'рядки', 'рядків'])}, сформовано ${when(r.generatedAt)}`)}</row>`)
   lines.push(`<row r="4">${r.columns.map((c, i) => text(`${colName(i)}4`, c.label, 1)).join('')}</row>`)
   r.rows.forEach((row, ri) => {
     const n = ri + 5

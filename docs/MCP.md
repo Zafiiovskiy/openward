@@ -50,7 +50,7 @@ Only the tools a key's permissions allow are listed to it.
 | `set_bed_in_use` | patients.move | змінює | Close a bed for a while (inUse: false, e.g. repair) or open it again. Refused for a bed with a patient. |
 | `archive_bed` | settings.manage | змінює | Remove a bed from the board and plan, or bring it back. History stays. |
 | `suggest_layout` | settings.manage | читає | A first layout (rooms along a corridor, beds by the walls) in the shape save_layout takes. Not saved. |
-| `save_layout` | settings.manage | змінює | Save floor size, room rectangles with doors/windows, and bed places (cm, bed 90×200, rotation 0/90/180/270). Beds through walls are refused; overlaps come back as warnings. |
+| `save_layout` | settings.manage | змінює | Save floor size, room rectangles with doors/windows, and bed places (cm, bed 90×200, rotation 0/90/180/270). Refused: rooms or beds that overlap, beds through walls. A door may set flip to swing the other way. |
 | `list_staff` | settings.manage | читає | Everyone with an account: name, login, role, and whether they can sign in yet (hasPassword, hasPin). |
 | `add_staff` | settings.manage | змінює | Add nurses, head nurses and doctors (roles nurse, head_nurse, doctor) by name; logins are made from names unless given. They get no password: tell the user an administrator gives each one a temporary password in Settings › Облікові записи. Names already on staff are skipped, so it is safe to repeat. |
 | `get_security` | settings.manage | читає | Minutes before an idle station locks (0: never) and PIN length (4 or 6), and how many people still have a PIN of the other length. |
@@ -86,7 +86,7 @@ Only the tools a key's permissions allow are listed to it.
 | `update_drug` | drugs.manage | змінює | Change a drug. |
 | `report_catalog` | reports.run | читає | What reports can show: sources (administrations, stock, stays) and their columns. |
 | `list_reports` | reports.run | читає | Built-in and saved report definitions. |
-| `run_report` | reports.run | читає | Run a report definition for a period (from/to YYYY-MM-DD): rows, totals, summary. |
+| `run_report` | reports.run | читає | Run a report definition for a period (from/to YYYY-MM-DD, optional fromTime/toTime HH:MM in local time, default whole days): rows, totals, summary. |
 | `save_report` | reports.run | змінює | Save a report definition (give id to change a saved one). |
 
 ## Example: set a new ward up

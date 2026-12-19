@@ -2,7 +2,7 @@ import { newId, type ReportId, type UserId } from '#shared/ids'
 import type { CurrentUser } from '#shared/types/auth'
 import { formatValue, isEmpty } from '#shared/fields/engine'
 import { isChoice, type FieldDef, type FieldValues } from '#shared/fields/types'
-import type { ReportDefinition, ReportFilter, ReportSource } from '#shared/schemas/reports'
+import { DAY_END, DAY_START, type ReportDefinition, type ReportFilter, type ReportSource, type RunReportInput } from '#shared/schemas/reports'
 import type { Cell, ReportColumn, ReportResult, ReportSourceInfo, SavedReport } from '#shared/types/reports'
 import { bedCode } from '#shared/utils/beds'
 import { formatDay } from '#shared/utils/dates'
@@ -46,8 +46,13 @@ function fieldColumns<Row>(defs: FieldDef[], prefix: string, group: string, pick
   }))
 }
 
-const localStart = (day: string) => new Date(`${day}T00:00:00`).toISOString()
-const localEnd = (day: string) => { const d = new Date(`${day}T00:00:00`); d.setDate(d.getDate() + 1); return d.toISOString() }
+/** The period as instants: from the start of its first minute to the end of its last, in the ward's local time. */
+interface Bounds { start: string; end: string }
+function bounds(from: string, to: string, fromTime = DAY_START, toTime = DAY_END): Bounds {
+  const end = new Date(`${to}T${toTime}:00`)
+  end.setMinutes(end.getMinutes() + 1)
+  return { start: new Date(`${from}T${fromTime}:00`).toISOString(), end: end.toISOString() }
+}
 
 /* ---------- source: write-offs ---------- */
 
@@ -57,7 +62,7 @@ interface DoseRow {
   drug: string; drugFields: FieldValues
 }
 
-async function doseRows(db: Db, from: string, to: string): Promise<DoseRow[]> {
+async function doseRows(db: Db, { start, end }: Bounds): Promise<DoseRow[]> {
   const rows = await db.selectFrom('administrations as a')
     .innerJoin('admissions', 'admissions.id', 'a.admission_id')
     .innerJoin('patients', 'patients.id', 'admissions.patient_id')
@@ -70,7 +75,7 @@ async function doseRows(db: Db, from: string, to: string): Promise<DoseRow[]> {
       'patients.last_name', 'patients.first_name', 'patients.history_no', 'patients.fields as patientFields', 'admissions.fields as stayFields',
       'drugs.name as drug', 'drugs.unit', 'drugs.fields as drugFields', 'users.name as signer', 'rooms.name as room', 'beds.number as bedNumber',
     ])
-    .where('a.given_at', '>=', localStart(from)).where('a.given_at', '<', localEnd(to))
+    .where('a.given_at', '>=', start).where('a.given_at', '<', end)
     .orderBy('a.given_at').execute()
   // The journal is append-only; a report shows each dose once, with its corrected quantity.
   const fix = new Map(rows.filter((r) => r.corrects_id).map((r) => [r.corrects_id!, r]))
@@ -105,13 +110,11 @@ function doseColumns(defs: FieldDef[]): Column<DoseRow>[] {
 
 interface StockMonthRow { drug: string; unit: string; drugFields: FieldValues; opening: number; received: number; writtenOff: number; corrections: number; closing: number }
 
-async function stockRows(db: Db, from: string, to: string): Promise<StockMonthRow[]> {
+async function stockRows(db: Db, { start, end }: Bounds): Promise<StockMonthRow[]> {
   const [drugs, moves] = await Promise.all([
     db.selectFrom('drugs').selectAll().orderBy('name').execute(),
     db.selectFrom('stock_movements').select(['drug_id', 'kind', 'quantity', 'created_at']).execute(),
   ])
-  const start = localStart(from)
-  const end = localEnd(to)
   return drugs.map((d) => {
     const own = moves.filter((m) => m.drug_id === d.id)
     const sum = (f: (m: (typeof own)[number]) => boolean) => own.filter(f).reduce((s, m) => s + m.quantity, 0)
@@ -124,17 +127,19 @@ async function stockRows(db: Db, from: string, to: string): Promise<StockMonthRo
   }).filter((r) => r.opening || r.received || r.writtenOff || r.corrections || r.closing)
 }
 
-function stockColumns(defs: FieldDef[], from: string, to: string): Column<StockMonthRow>[] {
+function stockColumns(defs: FieldDef[], p: Period): Column<StockMonthRow>[] {
+  // "На 01.12", or "На 01.12 08:00" when the period starts or ends inside a day.
+  const at = (d: string, t: string) => `На ${formatDay(d).slice(0, 5)}${p.fromTime === DAY_START && p.toTime === DAY_END ? '' : ` ${t}`}`
   const n = (key: keyof StockMonthRow, label: string) => col<StockMonthRow>({ key: `stock.${key}`, label, group: 'Рух', kind: 'number', summable: key !== 'opening' && key !== 'closing', raw: (r) => r[key], cell: (r) => r[key] as number })
   return [
     col<StockMonthRow>({ key: 'drug.name', label: 'Назва препарату', group: 'Препарат', kind: 'text', raw: (r) => r.drug, cell: (r) => r.drug }),
     col<StockMonthRow>({ key: 'drug.unit', label: 'Одиниця', group: 'Препарат', kind: 'text', raw: (r) => r.unit, cell: (r) => r.unit }),
     ...fieldColumns<StockMonthRow>(defs.filter((d) => d.object === 'drug'), 'drug', 'Препарат', (r) => r.drugFields),
-    n('opening', `На ${formatDay(from).slice(0, 5)}`),
+    n('opening', at(p.from, p.fromTime)),
     n('received', 'Отримано'),
     n('writtenOff', 'Списано'),
     n('corrections', 'Виправлення'),
-    n('closing', `На ${formatDay(to).slice(0, 5)}`),
+    n('closing', at(p.to, p.toTime)),
   ]
 }
 
@@ -142,9 +147,7 @@ function stockColumns(defs: FieldDef[], from: string, to: string): Column<StockM
 
 interface StayRow { patient: string; historyNo: string; patientFields: FieldValues; stayFields: FieldValues; admittedAt: string; endedAt: string | null; status: string; bed: string; days: number; doses: number }
 
-async function stayRows(db: Db, from: string, to: string): Promise<StayRow[]> {
-  const start = localStart(from)
-  const end = localEnd(to)
+async function stayRows(db: Db, { start, end }: Bounds): Promise<StayRow[]> {
   const [stays, statuses, doses] = await Promise.all([
     db.selectFrom('admissions').innerJoin('patients', 'patients.id', 'admissions.patient_id')
       .innerJoin('beds', 'beds.id', 'admissions.bed_id').innerJoin('rooms', 'rooms.id', 'beds.room_id')
@@ -190,10 +193,12 @@ const SOURCE_TEXT: Record<ReportSource, { label: string; description: string }> 
   stays: { label: 'Перебування', description: 'Пацієнти, що лежали у відділенні за період' },
 }
 
-async function columnsFor(db: Db, source: ReportSource, from = '2000-01-01', to = '2000-01-31'): Promise<Column<never>[]> {
+interface Period { from: string; to: string; fromTime: string; toTime: string }
+
+async function columnsFor(db: Db, source: ReportSource, period: Period = { from: '2000-01-01', to: '2000-01-31', fromTime: DAY_START, toTime: DAY_END }): Promise<Column<never>[]> {
   const defs = await listFieldDefs(db)
   if (source === 'administrations') return doseColumns(defs) as Column<never>[]
-  if (source === 'stock') return stockColumns(defs, from, to) as Column<never>[]
+  if (source === 'stock') return stockColumns(defs, period) as Column<never>[]
   const statuses = (await listStatuses(db)).map((s) => ({ value: s.label, label: s.label }))
   return stayColumns(defs, statuses) as Column<never>[]
 }
@@ -221,15 +226,17 @@ function matches(f: ReportFilter, value: unknown): boolean {
 const OP_TEXT: Record<ReportFilter['op'], string> = { eq: '=', neq: '≠', in: 'одне з', notEmpty: 'заповнено', empty: 'не заповнено' }
 
 /** Run a report for a period: rows, totals and a plain summary of what was asked. */
-export async function runReport(db: Db, input: { name?: string; definition: ReportDefinition; from: string; to: string }): Promise<ReportResult> {
-  const { definition: def, from, to } = input
-  const all = await columnsFor(db, def.source, from, to)
+export async function runReport(db: Db, input: RunReportInput): Promise<ReportResult> {
+  const { definition: def, from, to, fromTime = DAY_START, toTime = DAY_END } = input
+  const period = { from, to, fromTime, toTime }
+  const all = await columnsFor(db, def.source, period)
   const byKey = new Map(all.map((c) => [c.key, c]))
   const unknown = def.columns.filter((k) => !byKey.has(k))
   const columns = def.columns.map((k) => byKey.get(k)).filter((c): c is Column<never> => Boolean(c))
   if (!columns.length) throw new AppError(422, 'no_columns', 'Жодне з обраних полів більше не існує. Додайте поля.', 'columns')
 
-  const source = def.source === 'administrations' ? await doseRows(db, from, to) : def.source === 'stock' ? await stockRows(db, from, to) : await stayRows(db, from, to)
+  const range = bounds(from, to, fromTime, toTime)
+  const source = def.source === 'administrations' ? await doseRows(db, range) : def.source === 'stock' ? await stockRows(db, range) : await stayRows(db, range)
   let rows = source as never[]
   for (const f of def.filters) {
     const c = byKey.get(f.column)
@@ -255,7 +262,7 @@ export async function runReport(db: Db, input: { name?: string; definition: Repo
   ].filter(Boolean).join(' ')
 
   return {
-    name: input.name || 'Звіт', from, to, generatedAt: new Date().toISOString(),
+    name: input.name || 'Звіт', from, to, fromTime, toTime, generatedAt: new Date().toISOString(),
     columns: [...columns, ...(group && !columns.includes(group) ? [group] : [])].map(strip),
     rows: out, totals, summary,
   }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { reportDefinition, type ReportDefinition } from '#shared/schemas/reports'
 import type { Cell, ReportResult, SavedReport } from '#shared/types/reports'
-import { formatDay } from '#shared/utils/dates'
+import { formatPeriod } from '#shared/utils/dates'
 import { pluralUk } from '#shared/utils/plural'
 import type { Column } from '~/utils/table'
 
@@ -21,7 +21,9 @@ const definition = computed<ReportDefinition | null>(() => {
   const parsed = reportDefinition.safeParse(decodeDefinition(q('def')))
   return parsed.success ? parsed.data : null
 })
-const body = computed(() => (definition.value ? { name: q('name') || 'Звіт', definition: definition.value, from: q('from'), to: q('to') } : null))
+// Times are in the address only when the period does not cover whole days.
+const times = computed(() => ({ ...(q('fromTime') ? { fromTime: q('fromTime') } : {}), ...(q('toTime') ? { toTime: q('toTime') } : {}) }))
+const body = computed(() => (definition.value ? { name: q('name') || 'Звіт', definition: definition.value, from: q('from'), to: q('to'), ...times.value } : null))
 
 const result = ref<ReportResult | null>(null)
 const problem = ref('')
@@ -86,7 +88,7 @@ const print = () => window.print()
 <template>
   <AppPage :title="result?.name ?? q('name') ?? 'Звіт'" :back="{ to: back, label: 'Налаштування звіту' }">
     <template v-if="result" #subtitle>
-      <span>{{ formatDay(result.from) }} – {{ formatDay(result.to) }}, {{ rowsWord(result.rows.length) }}, сформовано о {{ stamp }}</span>
+      <span>{{ formatPeriod(result.from, result.to, result.fromTime, result.toTime) }}, {{ rowsWord(result.rows.length) }}, сформовано о {{ stamp }}</span>
     </template>
     <template #actions>
       <div class="flex flex-wrap gap-3 print:hidden">

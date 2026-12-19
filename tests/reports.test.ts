@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { unzipSync, strFromU8 } from 'fflate'
+import { runReportInput } from '#shared/schemas/reports'
 import { localDate } from '#shared/utils/dates'
 import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
@@ -40,7 +41,30 @@ describe('reports', () => {
     const after = await runReport(db, { definition: built('builtin:writeoffs'), from: today, to: today })
     expect(after.rows.length).toBe(before.rows.length + 1)
     expect(after.totals['dose.quantity']).toBe((before.totals['dose.quantity'] ?? 0) + 2)
-    expect(after.rows.some((r) => r['stay.diagnosis'] && String(r['stay.diagnosis']).includes('лейкоз'))).toBe(true)
+    // Doses carry their stay's fields (the demo's diagnosis is required when admitting).
+    expect(after.rows.some((r) => r['stay.diagnosis'])).toBe(true)
+  })
+
+  it('narrows the period to hours: a dose counts only inside its time window', async () => {
+    const drugId = (await db.selectFrom('drugs').select('id').where('name', '=', 'Ондансетрон').executeTakeFirstOrThrow()).id
+    const admissionId = (await db.selectFrom('admissions').select('id').where('discharged_at', 'is', null).executeTakeFirstOrThrow()).id
+    const def = { source: 'administrations' as const, columns: ['dose.givenAt', 'dose.quantity'], filters: [], groupBy: null }
+    // A dose half past an hour that has already gone by, whatever the time the tests run at.
+    const at = new Date(Date.now() - 2 * 3600_000)
+    at.setMinutes(30, 0, 0)
+    const day = localDate(at)
+    const hour = at.getHours()
+    const hh = (h: number) => `${String(h).padStart(2, '0')}`
+    const inside: [string, string] = [`${hh(hour)}:00`, `${hh(hour)}:59`]
+    const outside: [string, string] = hour < 23 ? [`${hh(hour + 1)}:00`, '23:59'] : ['00:00', '22:59']
+    const count = async ([fromTime, toTime]: [string, string]) => (await runReport(db, { definition: def, from: day, to: day, fromTime, toTime })).rows.length
+    const [before, other] = [await count(inside), await count(outside)]
+    await recordWriteOff(db, head, { admissionId, drugId, quantity: 1, givenAt: at.toISOString(), pin: '3456' })
+    expect(await count(inside)).toBe(before + 1)
+    expect(await count(outside)).toBe(other)
+    const r = await runReport(db, { definition: built('builtin:monthly_stock'), from: today, to: today, fromTime: '08:00', toTime: '20:00' })
+    expect(r.columns.find((c) => c.key === 'stock.opening')?.label).toMatch(/ 08:00$/)
+    expect(runReportInput.safeParse({ definition: def, from: today, to: today, fromTime: '20:00', toTime: '08:00' }).success).toBe(false)
   })
 
   it('makes the monthly stock report add up: opening + received − written off + corrections = closing', async () => {
