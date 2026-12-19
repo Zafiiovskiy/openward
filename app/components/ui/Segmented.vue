@@ -4,13 +4,13 @@ defineProps<{ label: string; options: { value: T; label: string; count?: string 
 </script>
 
 <template>
-  <div role="group" :aria-label="label" class="flex gap-1 rounded-lg bg-sheet p-1">
+  <div role="group" :aria-label="label" class="flex max-w-full flex-wrap gap-1 rounded-lg bg-sheet p-1">
     <button
       v-for="option in options"
       :key="option.value"
       type="button"
       :aria-pressed="model === option.value"
-      class="h-10 rounded-[7px] px-3.5 text-[15px] font-semibold"
+      class="h-10 rounded-[7px] px-3.5 text-[15px] font-semibold whitespace-nowrap"
       :class="model === option.value ? 'bg-paper text-ink shadow-[0_0_0_1px_var(--line)]' : 'text-muted hover:text-ink'"
       @click="model = option.value"
     >

@@ -1,0 +1,65 @@
+<script setup lang="ts">
+import { ArrowLeft } from 'lucide-vue-next'
+import type { DialogSize } from '~/utils/dialog'
+
+/**
+ * Anything signed with a PIN (write-off, delivery, recount, correction): the same dialog,
+ * first the details form, then UiPinStep. "Назад" bottom left on the PIN step; Cancel and the
+ * step's primary action bottom right. The form error sits on top of the details; a wrong PIN
+ * shows under the cells, which clear and take focus again.
+ */
+const open = defineModel<boolean>('open', { required: true })
+const step = defineModel<'details' | 'sign'>('step', { required: true })
+const { size = 'md', pinError, formError, pending = false } = defineProps<{
+  title: string
+  description?: string
+  signTitle?: string
+  size?: DialogSize
+  /** The details step's button, worded as the action: "Отримати 10 флаконів". */
+  submitLabel: string
+  submitDisabled?: boolean
+  /** Who signs and what, shown above the cells. */
+  signer: string
+  signDetail: string
+  signHint?: string
+  pinError?: string
+  formError?: string
+  pending?: boolean
+}>()
+const emit = defineEmits<{ next: []; sign: [pin: string] }>()
+const pin = ref('')
+const pinStep = ref<{ focus: () => void }>()
+const formId = useId()
+
+watch(step, () => { pin.value = '' })
+watch(() => pinError, (e) => { if (e) { pin.value = ''; nextTick(() => pinStep.value?.focus()) } })
+const sign = () => { if (!pending && pin.value.length === 4) emit('sign', pin.value) }
+</script>
+
+<template>
+  <UiDialog v-model:open="open" :title="step === 'sign' ? (signTitle ?? 'Підпишіть') : title" :description="step === 'sign' ? undefined : description" :size="size">
+    <template v-if="step === 'details' && $slots['header-actions']" #header-actions><slot name="header-actions" /></template>
+    <form v-if="step === 'details'" :id="formId" class="flex flex-col gap-5" novalidate @submit.prevent="emit('next')">
+      <UiAlert v-if="formError">{{ formError }}</UiAlert>
+      <slot />
+    </form>
+    <UiPinStep
+      v-else
+      ref="pinStep"
+      v-model="pin"
+      :name="signer"
+      :detail="signDetail"
+      :error="pinError"
+      :hint="signHint ?? 'Ваш PIN — це підпис. Збережеться після останньої цифри.'"
+      @complete="sign"
+    />
+    <template #footer>
+      <UiButton v-if="step === 'sign'" variant="quiet" size="sm" class="mr-auto h-11" @click="step = 'details'">
+        <ArrowLeft :size="18" :stroke-width="1.75" aria-hidden="true" />Назад
+      </UiButton>
+      <UiButton size="sm" class="h-11" @click="open = false">Скасувати</UiButton>
+      <UiButton v-if="step === 'details'" type="submit" :form="formId" variant="primary" size="sm" class="h-11" :disabled="submitDisabled">{{ submitLabel }}</UiButton>
+      <UiButton v-else variant="primary" size="sm" class="h-11" :disabled="pending || pin.length < 4" @click="sign">Підписати</UiButton>
+    </template>
+  </UiDialog>
+</template>

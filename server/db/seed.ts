@@ -129,12 +129,15 @@ export async function seedDemo(db: Db, now = new Date(), { history: withHistory 
       }
     }
 
-    for (const [name, detail, unit, stock, min, controlled] of DRUGS) {
+    for (const [i, [name, detail, unit, stock, min, controlled]] of DRUGS.entries()) {
       const drugId = newId('drug')
+      // Expiry months: one drug runs out of date within weeks, the rest within a year or two.
+      const expiry = new Date(now.getFullYear(), now.getMonth() + (i === 3 ? 1 : 6 + i * 2), 1)
       await trx.insertInto('drugs').values({ id: drugId, name, unit, min_stock: min, controlled: controlled ? 1 : 0, active: 1, fields: JSON.stringify({ detail }) }).execute()
       await trx.insertInto('stock_movements').values({
-        id: newId('movement'), drug_id: drugId, kind: 'receive', quantity: stock, batch: null, expires_on: null,
-        source: 'hospital', document: null, administration_id: null, user_id: admin, created_at: withHistory ? daysAgo(20, 8) : at, fields: '{}',
+        id: newId('movement'), drug_id: drugId, kind: 'receive', quantity: stock, batch: `S-${2406 + i * 7}`,
+        expires_on: `${expiry.getFullYear()}-${String(expiry.getMonth() + 1).padStart(2, '0')}`,
+        source: i % 4 === 3 ? 'foundation' : 'hospital', document: `${4400 + i}`, administration_id: null, user_id: admin, created_at: withHistory ? daysAgo(20, 8) : at, fields: '{}',
       }).execute()
     }
     if (!withHistory) return

@@ -18,6 +18,9 @@ const UNIT_FORMS: Record<string, readonly [string, string, string]> = {
   'пак.': ['пакет', 'пакети', 'пакетів'],
 }
 
+/** Units a drug can be counted in. */
+export const UNITS = Object.keys(UNIT_FORMS)
+
 /** "2 ампули" for unit "амп."; units without known forms stay abbreviated: "2 мл". */
 export function quantityText(count: number, unit: string): string {
   const forms = UNIT_FORMS[unit]

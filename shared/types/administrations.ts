@@ -28,6 +28,12 @@ export interface JournalRow {
   quantity: number
   unit: string
   signedBy: string
+  /** Who gave the dose: one may correct one's own lines for a day. */
+  givenById: string
   correctsId: string | null
   reason: string | null
+  /** For a correction: the line it corrects (its recorded time and quantity). */
+  original: { recordedAt: string; quantity: number } | null
+  /** For a line that was corrected: when. Such a line is shown struck through. */
+  correctedAt: string | null
 }
