@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, X } from 'lucide-vue-next'
+import { X } from 'lucide-vue-next'
 import { z } from 'zod'
 import { reportDefinition, type ReportDefinition, type ReportFilter, type ReportSource } from '#shared/schemas/reports'
 import type { ReportSourceInfo, SavedReport } from '#shared/types/reports'
@@ -83,13 +83,7 @@ const sourceModel = computed({
 })
 const selectedSaved = computed(() => saved.value.find((r) => r.id === selectedId.value))
 
-function move(i: number, by: -1 | 1) {
-  const cols = [...v.definition.columns]
-  const j = i + by
-  if (j < 0 || j >= cols.length) return
-  ;[cols[i], cols[j]] = [cols[j]!, cols[i]!]
-  v.definition.columns = cols
-}
+const columnLabel = (key: string) => columnOf(key)?.label ?? key
 const removeColumn = (key: string) => { v.definition.columns = v.definition.columns.filter((k) => k !== key) }
 const pickerOpen = ref(false)
 const filterOpen = ref(false)
@@ -175,17 +169,17 @@ const SOURCE_SHORT: Record<ReportSource, string> = { administrations: 'Спис�
             <h3 id="fields-title" class="mr-auto text-sm font-medium">Поля</h3>
             <UiButton size="sm" variant="quiet" class="h-10" @click="pickerOpen = true">Додати поле</UiButton>
           </div>
-          <ol class="flex flex-col divide-y divide-line rounded-xl border border-line">
-            <li v-for="(key, i) in v.definition.columns" :key="key" class="flex min-h-12 items-center gap-2 py-1 pr-1 pl-4">
-              <span class="min-w-0 flex-1 truncate" :title="columnOf(key)?.label ?? key">
-                <span class="text-muted">{{ columnOf(key)?.group ?? 'Поля немає' }}:</span> {{ columnOf(key)?.label ?? key }}
+          <UiSortableList v-model:items="v.definition.columns" label="Поля звіту" :item-key="(key) => key" :item-label="columnLabel">
+            <template #default="{ item: key }">
+              <span class="block truncate" :title="columnLabel(key)">
+                <span class="text-muted">{{ columnOf(key)?.group ?? 'Поля немає' }}:</span> {{ columnLabel(key) }}
               </span>
-              <button type="button" class="grid size-11 place-items-center rounded-lg text-muted hover:bg-sheet disabled:opacity-30" :disabled="i === 0" :aria-label="`Вище: ${columnOf(key)?.label ?? key}`" @click="move(i, -1)"><ArrowUp :size="18" :stroke-width="1.75" aria-hidden="true" /></button>
-              <button type="button" class="grid size-11 place-items-center rounded-lg text-muted hover:bg-sheet disabled:opacity-30" :disabled="i === v.definition.columns.length - 1" :aria-label="`Нижче: ${columnOf(key)?.label ?? key}`" @click="move(i, 1)"><ArrowDown :size="18" :stroke-width="1.75" aria-hidden="true" /></button>
-              <button type="button" class="grid size-11 place-items-center rounded-lg text-muted hover:bg-sheet hover:text-danger" :aria-label="`Прибрати поле: ${columnOf(key)?.label ?? key}`" @click="removeColumn(key)"><X :size="18" :stroke-width="1.75" aria-hidden="true" /></button>
-            </li>
-            <li v-if="!v.definition.columns.length" class="px-4 py-3 text-muted">Додайте поля, які мають бути у звіті.</li>
-          </ol>
+            </template>
+            <template #actions="{ item: key }">
+              <button type="button" class="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-sheet hover:text-danger" :aria-label="`Прибрати поле: ${columnLabel(key)}`" @click="removeColumn(key)"><X :size="18" :stroke-width="1.75" aria-hidden="true" /></button>
+            </template>
+            <template #empty>Додайте поля, які мають бути у звіті.</template>
+          </UiSortableList>
           <p v-if="form.errors.value['definition.columns']" class="text-sm font-medium text-danger">{{ form.errors.value['definition.columns'] }}</p>
         </section>
 

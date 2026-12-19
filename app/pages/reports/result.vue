@@ -25,22 +25,29 @@ const body = computed(() => (definition.value ? { name: q('name') || 'Звіт',
 
 const result = ref<ReportResult | null>(null)
 const problem = ref('')
-const pending = ref(false)
 const shown = ref(100)
+const progress = useProgress()
+// Before the first result arrives the page has nothing else to show, so the bar stands in for it.
+const showProgress = computed(() => progress.visible.value || (!result.value && !problem.value))
+const busy = computed(() => progress.running.value || (!result.value && !problem.value))
+/** True while a refresh runs over results already on screen, which then fade until the new ones arrive. */
+const refreshing = ref(false)
 async function run() {
-  if (!body.value) { problem.value = 'Звіт не знайдено. Поверніться до налаштування звіту.'; return }
-  pending.value = true
+  const input = body.value
+  if (!input) { problem.value = 'Звіт не знайдено. Поверніться до налаштування звіту.'; return }
   problem.value = ''
+  refreshing.value = !!result.value
   try {
-    result.value = await $fetch<ReportResult>('/api/reports/run', { method: 'POST', body: body.value })
+    result.value = await progress.track(() => $fetch<ReportResult>('/api/reports/run', { method: 'POST', body: input }), { label: 'Формуємо звіт', delay: result.value ? 150 : 0, waitForBar: !result.value })
     shown.value = 100
   } catch (error) {
     problem.value = apiErrors(error)[0]?.message ?? GENERIC_ERROR
   } finally {
-    pending.value = false
+    refreshing.value = false
   }
 }
-await run()
+// Runs in the browser, so the page opens at once and shows the bar while the report is made.
+onMounted(run)
 useHead({ title: () => result.value?.name ?? 'Звіт' })
 
 const back = computed(() => ({ path: '/reports', query: { ...route.query } }))
@@ -58,9 +65,11 @@ const groupColumn = computed(() => result.value?.columns.find((c) => c.key === g
 const totals = computed(() => (result.value ? result.value.columns.filter((c) => c.key in result.value!.totals).map((c) => `${c.label}: ${formatCell(result.value!.totals[c.key]!, 'number')}`) : []))
 
 async function excel() {
-  if (!body.value) return
+  const input = body.value
+  if (!input) return
+  problem.value = ''
   try {
-    const blob = await $fetch<Blob>('/api/reports/excel', { method: 'POST', body: body.value, responseType: 'blob' })
+    const blob = await progress.track(() => $fetch<Blob>('/api/reports/excel', { method: 'POST', body: input, responseType: 'blob' }), { label: 'Готуємо файл Excel' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -81,14 +90,17 @@ const print = () => window.print()
     </template>
     <template #actions>
       <div class="flex flex-wrap gap-3 print:hidden">
-        <UiButton class="h-12" :disabled="pending" @click="run">Оновити</UiButton>
-        <UiButton class="h-12" :disabled="!result" @click="excel">Excel</UiButton>
-        <UiButton variant="primary" class="h-12" :disabled="!result" @click="print">Друкувати</UiButton>
+        <UiButton class="h-12" :disabled="busy" @click="run">Оновити</UiButton>
+        <UiButton class="h-12" :disabled="!result || busy" @click="excel">Excel</UiButton>
+        <UiButton variant="primary" class="h-12" :disabled="!result || busy" @click="print">Друкувати</UiButton>
       </div>
     </template>
 
     <UiAlert v-if="problem" class="mb-4">{{ problem }}</UiAlert>
-    <div v-if="result" class="flex flex-col gap-3">
+    <div v-if="showProgress" class="mb-4 rounded-xl border border-line bg-paper px-5 py-4 print:hidden" aria-live="polite">
+      <UiProgress :value="progress.value.value" :label="progress.label.value || 'Формуємо звіт'" />
+    </div>
+    <div v-if="result" class="flex flex-col gap-3 transition-opacity" :class="{ 'opacity-50': refreshing }" :aria-busy="refreshing">
       <p class="text-[15px] text-muted">{{ result.summary }}</p>
       <UiDataTable
         :caption="result.name"
