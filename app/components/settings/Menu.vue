@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { ChevronDown } from 'lucide-vue-next'
 
-/** The second menu that opens beside the sidebar in Settings, in its own card. */
+/**
+ * The second menu that opens beside the sidebar in Settings, in its own card. Beside the page it is
+ * as tall as the screen; above the page it never takes more than most of it. Either way a list
+ * that does not fit scrolls inside the card.
+ */
 const route = useRoute()
 const { can } = useAuth()
 const query = ref('')
@@ -22,7 +26,7 @@ const groups = computed(() => {
 </script>
 
 <template>
-  <nav aria-label="Налаштування" class="mx-3 mt-3 flex shrink-0 flex-col gap-1 rounded-2xl border border-line bg-paper px-3 py-3 sm:ml-0 md:mb-3 md:w-[264px] md:py-[18px]">
+  <nav aria-label="Налаштування" class="mx-3 mt-3 flex shrink-0 flex-col gap-1 overflow-y-auto rounded-2xl [scrollbar-width:thin] sm:max-md:max-h-[70dvh] border border-line bg-paper px-3 py-3 sm:ml-0 md:mb-3 md:w-[264px] md:py-[18px]">
     <button
       type="button"
       class="flex min-h-11 items-center justify-between gap-2 px-2.5 text-left md:hidden"
