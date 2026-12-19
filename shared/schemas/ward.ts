@@ -19,7 +19,11 @@ export const addBedsInput = z.object({ count: z.number().int().min(1, 'Не ме
 export const bedUseInput = z.object({ inUse: z.boolean(), reason: z.string().trim().max(200).nullish().transform((v) => v || null) })
 export const archiveInput = z.object({ archived: z.boolean() })
 export const orderInput = z.object({ ids: z.array(z.string()).min(1) })
-export const wardInput = z.object({ name: z.string().trim().min(1, 'Вкажіть назву').max(60, 'Не довше 60 символів') })
+/** The ward's name and the hospital's, printed on the journal and reports. */
+export const wardInput = z.object({
+  name: z.string().trim().min(1, 'Вкажіть назву').max(60, 'Не довше 60 символів'),
+  hospital: z.string().trim().max(120, 'Не довше 120 символів').nullish().transform((v) => v || null),
+})
 
 export const opening = z.object({
   kind: z.enum(['door', 'window']),

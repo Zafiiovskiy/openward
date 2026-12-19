@@ -41,11 +41,19 @@ export async function getWard(db: Db): Promise<WardSetup> {
   }
 }
 
-export async function renameWard(db: Db, user: Actor, name: string) {
+/** The ward's name and its hospital's, for headers of printed journals and reports. */
+export async function wardInfo(db: Db): Promise<{ name: string; hospital: string | null }> {
   const ward = await theWard(db)
-  await db.updateTable('wards').set({ name }).where('id', '=', ward.id).execute()
-  await audit(db, { userId: user.id, action: 'update', object: 'ward', objectId: ward.id, data: { name } })
-  return { message: 'Назву відділення збережено' }
+  const fields = parse<Record<string, unknown>>(ward.fields) ?? {}
+  return { name: ward.name, hospital: typeof fields['hospital'] === 'string' ? fields['hospital'] : null }
+}
+
+export async function renameWard(db: Db, user: Actor, name: string, hospital?: string | null) {
+  const ward = await theWard(db)
+  const fields = { ...(parse<Record<string, unknown>>(ward.fields) ?? {}), ...(hospital !== undefined ? { hospital } : {}) }
+  await db.updateTable('wards').set({ name, fields: JSON.stringify(fields) }).where('id', '=', ward.id).execute()
+  await audit(db, { userId: user.id, action: 'update', object: 'ward', objectId: ward.id, data: { name, hospital } })
+  return { message: 'Дані відділення збережено' }
 }
 
 async function requireRoom(db: Db, id: string) {

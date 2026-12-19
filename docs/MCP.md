@@ -40,7 +40,7 @@ Only the tools a key's permissions allow are listed to it.
 | `get_ward` | settings.manage | читає | Rooms and beds with their floor-plan geometry (centimetres), archived ones included. |
 | `get_board` | beds.view | читає | Every room and bed now: who lies where, the stay status, free and closed beds. |
 | `list_free_beds` | patients.move | читає | Beds a patient can be admitted or transferred to now. |
-| `rename_ward` | settings.manage | змінює | Rename the ward. |
+| `rename_ward` | settings.manage | змінює | Set the ward's name and the hospital's name (printed on the journal). |
 | `create_room` | settings.manage | змінює | Add a room (ward_room or box) with N beds numbered from 1. |
 | `update_room` | settings.manage | змінює | Rename a room or change its kind. |
 | `archive_room` | settings.manage | змінює | Remove a room and its beds from the board (archived: true) or bring them back. Refused while a patient lies there. History stays. |

@@ -1,0 +1,15 @@
+# OpenWard on the ward's server. See docs/INSTALL.md.
+services:
+  openward:
+    build: .
+    image: openward:local
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/data                 # the database lives here
+      - /mnt/openward-backup:/backup # the Synology share for backups (see INSTALL.md)
+    environment:
+      # Every change is copied here at once; on a new server the database is restored from it.
+      LITESTREAM_REPLICA_URL: file:///backup/openward
+      TZ: Europe/Kyiv

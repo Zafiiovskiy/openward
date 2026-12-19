@@ -12,6 +12,7 @@ const today = localDate()
 const date = ref(today)
 const search = ref('')
 const auth = useAuth()
+const print = () => window.print()
 const { data: rows, error, refresh } = await useFetch('/api/journal', { query: { date }, default: () => [] })
 type Tab = 'all' | 'controlled' | 'corrections'
 const tab = ref<Tab>('all')
@@ -83,7 +84,7 @@ const columns = defineColumns<JournalRow>([
 </script>
 
 <template>
-  <AppPage title="Журнал списань">
+  <AppPage title="Журнал списань" :print-header="false">
     <template #actions>
       <UiSegmented
         v-model="tab"
@@ -91,9 +92,11 @@ const columns = defineColumns<JournalRow>([
         :options="[{ value: 'all', label: 'Усі', count: counts.all }, { value: 'controlled', label: 'Наркотичні', count: counts.controlled }, { value: 'corrections', label: 'Виправлення', count: counts.corrections }]"
       />
       <UiSearchInput v-model="search" label="Пошук у журналі" placeholder="Пацієнт, історія або препарат" class="w-full sm:w-80" />
+      <UiButton class="h-12" @click="print">{{ tab === 'controlled' ? 'Друкувати журнал наркотичних' : 'Друкувати журнал' }}</UiButton>
     </template>
 
-    <div class="flex flex-col gap-4">
+    <JournalPrint :rows="tab === 'corrections' ? ordered : filtered" :date="date" :controlled-only="tab === 'controlled'" />
+    <div class="flex flex-col gap-4 print:hidden">
       <div role="group" aria-label="День" class="flex flex-wrap items-center gap-2">
         <UiButton size="sm" class="h-11 w-11 px-0" aria-label="Попередній день" @click="shift(-1)">
           <ChevronLeft :size="20" :stroke-width="1.75" aria-hidden="true" />
@@ -147,7 +150,10 @@ const columns = defineColumns<JournalRow>([
           <UiButton v-if="canCorrect(row)" size="sm" variant="quiet" :aria-label="`Виправити запис ${time(row.givenAt)}, ${row.patientName}, ${row.drug}`" @click="correct(row)">Виправити</UiButton>
         </template>
         <template #cell-signed="{ row }">
-          <span class="truncate text-bp italic" :title="row.signedBy">{{ displayName(row.signedBy) }}</span>
+          <span class="flex min-w-0 flex-col">
+            <span class="truncate text-bp italic" :title="row.signedBy">{{ displayName(row.signedBy) }}</span>
+            <span v-if="row.witness" class="truncate text-[13px] leading-[18px] text-muted" :title="`Свідок: ${row.witness}`">свідок: {{ displayName(row.witness) }}</span>
+          </span>
         </template>
       </UiDataTable>
     </div>

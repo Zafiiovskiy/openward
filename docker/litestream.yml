@@ -1,4 +1,9 @@
+# Litestream streams every change of the database to the backup target (set with
+# LITESTREAM_REPLICA_URL: a folder mounted from the Synology, sftp://, or s3://).
+# Copies are kept for 30 days, with a fresh full snapshot every day.
 dbs:
   - path: /data/openward.db
     replicas:
       - url: ${LITESTREAM_REPLICA_URL}
+        retention: 720h
+        snapshot-interval: 24h

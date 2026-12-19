@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { fieldValuesInput } from './fields'
+import { witness } from './administrations'
 
 const pin = z.string().regex(/^\d{4}$/, 'Введіть 4 цифри PIN')
 
@@ -40,7 +41,7 @@ const correctFields = z.object({
 const noteForOther = (v: { reason: string; note: string | null }) => v.reason !== 'other' || Boolean(v.note)
 const noteMessage = { message: 'Опишіть причину', path: ['note'] }
 export const correctDetails = correctFields.refine(noteForOther, noteMessage)
-export const correctInput = correctFields.extend({ pin }).refine(noteForOther, noteMessage)
+export const correctInput = correctFields.extend({ pin, ...witness }).refine(noteForOther, noteMessage)
 
 /** Add or change a drug: its columns, and the clinic's drug fields. */
 export const drugInput = z.object({

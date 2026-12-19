@@ -36,4 +36,6 @@ export interface JournalRow {
   original: { recordedAt: string; quantity: number } | null
   /** For a line that was corrected: when. Such a line is shown struck through. */
   correctedAt: string | null
+  /** Who witnessed a controlled drug. */
+  witness: string | null
 }

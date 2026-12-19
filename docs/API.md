@@ -19,7 +19,8 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 | POST | `/api/rooms/:id/beds` | settings.manage | body: `addBedsInput` | Add beds to a room, numbered after the last one. |
 | POST | `/api/rooms/order` | settings.manage | body: `orderInput` | Change the order of rooms. |
 | GET | `/api/ward` | settings.manage | — | The ward: rooms, beds and the floor plan, archived ones included. |
-| PATCH | `/api/ward` | settings.manage | body: `wardInput` | Rename the ward. |
+| PATCH | `/api/ward` | settings.manage | body: `wardInput` | Rename the ward and set the hospital's name (printed on the journal). |
+| GET | `/api/ward/info` | будь-хто, хто ввійшов | — | The ward's and hospital's names, for printed headers. Anyone signed in. |
 | PUT | `/api/ward/layout` | settings.manage | body: `layoutInput` | Save the floor plan: floor size, room shapes, bed places. Overlaps come back as warnings. |
 | GET | `/api/ward/layout-suggestion` | settings.manage | — | A first layout (rooms along a corridor) for the current rooms and beds. Not saved. |
 
@@ -114,6 +115,8 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 
 | Method | Path | Permission | Input | What it does |
 |---|---|---|---|---|
+| GET | `/api/backups` | settings.manage | — | Backup state: where copies go, when the copy last caught up, the database's size and counts. |
+| POST | `/api/backups/check` | settings.manage | — | Restore the backup into a temporary file and check it is whole and up to date. The live data is not touched. |
 | GET | `/api/board` | beds.view | — | The bed board: every room and bed with its patient, stay status and place on the plan. |
 | GET | `/api/health` | без входу | — | Is the server up and is the database reachable. |
 | GET | `/api/keys` | settings.manage | — | API keys: who owns each, what it may do, whether it may see patients' data, when it was last used. |

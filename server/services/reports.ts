@@ -52,7 +52,7 @@ const localEnd = (day: string) => { const d = new Date(`${day}T00:00:00`); d.set
 /* ---------- source: write-offs ---------- */
 
 interface DoseRow {
-  givenAt: string; recordedAt: string; quantity: number; unit: string; signer: string; corrected: boolean; reason: string | null
+  givenAt: string; recordedAt: string; quantity: number; unit: string; signer: string; witness: string | null; corrected: boolean; reason: string | null
   patient: string; historyNo: string; patientFields: FieldValues; stayFields: FieldValues; bed: string
   drug: string; controlled: boolean; drugFields: FieldValues
 }
@@ -65,8 +65,9 @@ async function doseRows(db: Db, from: string, to: string): Promise<DoseRow[]> {
     .innerJoin('users', 'users.id', 'a.given_by')
     .innerJoin('beds', 'beds.id', 'a.bed_id')
     .innerJoin('rooms', 'rooms.id', 'beds.room_id')
+    .leftJoin('users as witness', 'witness.id', 'a.witness_id')
     .select([
-      'a.id', 'a.corrects_id', 'a.given_at', 'a.recorded_at', 'a.quantity', 'a.reason',
+      'witness.name as witness', 'a.id', 'a.corrects_id', 'a.given_at', 'a.recorded_at', 'a.quantity', 'a.reason',
       'patients.last_name', 'patients.first_name', 'patients.history_no', 'patients.fields as patientFields', 'admissions.fields as stayFields',
       'drugs.name as drug', 'drugs.unit', 'drugs.controlled', 'drugs.fields as drugFields', 'users.name as signer', 'rooms.name as room', 'beds.number as bedNumber',
     ])
@@ -76,7 +77,7 @@ async function doseRows(db: Db, from: string, to: string): Promise<DoseRow[]> {
   const fix = new Map(rows.filter((r) => r.corrects_id).map((r) => [r.corrects_id!, r]))
   const final = (r: (typeof rows)[number]) => { let x = r; for (let n = fix.get(x.id); n; n = fix.get(n.id)) x = n; return x }
   return rows.filter((r) => !r.corrects_id).map((r) => ({ r, f: final(r) })).filter(({ f }) => f.quantity > 0).map(({ r, f }) => ({
-    givenAt: r.given_at, recordedAt: r.recorded_at, quantity: f.quantity, unit: r.unit, signer: r.signer, corrected: f !== r, reason: f !== r ? f.reason : null,
+    givenAt: r.given_at, recordedAt: r.recorded_at, quantity: f.quantity, unit: r.unit, signer: r.signer, witness: r.witness, corrected: f !== r, reason: f !== r ? f.reason : null,
     patient: fullName(r.last_name, r.first_name), historyNo: r.history_no, patientFields: readFields(r.patientFields), stayFields: readFields(r.stayFields),
     bed: bedCode(r.room, r.bedNumber), drug: r.drug, controlled: r.controlled === 1, drugFields: readFields(r.drugFields),
   }))
@@ -89,6 +90,7 @@ function doseColumns(defs: FieldDef[]): Column<DoseRow>[] {
     col<DoseRow>({ key: 'dose.quantity', label: 'Кількість', group: 'Списання', kind: 'number', summable: true, raw: (r) => r.quantity, cell: (r) => r.quantity }),
     col<DoseRow>({ key: 'dose.unit', label: 'Одиниця', group: 'Списання', kind: 'text', raw: (r) => r.unit, cell: (r) => r.unit }),
     col<DoseRow>({ key: 'dose.signer', label: 'Підпис', group: 'Списання', kind: 'text', raw: (r) => r.signer, cell: (r) => r.signer }),
+    col<DoseRow>({ key: 'dose.witness', label: 'Свідок', group: 'Списання', kind: 'text', raw: (r) => r.witness, cell: (r) => r.witness }),
     col<DoseRow>({ key: 'dose.recordedAt', label: 'Записано', group: 'Списання', kind: 'datetime', raw: (r) => r.recordedAt, cell: (r) => r.recordedAt }),
     col<DoseRow>({ key: 'dose.corrected', label: 'Виправлено', group: 'Списання', kind: 'text', options: yesNo, raw: (r) => String(r.corrected), cell: (r) => (r.corrected ? `так${r.reason ? `: ${r.reason}` : ''}` : 'ні') }),
     col<DoseRow>({ key: 'dose.bed', label: 'Ліжко', group: 'Списання', kind: 'text', raw: (r) => r.bed, cell: (r) => r.bed }),
@@ -278,7 +280,7 @@ export const BUILT_IN: SavedReport[] = [
   },
   {
     id: 'builtin:controlled', name: 'Наркотичні засоби', builtIn: true, updatedAt: null,
-    definition: { source: 'administrations', columns: ['dose.givenAt', 'patient.name', 'patient.historyNo', 'drug.name', 'dose.quantity', 'dose.unit', 'dose.signer'], filters: [{ column: 'drug.controlled', op: 'eq', value: 'true' }], groupBy: 'drug.name' },
+    definition: { source: 'administrations', columns: ['dose.givenAt', 'patient.name', 'patient.historyNo', 'drug.name', 'dose.quantity', 'dose.unit', 'dose.signer', 'dose.witness'], filters: [{ column: 'drug.controlled', op: 'eq', value: 'true' }], groupBy: 'drug.name' },
   },
 ]
 

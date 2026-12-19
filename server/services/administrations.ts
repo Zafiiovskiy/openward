@@ -7,7 +7,7 @@ import { fullName, shortName } from '#shared/utils/names'
 import { quantityText } from '#shared/utils/plural'
 import type { Db } from '../db/client'
 import { audit } from './audit'
-import { verifyPin } from './auth'
+import { verifyPin, verifyWitness } from './auth'
 import { AppError, notFound } from './errors'
 import { drugDetail, listFieldDefs } from './fields'
 
@@ -48,7 +48,7 @@ const EARLIEST_BEHIND_MS = 72 * 60 * 60_000
 export async function recordWriteOff(
   db: Db,
   user: CurrentUser,
-  input: { admissionId: string; drugId: string; quantity: number; givenAt: string; pin: string },
+  input: { admissionId: string; drugId: string; quantity: number; givenAt: string; pin: string; witnessId?: string | null; witnessPin?: string | null },
   now = new Date(),
 ) {
   const given = new Date(input.givenAt)
@@ -58,9 +58,10 @@ export async function recordWriteOff(
   const admission = await db.selectFrom('admissions').select(['id', 'bed_id', 'patient_id'])
     .where('id', '=', input.admissionId as AdmissionId).where('discharged_at', 'is', null).executeTakeFirst()
   if (!admission) throw new AppError(409, 'not_admitted', 'Пацієнт уже не на цьому ліжку. Оновіть сторінку.')
-  const drug = await db.selectFrom('drugs').select(['id', 'name', 'unit']).where('id', '=', input.drugId as DrugId).where('active', '=', 1).executeTakeFirst()
+  const drug = await db.selectFrom('drugs').select(['id', 'name', 'unit', 'controlled']).where('id', '=', input.drugId as DrugId).where('active', '=', 1).executeTakeFirst()
   if (!drug) throw notFound('Препарат')
   if (!(await verifyPin(db, user.id as UserId, input.pin))) throw new AppError(401, 'invalid_pin', 'Неправильний PIN.', 'pin')
+  const witnessId = drug.controlled === 1 ? await verifyWitness(db, user.id, { witnessId: input.witnessId ?? null, witnessPin: input.witnessPin ?? null }) : null
 
   const id = newId('administration')
   const at = now.toISOString()
@@ -68,7 +69,7 @@ export async function recordWriteOff(
     await trx.insertInto('administrations').values({
       id, admission_id: admission.id, bed_id: admission.bed_id, drug_id: drug.id, quantity: input.quantity,
       given_at: given.toISOString(), recorded_at: at, given_by: user.id as UserId, recorded_by: user.id as UserId,
-      witness_id: null, corrects_id: null, reason: null, fields: '{}',
+      witness_id: witnessId, corrects_id: null, reason: null, fields: '{}',
     }).execute()
     await trx.insertInto('stock_movements').values({
       id: newId('movement'), drug_id: drug.id, kind: 'administer', quantity: -input.quantity, batch: null, expires_on: null,
@@ -99,11 +100,12 @@ export async function journalForDay(db: Db, date: string): Promise<JournalRow[]>
     .innerJoin('rooms', 'rooms.id', 'beds.room_id')
     .innerJoin('drugs', 'drugs.id', 'a.drug_id')
     .innerJoin('users', 'users.id', 'a.given_by')
+    .leftJoin('users as witness', 'witness.id', 'a.witness_id')
     .leftJoin('administrations as orig', 'orig.id', 'a.corrects_id')
     .leftJoin('administrations as fix', 'fix.corrects_id', 'a.id')
     .select([
       'a.id', 'a.given_at', 'a.recorded_at', 'a.quantity', 'a.corrects_id', 'a.reason', 'a.given_by',
-      'orig.recorded_at as origRecorded', 'orig.quantity as origQuantity', 'fix.recorded_at as fixedAt',
+      'witness.name as witnessName', 'orig.recorded_at as origRecorded', 'orig.quantity as origQuantity', 'fix.recorded_at as fixedAt',
       'patients.last_name', 'patients.first_name', 'patients.history_no',
       'rooms.name as room', 'beds.number as bedNumber',
       'drugs.name as drug', 'drugs.fields as drugFields', 'drugs.unit', 'drugs.controlled',
@@ -120,6 +122,7 @@ export async function journalForDay(db: Db, date: string): Promise<JournalRow[]>
     quantity: r.quantity, unit: r.unit, signedBy: r.signer, givenById: r.given_by, correctsId: r.corrects_id, reason: r.reason,
     original: r.corrects_id && r.origRecorded ? { recordedAt: r.origRecorded, quantity: r.origQuantity ?? 0 } : null,
     correctedAt: r.fixedAt ?? null,
+    witness: r.witnessName ?? null,
   }))
 }
 
@@ -135,12 +138,12 @@ export async function correctAdministration(
   db: Db,
   user: CurrentUser,
   id: string,
-  input: { quantity: number; reason: keyof typeof CORRECTION_REASON_LABEL; note: string | null; pin: string },
+  input: { quantity: number; reason: keyof typeof CORRECTION_REASON_LABEL; note: string | null; pin: string; witnessId?: string | null; witnessPin?: string | null },
   now = new Date(),
 ) {
   const original = await db.selectFrom('administrations').innerJoin('drugs', 'drugs.id', 'administrations.drug_id')
     .select(['administrations.id', 'administrations.admission_id', 'administrations.bed_id', 'administrations.drug_id', 'administrations.quantity',
-      'administrations.given_at', 'administrations.recorded_at', 'administrations.given_by', 'drugs.unit', 'drugs.name'])
+      'administrations.given_at', 'administrations.recorded_at', 'administrations.given_by', 'drugs.unit', 'drugs.name', 'drugs.controlled'])
     .where('administrations.id', '=', id as AdministrationId).executeTakeFirst()
   if (!original) throw notFound('Запис')
   const already = await db.selectFrom('administrations').select('id').where('corrects_id', '=', original.id).executeTakeFirst()
@@ -151,6 +154,7 @@ export async function correctAdministration(
   }
   if (input.quantity === original.quantity) throw new AppError(422, 'no_change', 'Кількість така сама, як у записі.', 'quantity')
   if (!(await verifyPin(db, user.id as UserId, input.pin))) throw new AppError(401, 'invalid_pin', 'Неправильний PIN.', 'pin')
+  const witnessId = original.controlled === 1 ? await verifyWitness(db, user.id, { witnessId: input.witnessId ?? null, witnessPin: input.witnessPin ?? null }) : null
 
   const reason = `${CORRECTION_REASON_LABEL[input.reason]}${input.note ? `: ${input.note}` : ''}`
   const newId_ = newId('administration')
@@ -159,7 +163,7 @@ export async function correctAdministration(
     await trx.insertInto('administrations').values({
       id: newId_, admission_id: original.admission_id, bed_id: original.bed_id, drug_id: original.drug_id, quantity: input.quantity,
       given_at: original.given_at, recorded_at: at, given_by: original.given_by, recorded_by: user.id as UserId,
-      witness_id: null, corrects_id: original.id, reason, fields: '{}',
+      witness_id: witnessId, corrects_id: original.id, reason, fields: '{}',
     }).execute()
     await trx.insertInto('stock_movements').values({
       id: newId('movement'), drug_id: original.drug_id, kind: 'correction', quantity: original.quantity - input.quantity, batch: null, expires_on: null,

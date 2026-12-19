@@ -6,7 +6,7 @@ import { createFieldInput, statusInput, updateFieldInput, updateStatusInput } fr
 import { admitInput, changeStatusInput, patientsQuery, updatePatientInput, updateStayInput } from '#shared/schemas/patients'
 import { runReportInput, saveReportInput } from '#shared/schemas/reports'
 import { drugInput } from '#shared/schemas/stock'
-import { addBedsInput, createRoomInput, layoutInput, orderInput, updateRoomInput } from '#shared/schemas/ward'
+import { addBedsInput, createRoomInput, layoutInput, orderInput, updateRoomInput, wardInput } from '#shared/schemas/ward'
 import type { Db } from '../db/client'
 import { journalForDay } from '../services/administrations'
 import { getBoard } from '../services/board'
@@ -44,7 +44,7 @@ export const TOOLS: Tool[] = [
   tool({ name: 'get_ward', title: 'Ward setup', can: 'settings.manage', readOnly: true, input: none, description: 'Rooms and beds with their floor-plan geometry (centimetres), archived ones included.', run: ({ db }) => getWard(db) }),
   tool({ name: 'get_board', title: 'Bed board', can: 'beds.view', readOnly: true, input: none, description: 'Every room and bed now: who lies where, the stay status, free and closed beds.', run: ({ db }) => getBoard(db) }),
   tool({ name: 'list_free_beds', title: 'Free beds', can: 'patients.move', readOnly: true, input: none, description: 'Beds a patient can be admitted or transferred to now.', run: ({ db }) => freeBeds(db) }),
-  tool({ name: 'rename_ward', title: 'Rename the ward', can: 'settings.manage', input: z.object({ name: z.string() }), description: 'Rename the ward.', run: ({ db, user }, a) => renameWard(db, user, a.name) }),
+  tool({ name: 'rename_ward', title: 'Rename the ward', can: 'settings.manage', input: wardInput, description: 'Set the ward\'s name and the hospital\'s name (printed on the journal).', run: ({ db, user }, a) => renameWard(db, user, a.name, a.hospital) }),
   tool({ name: 'create_room', title: 'Add a room', can: 'settings.manage', input: createRoomInput, description: 'Add a room (ward_room or box) with N beds numbered from 1.', run: ({ db, user }, a) => createRoom(db, user, a) }),
   tool({ name: 'update_room', title: 'Change a room', can: 'settings.manage', input: id.extend(updateRoomInput.shape), description: 'Rename a room or change its kind.', run: ({ db, user }, { id: roomId, ...a }) => updateRoom(db, user, roomId, a) }),
   tool({ name: 'archive_room', title: 'Archive a room', can: 'settings.manage', input: id.extend({ archived: z.boolean() }), description: 'Remove a room and its beds from the board (archived: true) or bring them back. Refused while a patient lies there. History stays.', run: ({ db, user }, a) => setRoomArchived(db, user, a.id, a.archived) }),

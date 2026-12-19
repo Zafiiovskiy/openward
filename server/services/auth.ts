@@ -111,6 +111,25 @@ export async function stationUsers(db: Db): Promise<StationUser[]> {
     .orderBy('name').execute()
 }
 
+/**
+ * A witness for a controlled drug: another active person who may write off drugs, confirming
+ * with their own PIN (wrong PINs count towards the same lock as switching user).
+ */
+export async function verifyWitness(db: Db, signerId: string, input: { witnessId: string | null; witnessPin: string | null }): Promise<UserId> {
+  if (!input.witnessId) throw new AppError(422, 'witness_required', 'Для наркотичного препарату потрібен свідок.', 'witnessId')
+  if (input.witnessId === signerId) throw new AppError(422, 'witness_self', 'Свідком має бути інша людина.', 'witnessId')
+  const wait = pinLimiter.retryAfter(input.witnessId)
+  if (wait) throw new AppError(429, 'too_many_attempts', `Забагато спроб. Спробуйте за ${Math.ceil(wait / 60)} хв.`, 'witnessPin')
+  const w = await db.selectFrom('users').selectAll().where('id', '=', input.witnessId as UserId).executeTakeFirst()
+  if (!w || w.active !== 1 || !toCurrentUser(w).permissions.includes('administrations.write')) throw new AppError(422, 'witness_not_allowed', 'Ця людина не може бути свідком списання.', 'witnessId')
+  if (!input.witnessPin || !(await verifySecret(input.witnessPin, w.pin_hash))) {
+    pinLimiter.fail(input.witnessId)
+    throw new AppError(401, 'invalid_witness_pin', 'Неправильний PIN свідка.', 'witnessPin')
+  }
+  pinLimiter.reset(input.witnessId)
+  return w.id
+}
+
 /** Switch the shared nurse-station PC to another person by their PIN. */
 export async function switchUser(db: Db, input: { userId: string; pin: string }, userAgent: string | null) {
   const wait = pinLimiter.retryAfter(input.userId)

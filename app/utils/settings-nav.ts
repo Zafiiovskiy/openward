@@ -7,9 +7,9 @@ export interface SettingsGroup { id: string; label: string; items: SettingsItem[
 export const SETTINGS_GROUPS: SettingsGroup[] = [
   { id: 'organization', label: 'Організація', items: [
     { id: 'accounts', label: 'Облікові записи', can: 'accounts.manage', ready: true },
-    { id: 'roles', label: 'Ролі та доступ', can: 'accounts.manage' },
-    { id: 'ward', label: 'Відділення', can: 'settings.manage' },
-    { id: 'backups', label: 'Резервні копії', can: 'settings.manage' },
+    { id: 'roles', label: 'Ролі та доступ', can: 'accounts.manage', ready: true },
+    { id: 'ward', label: 'Відділення', can: 'settings.manage', ready: true },
+    { id: 'backups', label: 'Резервні копії', can: 'settings.manage', ready: true },
     { id: 'api', label: 'Ключі доступу (API, MCP)', can: 'settings.manage', ready: true },
   ] },
   { id: 'ward', label: 'Відділення', items: [
@@ -19,7 +19,6 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   { id: 'data', label: 'Дані', items: [
     { id: 'fields', label: 'Поля', can: 'fields.manage', ready: true },
     { id: 'statuses', label: 'Статуси перебування', can: 'fields.manage', ready: true },
-    { id: 'menu', label: 'Меню', can: 'settings.manage' },
   ] },
 ]
 

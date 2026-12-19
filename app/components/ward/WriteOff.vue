@@ -40,10 +40,10 @@ const details = z.object({
   givenAt: z.string().regex(/^\d{2}:\d{2}$/, 'Вкажіть час введення'),
 })
 const blank = () => ({ drugId: '', quantity: 1, givenAt: clock() })
-const f = useSignedForm(details, blank(), async (data, pin) => {
+const f = useSignedForm(details, blank(), async (data, pin, witness) => {
   const result = await $fetch('/api/administrations', {
     method: 'POST',
-    body: { admissionId: bed!.admissionId!, drugId: data.drugId, quantity: data.quantity, givenAt: givenAtFrom(data.givenAt).toISOString(), pin },
+    body: { admissionId: bed!.admissionId!, drugId: data.drugId, quantity: data.quantity, givenAt: givenAtFrom(data.givenAt).toISOString(), pin, ...witness },
   })
   return { message: `${result.message}. ${bed?.patient?.shortName ?? ''}`.trim() }
 }, () => {
@@ -104,6 +104,8 @@ const recordedNote = computed(() => {
     sign-hint="Ваш PIN — це підпис у журналі. Збережеться після останньої цифри."
     :form-error="f.formError.value || loadError"
     :pin-error="f.pinError.value"
+    :witness="Boolean(drug?.controlled)"
+    :witness-error="f.witnessError.value"
     :pending="f.pending.value"
     @next="f.next"
     @sign="f.sign"
