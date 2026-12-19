@@ -30,6 +30,7 @@ export const opening = z.object({
   edge: z.enum(['n', 'e', 's', 'w']),
   offset: cm(10_000),
   width: z.number().int().min(40, 'Не менше 40 см').max(600, 'Не більше 600 см'),
+  flip: z.boolean().optional(),
 })
 export const roomShape = z.object({
   x: cm(20_000), y: cm(20_000),

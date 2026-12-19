@@ -2,7 +2,7 @@
 import { Minus, Plus } from 'lucide-vue-next'
 import type { BoardBed, BoardRoom } from '#shared/types/board'
 import type { FloorPlan } from '#shared/types/ward'
-import type { PlanRoom } from './PlanCanvas.vue'
+import type { PlanPart, PlanRoom } from './PlanCanvas.vue'
 
 /**
  * The bed board's third view: the ward as drawn on its floor plan. Beds act exactly as in
@@ -36,8 +36,8 @@ const rooms = computed<PlanRoom[]>(() => board.rooms.map((room) => ({
   }),
 })))
 const unplaced = computed(() => board.rooms.filter((r) => !r.shape || r.beds.some((b) => !b.place)))
-function activate(kind: 'room' | 'bed', id: string) {
-  if (kind !== 'bed') return
+function activate(part: PlanPart, id: string) {
+  if (part !== 'bed') return
   const room = board.rooms.find((r) => r.beds.some((b) => b.id === id))
   const bed = room?.beds.find((b) => b.id === id)
   if (room && bed) emit('select', bed, room)

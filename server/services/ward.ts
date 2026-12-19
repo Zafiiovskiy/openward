@@ -1,8 +1,9 @@
 import { newId, type BedId, type RoomId, type WardId } from '#shared/ids'
 import type { RoomKind } from '#shared/types/board'
 import type { LayoutInput } from '#shared/schemas/ward'
-import { footprint, type FloorPlan, type LayoutWarning, type Rotation, type RoomShape, type WardSetup } from '#shared/types/ward'
-import { autoLayout, bedFits, bedSlots, edgeLength, overlaps } from '#shared/utils/layout'
+import type { BedsOf, FloorPlan, LayoutWarning, PlanLayout, Rotation, RoomShape, WardSetup } from '#shared/types/ward'
+import { autoLayout } from '#shared/utils/layout'
+import { floorOf, layoutIssues, placeBed } from '#shared/utils/plan'
 import type { Db } from '../db/client'
 import type { Actor } from './audit'
 import { audit } from './audit'
@@ -119,22 +120,49 @@ export async function reorderRooms(db: Db, user: Actor, ids: string[]) {
   return { message: 'Порядок палат збережено' }
 }
 
-/** Add beds to a room, numbered after the last one; placed on the plan if there is room for them. */
+/**
+ * Add beds to a room, numbered after the last one. On the plan each goes to the end of the
+ * room's row of beds; a full room grows by a bed and moves the rooms beside it along.
+ */
 export async function addBeds(db: Db, user: Actor, roomId: string, count: number) {
   const room = await requireRoom(db, roomId)
   if (room.archived_at) throw new AppError(409, 'room_archived', 'Палату прибрано. Спершу поверніть її.')
-  const beds = await db.selectFrom('beds').select(['number', 'sort', 'x']).where('room_id', '=', room.id).execute()
-  const shape = parse<RoomShape>(room.shape)
-  const slots = shape ? bedSlots(shape, beds.length + count, shape.y === 0).slice(beds.length) : []
+  const beds = await db.selectFrom('beds').select(['number', 'sort']).where('room_id', '=', room.id).execute()
   const start = Math.max(0, ...beds.map((b) => b.number))
+  const sort = Math.max(-1, ...beds.map((b) => b.sort))
+  const ids = Array.from({ length: count }, () => newId('bed'))
+
+  // The plan as it is, then with each new bed put in.
+  const ward = await getWard(db)
+  const live = ward.rooms.filter((r) => !r.archived)
+  const before: PlanLayout = {
+    floorPlan: ward.floorPlan ?? { width: 0, height: 0 },
+    rooms: Object.fromEntries(live.map((r) => [r.id, r.shape])),
+    beds: Object.fromEntries(live.flatMap((r) => r.beds.filter((b) => !b.archived).map((b) => [b.id, b.place]))),
+  }
+  const bedsOf: BedsOf = Object.fromEntries(live.map((r) => [r.id, r.beds.filter((b) => !b.archived).map((b) => b.id as string)]))
+  let after = before
+  if (before.rooms[room.id]) for (const id of ids) {
+    bedsOf[room.id] = [...(bedsOf[room.id] ?? []), id]
+    after = placeBed({ ...after, beds: { ...after.beds, [id]: null } }, bedsOf, room.id, id)
+  }
+
   await db.transaction().execute(async (trx) => {
-    for (let i = 0; i < count; i++) {
-      const slot = slots[i]
+    for (const [i, id] of ids.entries()) {
+      const place = after.beds[id]
       await trx.insertInto('beds').values({
-        id: newId('bed'), room_id: room.id, number: start + i + 1, sort: Math.max(-1, ...beds.map((b) => b.sort)) + 1 + i, in_use: 1,
-        x: slot?.x ?? null, y: slot?.y ?? null, rotation: slot?.rotation ?? null, fields: '{}', archived_at: null,
+        id, room_id: room.id, number: start + i + 1, sort: sort + 1 + i, in_use: 1,
+        x: place?.x ?? null, y: place?.y ?? null, rotation: place?.rotation ?? null, fields: '{}', archived_at: null,
       }).execute()
     }
+    if (after === before) return
+    for (const [id, shape] of Object.entries(after.rooms)) {
+      if (shape && JSON.stringify(shape) !== JSON.stringify(before.rooms[id])) await trx.updateTable('rooms').set({ shape: JSON.stringify(shape) }).where('id', '=', id as RoomId).execute()
+    }
+    for (const [id, place] of Object.entries(after.beds)) {
+      if (place && !ids.includes(id as BedId) && JSON.stringify(place) !== JSON.stringify(before.beds[id])) await trx.updateTable('beds').set({ x: place.x, y: place.y, rotation: place.rotation }).where('id', '=', id as BedId).execute()
+    }
+    if (ward.floorPlan) await trx.updateTable('wards').set({ floor_plan: JSON.stringify(floorOf(after.rooms)) }).where('id', '=', ward.id).execute()
   })
   await audit(db, { userId: user.id, action: 'add_beds', object: 'room', objectId: room.id, data: { count } })
   return { message: `${room.name}: додано ліжок ${count}` }
@@ -167,41 +195,22 @@ export async function setBedArchived(db: Db, user: Actor, id: string, archived: 
 /* ---------- the plan ---------- */
 
 /**
- * Save the whole layout at once. Hard problems (a bed through a wall, a door longer than its
- * wall, a room off the floor) are refused with the place they are; soft ones (rooms or beds
- * overlapping) are saved and returned as warnings.
+ * Save the whole layout at once. An impossible layout is refused with the place that is wrong:
+ * a room off the floor or over another room, a bed through a wall or over another bed, a door
+ * longer than its wall. Things worth a look (a bed in a doorway, a room without a door) are
+ * saved and returned as warnings.
  */
 export async function saveLayout(db: Db, user: Actor, input: LayoutInput): Promise<{ message: string; warnings: LayoutWarning[] }> {
   const ward = await getWard(db)
-  const roomById = new Map(ward.rooms.map((r) => [r.id as string, r]))
-  const bedRoom = new Map(ward.rooms.flatMap((r) => r.beds.map((b) => [b.id as string, r] as const)))
   const shapes = new Map(ward.rooms.map((r) => [r.id as string, r.shape]))
-  for (const r of input.rooms) { if (!roomById.has(r.id)) throw notFound('Палату'); shapes.set(r.id, r.shape) }
+  for (const r of input.rooms) { if (!shapes.has(r.id)) throw notFound('Палату'); shapes.set(r.id, r.shape) }
   const places = new Map(ward.rooms.flatMap((r) => r.beds.map((b) => [b.id as string, b.place] as const)))
-  for (const b of input.beds) { if (!bedRoom.has(b.id)) throw notFound('Ліжко'); places.set(b.id, b.place) }
+  for (const b of input.beds) { if (!places.has(b.id)) throw notFound('Ліжко'); places.set(b.id, b.place) }
 
-  const errors: { field: string; code: string; message: string }[] = []
-  const warnings: LayoutWarning[] = []
-  const live = ward.rooms.filter((r) => !r.archived)
-  for (const room of live) {
-    const shape = shapes.get(room.id)
-    if (!shape) continue
-    if (shape.x + shape.w > input.floorPlan.width || shape.y + shape.h > input.floorPlan.height) errors.push({ field: `rooms.${room.id}`, code: 'outside_floor', message: `${room.name} виходить за межі поверху.` })
-    for (const o of shape.openings) if (o.offset + o.width > edgeLength(shape, o.edge)) errors.push({ field: `rooms.${room.id}`, code: 'opening_too_long', message: `${room.name}: ${o.kind === 'door' ? 'двері' : 'вікно'} довші за стіну.` })
-    const beds = room.beds.filter((b) => !b.archived)
-    for (const b of beds) {
-      const place = places.get(b.id)
-      if (place && !bedFits(place, shape)) errors.push({ field: `beds.${b.id}`, code: 'outside_room', message: `${room.name}, ліжко ${b.number} виходить за стіни.` })
-    }
-    for (let i = 0; i < beds.length; i++) for (let j = i + 1; j < beds.length; j++) {
-      const a = places.get(beds[i]!.id); const c = places.get(beds[j]!.id)
-      if (a && c && overlaps(footprint(a), footprint(c))) warnings.push({ message: `${room.name}: ліжка ${beds[i]!.number} і ${beds[j]!.number} накладаються.` })
-    }
-  }
-  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
-    const a = shapes.get(live[i]!.id); const c = shapes.get(live[j]!.id)
-    if (a && c && overlaps(a, c)) warnings.push({ message: `${live[i]!.name} і ${live[j]!.name} накладаються.` })
-  }
+  const { errors, warnings } = layoutIssues(ward.rooms.filter((r) => !r.archived).map((r) => ({
+    id: r.id, name: r.name, shape: shapes.get(r.id) ?? null,
+    beds: r.beds.filter((b) => !b.archived).map((b) => ({ id: b.id, number: b.number, place: places.get(b.id) ?? null })),
+  })), input.floorPlan)
   if (errors.length) throw new ValidationError(errors)
 
   await db.transaction().execute(async (trx) => {

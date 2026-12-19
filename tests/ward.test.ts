@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { autoLayout, bedFits } from '#shared/utils/layout'
+import { layoutIssues } from '#shared/utils/plan'
 import type { Db } from '../server/db/client'
 import { seedDemo } from '../server/db/seed'
 import { SYSTEM } from '../server/services/audit'
@@ -50,12 +51,42 @@ describe('ward setup', () => {
     expect((await freeBeds(db)).some((b) => b.id === free.id)).toBe(false)
   })
 
-  it('refuses a bed through a wall and warns about overlaps, saving the rest', async () => {
+  it('refuses a bed through a wall, beds over each other and rooms over each other', async () => {
     const layout = await suggestLayout(db)
     const bed = layout.beds[0]!
     await expect(saveLayout(db, SYSTEM, { ...layout, beds: [{ ...bed, place: { x: 9000, y: 0, rotation: 0 } }] })).rejects.toMatchObject({ errors: [{ code: 'outside_room' }] })
     const [a, b] = layout.beds
-    const result = await saveLayout(db, SYSTEM, { ...layout, beds: [a!, { ...b!, place: a!.place }] })
-    expect(result.warnings[0]?.message).toMatch(/накладаються/)
+    await expect(saveLayout(db, SYSTEM, { ...layout, beds: [a!, { ...b!, place: a!.place }] })).rejects.toMatchObject({ errors: [{ code: 'beds_overlap', field: `beds.${b!.id}` }] })
+    const [first, second] = layout.rooms
+    const over = { ...second!, shape: { ...second!.shape, x: first!.shape.x + first!.shape.w / 2 } }
+    await expect(saveLayout(db, SYSTEM, { ...layout, rooms: [first!, over, ...layout.rooms.slice(2)] })).rejects.toMatchObject({ errors: expect.arrayContaining([expect.objectContaining({ code: 'rooms_overlap' })]) })
+    // Nothing of a refused layout is kept.
+    expect((await getWard(db)).rooms.find((r) => r.id === second!.id)?.shape?.x).toBe(second!.shape.x)
+  })
+
+  it('saves a moved door that swings the other way, and warns about a bed in a doorway', async () => {
+    const layout = await suggestLayout(db)
+    const room = layout.rooms[0]!
+    const door = { kind: 'door' as const, edge: 'w' as const, offset: 300, width: 90, flip: true }
+    expect((await saveLayout(db, SYSTEM, { ...layout, rooms: [{ id: room.id, shape: { ...room.shape, openings: [door] } }] })).warnings).toEqual([])
+    expect((await getWard(db)).rooms.find((r) => r.id === room.id)?.shape?.openings).toEqual([door])
+    const blocked = { ...door, offset: 150 }
+    const result = await saveLayout(db, SYSTEM, { ...layout, rooms: [{ id: room.id, shape: { ...room.shape, openings: [blocked] } }] })
+    expect(result.warnings[0]?.message).toMatch(/стоїть у дверях/)
+  })
+
+  it('grows a full room for a new bed and moves the rooms beside it, keeping the plan valid', async () => {
+    const before = await getWard(db)
+    const [first, second] = before.rooms
+    expect(second!.shape!.x).toBe(first!.shape!.x + first!.shape!.w)
+    await addBeds(db, SYSTEM, first!.id, 1)
+    const after = await getWard(db)
+    const grown = after.rooms.find((r) => r.id === first!.id)!
+    expect(grown.shape!.w).toBeGreaterThan(first!.shape!.w)
+    expect(grown.beds.every((b) => b.place && bedFits(b.place, grown.shape!))).toBe(true)
+    // The neighbour still shares the wall, and the floor covers everything.
+    expect(after.rooms.find((r) => r.id === second!.id)!.shape!.x).toBe(grown.shape!.x + grown.shape!.w)
+    const check = layoutIssues(after.rooms.map((r) => ({ id: r.id, name: r.name, shape: r.shape, beds: r.beds })), after.floorPlan!)
+    expect(check.errors).toEqual([])
   })
 })

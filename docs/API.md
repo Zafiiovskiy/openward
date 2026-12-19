@@ -21,7 +21,7 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 | GET | `/api/ward` | settings.manage | — | The ward: rooms, beds and the floor plan, archived ones included. |
 | PATCH | `/api/ward` | settings.manage | body: `wardInput` | Rename the ward and set the hospital's name (printed on the journal). |
 | GET | `/api/ward/info` | будь-хто, хто ввійшов | — | The ward's and hospital's names, for printed headers. Anyone signed in. |
-| PUT | `/api/ward/layout` | settings.manage | body: `layoutInput` | Save the floor plan: floor size, room shapes, bed places. Overlaps come back as warnings. |
+| PUT | `/api/ward/layout` | settings.manage | body: `layoutInput` | Save the floor plan: floor size, room shapes with doors and windows, bed places. Overlapping rooms or beds are refused. |
 | GET | `/api/ward/layout-suggestion` | settings.manage | — | A first layout (rooms along a corridor) for the current rooms and beds. Not saved. |
 
 ## Пацієнти і перебування
