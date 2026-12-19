@@ -36,5 +36,7 @@ watch(() => route.fullPath, () => (menuOpen.value = false))
         <slot />
       </main>
     </div>
+    <AppConfirmHost />
+    <AppToasts />
   </div>
 </template>

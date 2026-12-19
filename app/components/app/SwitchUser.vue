@@ -18,7 +18,7 @@ const chosen = ref<StationUser | null>(null)
 const pin = ref('')
 const error = ref('')
 const pending = ref(false)
-const pinInput = ref<{ focus: () => void }>()
+const pinStep = ref<{ focus: () => void }>()
 
 const others = computed(() => people.value.filter((person) => person.id !== auth.user.value?.id))
 
@@ -55,7 +55,7 @@ async function signIn() {
   } catch (failure) {
     error.value = apiErrors(failure)[0]?.message ?? GENERIC_ERROR
     pin.value = ''
-    nextTick(() => pinInput.value?.focus())
+    nextTick(() => pinStep.value?.focus())
   } finally {
     pending.value = false
   }
@@ -67,7 +67,7 @@ async function signIn() {
     v-model:open="open"
     :title="chosen ? 'Введіть PIN' : 'Змінити користувача'"
     :description="!chosen && auth.user.value ? `Зараз увійшли: ${auth.user.value.name}` : undefined"
-    width="600px"
+    size="md"
   >
     <div v-if="!chosen" class="flex flex-col gap-2">
       <p class="text-sm font-medium">Хто ви?</p>
@@ -85,29 +85,20 @@ async function signIn() {
       <p v-else class="text-muted">Інших людей із PIN поки немає. Вони з’являться тут після першого входу.</p>
     </div>
 
-    <form v-else class="flex flex-col items-center gap-5 py-2" novalidate @submit.prevent="signIn">
-      <div class="flex min-w-0 items-center gap-3 self-stretch rounded-xl bg-sheet px-3.5 py-3">
-        <span aria-hidden="true" class="grid size-10 shrink-0 place-items-center rounded-full bg-bp-soft text-sm font-semibold text-bp">{{ initials(chosen.name) }}</span>
-        <span class="flex min-w-0 flex-1 flex-col">
-          <span class="truncate font-semibold" :title="chosen.name">{{ displayName(chosen.name) }}</span>
-          <span class="truncate text-[13px] leading-[18px] text-muted">{{ ROLE_LABEL[chosen.role] }}</span>
-        </span>
+    <UiPinStep
+      v-else
+      ref="pinStep"
+      v-model="pin"
+      :name="chosen.name"
+      :detail="ROLE_LABEL[chosen.role]"
+      :error="error"
+      hint="4 цифри. Вхід відбудеться після останньої."
+      @complete="signIn"
+    >
+      <template #person-action>
         <UiButton variant="quiet" size="sm" class="shrink-0" @click="back">Інша людина</UiButton>
-      </div>
-      <label for="switch-pin" class="sr-only">PIN для {{ chosen.name }}</label>
-      <UiPinInput
-        id="switch-pin"
-        ref="pinInput"
-        v-model="pin"
-        :length="PIN_LENGTH"
-        :invalid="Boolean(error)"
-        :aria-describedby="error ? 'switch-pin-error' : undefined"
-        autofocus
-        @complete="signIn"
-      />
-      <p v-if="error" id="switch-pin-error" role="alert" class="text-[15px] font-medium text-danger">{{ error }}</p>
-      <p v-else class="text-[15px] text-muted">{{ PIN_LENGTH }} цифри. Вхід відбудеться після останньої.</p>
-    </form>
+      </template>
+    </UiPinStep>
 
     <template #footer>
       <UiButton v-if="!chosen" variant="quiet" size="sm" class="mr-auto h-11" @click="auth.logout()">Вийти</UiButton>

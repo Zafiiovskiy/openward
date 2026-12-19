@@ -6,9 +6,21 @@ useHead({ title: 'Ліжка' })
 type View = 'rooms' | 'list'
 interface BedRow { room: BoardRoom; bed: BoardBed }
 
+const auth = useAuth()
 const view = ref<View>('rooms')
 const search = ref('')
 const selectedBedId = ref<string | null>(null)
+const writeOffOpen = ref(false)
+const writeOffBed = ref<{ bed: BoardBed; roomName: string } | null>(null)
+
+/** Clicking an occupied bed opens the write-off; other beds are only selected for now. */
+function select(bed: BoardBed, room: BoardRoom) {
+  selectedBedId.value = bed.id
+  if (bed.patient && bed.admissionId && auth.can('administrations.write')) {
+    writeOffBed.value = { bed, roomName: room.name }
+    writeOffOpen.value = true
+  }
+}
 const { data: board, error } = await useFetch('/api/board')
 
 const matches = (bed: BoardBed) => {
@@ -23,6 +35,7 @@ const columns = defineColumns<BedRow>([
   { key: 'patient', label: 'Пацієнт', value: ({ bed }) => bed.patient?.fullName ?? (bed.state === 'free' ? 'Вільне' : 'Закрите'), class: 'font-semibold' },
   { key: 'history', label: 'Історія', width: '110px', value: ({ bed }) => bed.patient?.historyNo },
   { key: 'state', label: 'Стан', width: '200px' },
+  { key: 'action', label: 'Дія', width: '140px', srOnly: true, align: 'right' },
 ])
 </script>
 
@@ -45,7 +58,7 @@ const columns = defineColumns<BedRow>([
         :key="room.id"
         :room="room"
         :selected-bed-id="selectedBedId"
-        @select="(bed) => (selectedBedId = bed.id)"
+        @select="(bed) => select(bed, room)"
       />
       <UiEmptyState v-if="!rooms.length" title="Нікого не знайдено" text="Перевірте прізвище або номер історії." />
     </div>
@@ -63,6 +76,11 @@ const columns = defineColumns<BedRow>([
       <template #cell-state="{ row }">
         <UiBadge :tone="BED_STATE_TONE[row.bed.state]">{{ BED_STATE_LABEL[row.bed.state] }}</UiBadge>
       </template>
+      <template #cell-action="{ row }">
+        <UiButton v-if="row.bed.patient && auth.can('administrations.write')" size="sm" :aria-label="`Списати препарат: ${row.bed.patient.fullName}`" @click="select(row.bed, row.room)">Списати</UiButton>
+      </template>
     </UiDataTable>
+
+    <WardWriteOff v-model:open="writeOffOpen" :bed="writeOffBed?.bed ?? null" :room-name="writeOffBed?.roomName ?? ''" />
   </AppPage>
 </template>

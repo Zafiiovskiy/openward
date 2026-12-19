@@ -7,6 +7,8 @@ definePageMeta({ layout: 'settings', can: 'accounts.manage' })
 useHead({ title: 'Облікові записи' })
 
 const auth = useAuth()
+const toast = useToast()
+const { confirm } = useConfirm()
 const { data: accounts, refresh: refreshAccounts } = await useFetch('/api/accounts', { default: () => [] })
 const { data: invites, refresh: refreshInvites } = await useFetch('/api/invites', { default: () => [] })
 
@@ -38,23 +40,38 @@ const columns = defineColumns<AccountRow>([
   { key: 'actions', label: 'Дії', width: '64px', srOnly: true, align: 'right' },
 ])
 
-/** One place that sends account changes and shows what went wrong. */
-const notice = ref('')
+/** One place that sends account changes: success as a toast, a refusal as the page alert. */
 const problem = ref('')
 async function update(account: AccountRow, body: { role?: Role; extraPermissions?: Permission[]; active?: boolean }, done: string) {
   problem.value = ''
   try {
     await $fetch(`/api/accounts/${account.id}`, { method: 'PATCH', body })
-    notice.value = done
-    await refreshAccounts()
+    toast.success(done)
   } catch (error) {
     problem.value = apiErrors(error)[0]?.message ?? GENERIC_ERROR
+  } finally {
     await refreshAccounts()
   }
 }
 
+async function disable(a: AccountRow) {
+  const ok = await confirm({
+    title: 'Вимкнути обліковий запис?',
+    text: `${a.name} більше не зможе увійти, а відкриті сеанси завершаться. Записи в журналі залишаться. Увімкнути знову можна будь-коли.`,
+    confirmLabel: 'Вимкнути',
+    danger: true,
+  })
+  if (ok) await update(a, { active: false }, `${a.name}: обліковий запис вимкнено.`)
+}
+
 const shown = ref<{ title: string; text: string; value: string; label: string } | null>(null)
 async function reset(account: AccountRow) {
+  const ok = await confirm({
+    title: 'Скинути пароль?',
+    text: `${account.name} отримає тимчасовий пароль і змінить його під час наступного входу. Відкриті сеанси завершаться.`,
+    confirmLabel: 'Скинути пароль',
+  })
+  if (!ok) return
   const result = await $fetch(`/api/accounts/${account.id}/reset-password`, { method: 'POST' })
   shown.value = { title: 'Пароль скинуто', text: `Передайте ${account.name} тимчасовий пароль. Під час входу пароль доведеться змінити.`, value: result.temporaryPassword, label: 'Тимчасовий пароль' }
   await refreshAccounts()
@@ -64,7 +81,7 @@ const menu = (a: AccountRow) => [
   { label: 'Додаткові доступи', select: () => openExtras(a) },
   { label: 'Скинути пароль', select: () => reset(a) },
   a.active
-    ? { label: 'Вимкнути', danger: true, select: () => update(a, { active: false }, `${a.name}: обліковий запис вимкнено.`) }
+    ? { label: 'Вимкнути', danger: true, select: () => disable(a) }
     : { label: 'Увімкнути', select: () => update(a, { active: true }, `${a.name}: обліковий запис увімкнено.`) },
 ]
 
@@ -81,7 +98,7 @@ async function saveExtras() {
   if (!extrasFor.value) return
   const a = extrasFor.value
   extrasFor.value = null
-  await update(a, { extraPermissions: extrasChosen.value }, `${a.name}: доступи збережено.`)
+  await update(a, { extraPermissions: extrasChosen.value }, `${displayName(a.name)}: доступи збережено.`)
 }
 
 /** Invite: a link people open themselves, or an account made by hand for staff without email. */
@@ -128,7 +145,16 @@ const manual = useForm(createAccountInput.omit({ role: true }), { name: '', logi
 })
 
 async function revoke(id: string) {
+  const ok = await confirm({
+    title: 'Скасувати запрошення?',
+    text: 'Посилання перестане працювати. Ті, хто вже створив обліковий запис, його збережуть.',
+    confirmLabel: 'Скасувати запрошення',
+    cancelLabel: 'Залишити',
+    danger: true,
+  })
+  if (!ok) return
   await $fetch(`/api/invites/${id}`, { method: 'DELETE' })
+  toast.success('Запрошення скасовано.')
   await refreshInvites()
 }
 const usesText = (used: number, max: number | null) => (max === null ? `використано ${used}, без обмежень` : `використано ${used} з ${max}`)
@@ -146,7 +172,6 @@ const usesText = (used: number, max: number | null) => (max === null ? `вико
         <UiSearchInput v-if="tab !== 'invites'" v-model="search" label="Пошук людини" placeholder="Ім’я або логін" class="w-full sm:w-64" />
       </div>
       <UiAlert v-if="problem">{{ problem }}</UiAlert>
-      <UiAlert v-else-if="notice" tone="info">{{ notice }}</UiAlert>
 
       <UiDataTable v-if="tab !== 'invites'" caption="Облікові записи" :columns="columns" :rows="rows" :row-key="(a) => a.id" min-width="900px" empty-text="Нікого немає">
         <template #cell-person="{ row }">
@@ -191,7 +216,7 @@ const usesText = (used: number, max: number | null) => (max === null ? `вико
       </section>
     </div>
 
-    <UiDialog v-model:open="inviteOpen" title="Запросити до OpenWard" width="780px">
+    <UiDialog v-model:open="inviteOpen" title="Запросити до OpenWard" size="lg">
       <template #header-actions>
         <UiSegmented v-model="mode" label="Спосіб" :options="[{ value: 'link', label: 'Посилання' }, { value: 'manual', label: 'Без пошти, вручну' }]" />
       </template>
@@ -237,14 +262,13 @@ const usesText = (used: number, max: number | null) => (max === null ? `вико
         </template>
       </div>
       <template #footer>
-        <span class="mr-auto" />
         <UiButton size="sm" class="h-11" @click="inviteOpen = false">{{ createdLink || manualResult ? 'Готово' : 'Скасувати' }}</UiButton>
         <UiButton v-if="mode === 'link' && !createdLink" variant="primary" size="sm" class="h-11" :disabled="linkPending" @click="createLink">Створити посилання</UiButton>
         <UiButton v-if="mode === 'manual' && !manualResult" variant="primary" size="sm" class="h-11" :disabled="manual.pending.value" @click="manual.submit">Створити обліковий запис</UiButton>
       </template>
     </UiDialog>
 
-    <UiDialog v-model:open="extrasOpen" :title="`Додаткові доступи: ${extrasFor?.name ?? ''}`" description="Понад те, що дає роль" width="560px">
+    <UiFormDialog v-model:open="extrasOpen" :title="`Додаткові доступи: ${extrasFor ? displayName(extrasFor.name) : ''}`" description="Понад те, що дає роль" size="sm" submit-label="Зберегти" @submit="saveExtras">
       <fieldset class="flex flex-col gap-1">
         <legend class="sr-only">Додаткові доступи</legend>
         <label v-for="permission in extraOptions" :key="permission" class="flex min-h-11 items-center gap-3 text-base">
@@ -253,20 +277,14 @@ const usesText = (used: number, max: number | null) => (max === null ? `вико
         </label>
         <p v-if="!extraOptions.length" class="text-muted">Ця роль уже має всі доступи.</p>
       </fieldset>
-      <template #footer>
-        <span class="mr-auto" />
-        <UiButton size="sm" class="h-11" @click="extrasOpen = false">Скасувати</UiButton>
-        <UiButton variant="primary" size="sm" class="h-11" @click="saveExtras">Зберегти</UiButton>
-      </template>
-    </UiDialog>
+    </UiFormDialog>
 
-    <UiDialog :open="shown !== null" :title="shown?.title ?? ''" width="560px" @update:open="(open) => { if (!open) shown = null }">
+    <UiDialog :open="shown !== null" :title="shown?.title ?? ''" size="sm" @update:open="(open) => { if (!open) shown = null }">
       <div v-if="shown" class="flex flex-col gap-3">
         <p>{{ shown.text }}</p>
         <UiCopyField :value="shown.value" :label="shown.label" />
       </div>
       <template #footer>
-        <span class="mr-auto" />
         <UiButton variant="primary" size="sm" class="h-11" @click="shown = null">Готово</UiButton>
       </template>
     </UiDialog>

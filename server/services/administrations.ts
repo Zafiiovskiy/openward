@@ -1,0 +1,115 @@
+import { sql } from 'kysely'
+import { newId, type AdmissionId, type DrugId, type UserId } from '#shared/ids'
+import type { CurrentUser } from '#shared/types/auth'
+import type { JournalRow, WriteOffOptions } from '#shared/types/administrations'
+import { fullName, shortName } from '#shared/utils/names'
+import { quantityText } from '#shared/utils/plural'
+import type { Db } from '../db/client'
+import { audit } from './audit'
+import { verifyPin } from './auth'
+import { AppError, notFound } from './errors'
+
+/** Current ward stock of every drug: the sum of its ledger. */
+export async function stockByDrug(db: Db): Promise<Map<string, number>> {
+  const rows = await db.selectFrom('stock_movements')
+    .select(['drug_id', (eb) => eb.fn.sum<number>('quantity').as('stock')])
+    .groupBy('drug_id')
+    .execute()
+  return new Map(rows.map((r) => [r.drug_id, Number(r.stock)]))
+}
+
+/** What the write-off dialog offers: every active drug with its stock, and this stay's recent drugs. */
+export async function writeOffOptions(db: Db, admissionId: string): Promise<WriteOffOptions> {
+  const [drugs, stock, recentRows] = await Promise.all([
+    db.selectFrom('drugs').select(['id', 'name', 'detail', 'unit', 'controlled']).where('active', '=', 1).orderBy('name').execute(),
+    stockByDrug(db),
+    db.selectFrom('administrations').select('drug_id')
+      .select((eb) => eb.fn.max('given_at').as('last'))
+      .where('admission_id', '=', admissionId as AdmissionId)
+      .groupBy('drug_id').orderBy('last', 'desc').limit(6).execute(),
+  ])
+  return {
+    drugs: drugs.map((d) => ({ id: d.id, name: d.name, detail: d.detail, unit: d.unit, controlled: d.controlled === 1, stock: stock.get(d.id) ?? 0 })),
+    recent: recentRows.map((r) => r.drug_id),
+  }
+}
+
+/** A dose may be recorded up to 72 hours late, and never more than 5 minutes ahead of now. */
+const LATEST_AHEAD_MS = 5 * 60_000
+const EARLIEST_BEHIND_MS = 72 * 60 * 60_000
+
+/**
+ * One line of the journal: the drug given to a patient on a bed, signed with the
+ * nurse's PIN. Writes the administration and its stock movement in one transaction.
+ */
+export async function recordWriteOff(
+  db: Db,
+  user: CurrentUser,
+  input: { admissionId: string; drugId: string; quantity: number; givenAt: string; pin: string },
+  now = new Date(),
+) {
+  const given = new Date(input.givenAt)
+  if (given.getTime() > now.getTime() + LATEST_AHEAD_MS) throw new AppError(422, 'given_in_future', 'Час введення не може бути в майбутньому.', 'givenAt')
+  if (given.getTime() < now.getTime() - EARLIEST_BEHIND_MS) throw new AppError(422, 'given_too_long_ago', 'Запис можна зробити не пізніше ніж через 72 години.', 'givenAt')
+
+  const admission = await db.selectFrom('admissions').select(['id', 'bed_id', 'patient_id'])
+    .where('id', '=', input.admissionId as AdmissionId).where('discharged_at', 'is', null).executeTakeFirst()
+  if (!admission) throw new AppError(409, 'not_admitted', 'Пацієнт уже не на цьому ліжку. Оновіть сторінку.')
+  const drug = await db.selectFrom('drugs').select(['id', 'name', 'unit']).where('id', '=', input.drugId as DrugId).where('active', '=', 1).executeTakeFirst()
+  if (!drug) throw notFound('Препарат')
+  if (!(await verifyPin(db, user.id as UserId, input.pin))) throw new AppError(401, 'invalid_pin', 'Неправильний PIN.', 'pin')
+
+  const id = newId('administration')
+  const at = now.toISOString()
+  await db.transaction().execute(async (trx) => {
+    await trx.insertInto('administrations').values({
+      id, admission_id: admission.id, bed_id: admission.bed_id, drug_id: drug.id, quantity: input.quantity,
+      given_at: given.toISOString(), recorded_at: at, given_by: user.id as UserId, recorded_by: user.id as UserId,
+      witness_id: null, corrects_id: null, reason: null, fields: '{}',
+    }).execute()
+    await trx.insertInto('stock_movements').values({
+      id: newId('movement'), drug_id: drug.id, kind: 'administer', quantity: -input.quantity, batch: null, expires_on: null,
+      source: null, document: null, administration_id: id, user_id: user.id as UserId, created_at: at, fields: '{}',
+    }).execute()
+  })
+  await audit(db, { userId: user.id, action: 'create', object: 'administration', objectId: id, data: { drug: drug.id, quantity: input.quantity } })
+  const stock = (await stockByDrug(db)).get(drug.id) ?? 0
+  return { id, stock, message: `Списано ${quantityText(input.quantity, drug.unit)}: ${drug.name}` }
+}
+
+/** Local calendar day [start, end) as ISO instants, in the server's time zone (the hospital's). */
+function dayRange(date: string): [string, string] {
+  const start = new Date(`${date}T00:00:00`)
+  const end = new Date(start)
+  end.setDate(start.getDate() + 1)
+  return [start.toISOString(), end.toISOString()]
+}
+
+/** The journal for one day, newest first, in the paper journal's columns. */
+export async function journalForDay(db: Db, date: string): Promise<JournalRow[]> {
+  const [from, to] = dayRange(date)
+  const rows = await db.selectFrom('administrations as a')
+    .innerJoin('admissions', 'admissions.id', 'a.admission_id')
+    .innerJoin('patients', 'patients.id', 'admissions.patient_id')
+    .innerJoin('beds', 'beds.id', 'a.bed_id')
+    .innerJoin('rooms', 'rooms.id', 'beds.room_id')
+    .innerJoin('drugs', 'drugs.id', 'a.drug_id')
+    .innerJoin('users', 'users.id', 'a.given_by')
+    .select([
+      'a.id', 'a.given_at', 'a.recorded_at', 'a.quantity', 'a.corrects_id', 'a.reason',
+      'patients.last_name', 'patients.first_name', 'patients.history_no',
+      'rooms.name as room', 'beds.number as bedNumber',
+      'drugs.name as drug', 'drugs.detail as drugDetail', 'drugs.unit', 'drugs.controlled',
+      'users.name as signer',
+    ])
+    .where('a.given_at', '>=', from).where('a.given_at', '<', to)
+    .orderBy('a.given_at', 'desc').orderBy(sql`a.rowid`, 'desc')
+    .execute()
+  return rows.map((r) => ({
+    id: r.id, givenAt: r.given_at, recordedAt: r.recorded_at,
+    patientName: fullName(r.last_name, r.first_name), patientShort: shortName(r.last_name, r.first_name), historyNo: r.history_no,
+    bed: `${r.room.split(' ').pop() ?? r.room}-${r.bedNumber}`,
+    drug: r.drug, drugDetail: r.drugDetail, controlled: r.controlled === 1,
+    quantity: r.quantity, unit: r.unit, signedBy: r.signer, correctsId: r.corrects_id, reason: r.reason,
+  }))
+}

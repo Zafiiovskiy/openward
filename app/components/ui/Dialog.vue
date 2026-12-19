@@ -2,31 +2,39 @@
 import { DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { X } from 'lucide-vue-next'
 
-/** The pop-up over the page used for write-offs, invites, corrections and receiving stock. */
+/**
+ * The base pop-up over the page. Every dialog in OpenWard is this one, directly or through
+ * UiFormDialog / UiConfirmDialog: same overlay, same header with title and close button,
+ * same body padding, same footer with the actions on the right.
+ */
+import type { DialogSize } from '~/utils/dialog'
+
+const SIZE: Record<DialogSize, string> = { sm: '480px', md: '640px', lg: '820px' }
+
 const open = defineModel<boolean>('open', { required: true })
-const { width = '760px' } = defineProps<{ title: string; description?: string; width?: string }>()
+const { size = 'md' } = defineProps<{ title: string; description?: string; size?: DialogSize }>()
 </script>
 
 <template>
   <DialogRoot v-model:open="open">
     <DialogPortal>
-      <DialogOverlay class="fixed inset-0 bg-[rgb(16_19_26/0.38)]" />
+      <DialogOverlay class="fixed inset-0 z-40 bg-[rgb(16_19_26/0.38)]" />
       <DialogContent
-        class="fixed top-24 left-1/2 max-h-[calc(100vh-8rem)] w-[min(var(--dialog-width),calc(100%-32px))] -translate-x-1/2 overflow-y-auto rounded-2xl border border-line bg-paper shadow-sheet"
-        :style="{ '--dialog-width': width }"
+        class="fixed top-4 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[min(var(--dialog-width),calc(100%-24px))] -translate-x-1/2 overflow-y-auto rounded-2xl border border-line bg-paper shadow-sheet sm:top-20 sm:max-h-[calc(100dvh-7rem)]"
+        :style="{ '--dialog-width': SIZE[size] }"
       >
-        <header class="flex items-start gap-3 border-b border-line px-6 pt-5 pb-4">
+        <header class="flex flex-wrap items-start gap-3 border-b border-line px-5 pt-5 pb-4 sm:px-6">
           <div class="min-w-0 flex-1">
-            <DialogTitle class="text-[26px] leading-8 font-semibold">{{ title }}</DialogTitle>
+            <DialogTitle class="text-2xl leading-8 font-semibold sm:text-[26px]">{{ title }}</DialogTitle>
             <DialogDescription v-if="description" class="mt-0.5 text-[15px] text-muted">{{ description }}</DialogDescription>
           </div>
           <slot name="header-actions" />
-          <DialogClose class="grid size-10 place-items-center rounded-lg bg-sheet" aria-label="Закрити">
+          <DialogClose class="grid size-10 shrink-0 place-items-center rounded-lg bg-sheet" aria-label="Закрити">
             <X :size="20" :stroke-width="1.75" aria-hidden="true" />
           </DialogClose>
         </header>
-        <div class="px-6 py-5"><slot /></div>
-        <footer v-if="$slots['footer']" class="flex flex-wrap items-center gap-3 border-t border-line px-6 pt-4 pb-5">
+        <div class="px-5 py-5 sm:px-6"><slot /></div>
+        <footer v-if="$slots['footer']" class="flex flex-wrap items-center justify-end gap-3 border-t border-line px-5 pt-4 pb-5 sm:px-6">
           <slot name="footer" />
         </footer>
       </DialogContent>

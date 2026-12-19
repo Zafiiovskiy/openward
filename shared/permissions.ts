@@ -9,6 +9,7 @@ export const PERMISSIONS = [
   'patients.edit',
   'administrations.write',
   'administrations.correct',
+  'journal.view',
   'stock.view',
   'stock.receive',
   'reports.run',
@@ -41,6 +42,7 @@ export const PERMISSION_LABEL: Record<Permission, string> = {
   'patients.edit': 'редагування пацієнтів',
   'administrations.write': 'списання',
   'administrations.correct': 'виправлення записів',
+  'journal.view': 'журнал списань',
   'stock.view': 'склад',
   'stock.receive': 'отримання на склад',
   'reports.run': 'звіти',
@@ -49,12 +51,12 @@ export const PERMISSION_LABEL: Record<Permission, string> = {
   'settings.manage': 'налаштування',
 }
 
-const NURSE: Permission[] = ['beds.view', 'patients.view', 'administrations.write', 'stock.view', 'stock.receive']
+const NURSE: Permission[] = ['beds.view', 'patients.view', 'administrations.write', 'journal.view', 'stock.view', 'stock.receive']
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   nurse: NURSE,
   head_nurse: [...NURSE, 'administrations.correct', 'patients.edit', 'reports.run'],
-  doctor: ['beds.view', 'patients.view', 'patients.edit', 'stock.view', 'reports.run'],
+  doctor: ['beds.view', 'patients.view', 'patients.edit', 'journal.view', 'stock.view', 'reports.run'],
   admin: PERMISSIONS,
 }
 

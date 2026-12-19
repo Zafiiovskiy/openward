@@ -1,0 +1,47 @@
+<script setup lang="ts">
+import { PIN_LENGTH } from '#shared/schemas/auth'
+
+/**
+ * The one way to ask for a PIN: who is signing (avatar, name, a line under it), the code
+ * cells, then either the error or the hint. Submits itself on the last digit. Used to switch
+ * user and to sign a write-off; reuse it for any future signature.
+ */
+const pin = defineModel<string>({ default: '' })
+const { name, detail, error, hint = `${PIN_LENGTH} цифри. Підтвердиться після останньої.` } = defineProps<{
+  name: string
+  detail?: string
+  error?: string
+  hint?: string
+}>()
+const emit = defineEmits<{ complete: [pin: string] }>()
+const id = useId()
+const input = ref<{ focus: () => void }>()
+defineExpose({ focus: () => input.value?.focus() })
+</script>
+
+<template>
+  <div class="flex flex-col items-center gap-5 py-1">
+    <div class="flex min-w-0 items-center gap-3 self-stretch rounded-xl bg-sheet px-3.5 py-3">
+      <span aria-hidden="true" class="grid size-10 shrink-0 place-items-center rounded-full bg-bp-soft text-sm font-semibold text-bp">{{ initials(name) }}</span>
+      <span class="flex min-w-0 flex-1 flex-col">
+        <span class="truncate font-semibold" :title="name">{{ displayName(name) }}</span>
+        <span v-if="detail" class="truncate text-[13px] leading-[18px] text-muted">{{ detail }}</span>
+      </span>
+      <slot name="person-action" />
+    </div>
+    <label :for="id" class="sr-only">PIN для {{ name }}</label>
+    <UiPinInput
+      :id="id"
+      ref="input"
+      v-model="pin"
+      :length="PIN_LENGTH"
+      :invalid="Boolean(error)"
+      :aria-describedby="`${id}-note`"
+      autofocus
+      @complete="(value) => emit('complete', value)"
+    />
+    <p :id="`${id}-note`" :role="error ? 'alert' : undefined" class="text-center text-[15px]" :class="error ? 'font-medium text-danger' : 'text-muted'">
+      {{ error || hint }}
+    </p>
+  </div>
+</template>
