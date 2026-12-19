@@ -52,9 +52,9 @@ const localEnd = (day: string) => { const d = new Date(`${day}T00:00:00`); d.set
 /* ---------- source: write-offs ---------- */
 
 interface DoseRow {
-  givenAt: string; recordedAt: string; quantity: number; unit: string; signer: string; witness: string | null; corrected: boolean; reason: string | null
+  givenAt: string; recordedAt: string; quantity: number; unit: string; signer: string; corrected: boolean; reason: string | null
   patient: string; historyNo: string; patientFields: FieldValues; stayFields: FieldValues; bed: string
-  drug: string; controlled: boolean; drugFields: FieldValues
+  drug: string; drugFields: FieldValues
 }
 
 async function doseRows(db: Db, from: string, to: string): Promise<DoseRow[]> {
@@ -65,11 +65,10 @@ async function doseRows(db: Db, from: string, to: string): Promise<DoseRow[]> {
     .innerJoin('users', 'users.id', 'a.given_by')
     .innerJoin('beds', 'beds.id', 'a.bed_id')
     .innerJoin('rooms', 'rooms.id', 'beds.room_id')
-    .leftJoin('users as witness', 'witness.id', 'a.witness_id')
     .select([
-      'witness.name as witness', 'a.id', 'a.corrects_id', 'a.given_at', 'a.recorded_at', 'a.quantity', 'a.reason',
+      'a.id', 'a.corrects_id', 'a.given_at', 'a.recorded_at', 'a.quantity', 'a.reason',
       'patients.last_name', 'patients.first_name', 'patients.history_no', 'patients.fields as patientFields', 'admissions.fields as stayFields',
-      'drugs.name as drug', 'drugs.unit', 'drugs.controlled', 'drugs.fields as drugFields', 'users.name as signer', 'rooms.name as room', 'beds.number as bedNumber',
+      'drugs.name as drug', 'drugs.unit', 'drugs.fields as drugFields', 'users.name as signer', 'rooms.name as room', 'beds.number as bedNumber',
     ])
     .where('a.given_at', '>=', localStart(from)).where('a.given_at', '<', localEnd(to))
     .orderBy('a.given_at').execute()
@@ -77,9 +76,9 @@ async function doseRows(db: Db, from: string, to: string): Promise<DoseRow[]> {
   const fix = new Map(rows.filter((r) => r.corrects_id).map((r) => [r.corrects_id!, r]))
   const final = (r: (typeof rows)[number]) => { let x = r; for (let n = fix.get(x.id); n; n = fix.get(n.id)) x = n; return x }
   return rows.filter((r) => !r.corrects_id).map((r) => ({ r, f: final(r) })).filter(({ f }) => f.quantity > 0).map(({ r, f }) => ({
-    givenAt: r.given_at, recordedAt: r.recorded_at, quantity: f.quantity, unit: r.unit, signer: r.signer, witness: r.witness, corrected: f !== r, reason: f !== r ? f.reason : null,
+    givenAt: r.given_at, recordedAt: r.recorded_at, quantity: f.quantity, unit: r.unit, signer: r.signer, corrected: f !== r, reason: f !== r ? f.reason : null,
     patient: fullName(r.last_name, r.first_name), historyNo: r.history_no, patientFields: readFields(r.patientFields), stayFields: readFields(r.stayFields),
-    bed: bedCode(r.room, r.bedNumber), drug: r.drug, controlled: r.controlled === 1, drugFields: readFields(r.drugFields),
+    bed: bedCode(r.room, r.bedNumber), drug: r.drug, drugFields: readFields(r.drugFields),
   }))
 }
 
@@ -90,7 +89,6 @@ function doseColumns(defs: FieldDef[]): Column<DoseRow>[] {
     col<DoseRow>({ key: 'dose.quantity', label: 'Кількість', group: 'Списання', kind: 'number', summable: true, raw: (r) => r.quantity, cell: (r) => r.quantity }),
     col<DoseRow>({ key: 'dose.unit', label: 'Одиниця', group: 'Списання', kind: 'text', raw: (r) => r.unit, cell: (r) => r.unit }),
     col<DoseRow>({ key: 'dose.signer', label: 'Підпис', group: 'Списання', kind: 'text', raw: (r) => r.signer, cell: (r) => r.signer }),
-    col<DoseRow>({ key: 'dose.witness', label: 'Свідок', group: 'Списання', kind: 'text', raw: (r) => r.witness, cell: (r) => r.witness }),
     col<DoseRow>({ key: 'dose.recordedAt', label: 'Записано', group: 'Списання', kind: 'datetime', raw: (r) => r.recordedAt, cell: (r) => r.recordedAt }),
     col<DoseRow>({ key: 'dose.corrected', label: 'Виправлено', group: 'Списання', kind: 'text', options: yesNo, raw: (r) => String(r.corrected), cell: (r) => (r.corrected ? `так${r.reason ? `: ${r.reason}` : ''}` : 'ні') }),
     col<DoseRow>({ key: 'dose.bed', label: 'Ліжко', group: 'Списання', kind: 'text', raw: (r) => r.bed, cell: (r) => r.bed }),
@@ -99,14 +97,13 @@ function doseColumns(defs: FieldDef[]): Column<DoseRow>[] {
     ...fieldColumns<DoseRow>(defs.filter((d) => d.object === 'patient'), 'patient', 'Пацієнт', (r) => r.patientFields),
     ...fieldColumns<DoseRow>(defs.filter((d) => d.object === 'admission'), 'stay', 'Перебування', (r) => r.stayFields),
     col<DoseRow>({ key: 'drug.name', label: 'Назва препарату', group: 'Препарат', kind: 'text', raw: (r) => r.drug, cell: (r) => r.drug }),
-    col<DoseRow>({ key: 'drug.controlled', label: 'Наркотичний', group: 'Препарат', kind: 'text', options: yesNo, raw: (r) => String(r.controlled), cell: (r) => (r.controlled ? 'так' : 'ні') }),
     ...fieldColumns<DoseRow>(defs.filter((d) => d.object === 'drug'), 'drug', 'Препарат', (r) => r.drugFields),
   ]
 }
 
 /* ---------- source: stock movement per drug ---------- */
 
-interface StockMonthRow { drug: string; unit: string; controlled: boolean; drugFields: FieldValues; opening: number; received: number; writtenOff: number; corrections: number; closing: number }
+interface StockMonthRow { drug: string; unit: string; drugFields: FieldValues; opening: number; received: number; writtenOff: number; corrections: number; closing: number }
 
 async function stockRows(db: Db, from: string, to: string): Promise<StockMonthRow[]> {
   const [drugs, moves] = await Promise.all([
@@ -120,20 +117,18 @@ async function stockRows(db: Db, from: string, to: string): Promise<StockMonthRo
     const sum = (f: (m: (typeof own)[number]) => boolean) => own.filter(f).reduce((s, m) => s + m.quantity, 0)
     const inPeriod = (m: (typeof own)[number]) => m.created_at >= start && m.created_at < end
     const opening = sum((m) => m.created_at < start)
-    const received = sum((m) => inPeriod(m) && m.kind === 'receive')
+    const received = sum((m) => inPeriod(m) && (m.kind === 'receive' || m.kind === 'opening'))
     const writtenOff = -sum((m) => inPeriod(m) && m.kind === 'administer')
     const corrections = sum((m) => inPeriod(m) && (m.kind === 'correction' || m.kind === 'adjust'))
-    return { drug: d.name, unit: d.unit, controlled: d.controlled === 1, drugFields: readFields(d.fields), opening, received, writtenOff, corrections, closing: opening + received - writtenOff + corrections }
+    return { drug: d.name, unit: d.unit, drugFields: readFields(d.fields), opening, received, writtenOff, corrections, closing: opening + received - writtenOff + corrections }
   }).filter((r) => r.opening || r.received || r.writtenOff || r.corrections || r.closing)
 }
 
 function stockColumns(defs: FieldDef[], from: string, to: string): Column<StockMonthRow>[] {
-  const yesNo = [{ value: 'true', label: 'так' }, { value: 'false', label: 'ні' }]
   const n = (key: keyof StockMonthRow, label: string) => col<StockMonthRow>({ key: `stock.${key}`, label, group: 'Рух', kind: 'number', summable: key !== 'opening' && key !== 'closing', raw: (r) => r[key], cell: (r) => r[key] as number })
   return [
     col<StockMonthRow>({ key: 'drug.name', label: 'Назва препарату', group: 'Препарат', kind: 'text', raw: (r) => r.drug, cell: (r) => r.drug }),
     col<StockMonthRow>({ key: 'drug.unit', label: 'Одиниця', group: 'Препарат', kind: 'text', raw: (r) => r.unit, cell: (r) => r.unit }),
-    col<StockMonthRow>({ key: 'drug.controlled', label: 'Наркотичний', group: 'Препарат', kind: 'text', options: yesNo, raw: (r) => String(r.controlled), cell: (r) => (r.controlled ? 'так' : 'ні') }),
     ...fieldColumns<StockMonthRow>(defs.filter((d) => d.object === 'drug'), 'drug', 'Препарат', (r) => r.drugFields),
     n('opening', `На ${formatDay(from).slice(0, 5)}`),
     n('received', 'Отримано'),
@@ -277,10 +272,6 @@ export const BUILT_IN: SavedReport[] = [
   {
     id: 'builtin:monthly_stock', name: 'Місячний звіт для складу', builtIn: true, updatedAt: null,
     definition: { source: 'stock', columns: ['drug.name', 'drug.detail', 'drug.unit', 'stock.opening', 'stock.received', 'stock.writtenOff', 'stock.corrections', 'stock.closing'], filters: [], groupBy: null },
-  },
-  {
-    id: 'builtin:controlled', name: 'Наркотичні засоби', builtIn: true, updatedAt: null,
-    definition: { source: 'administrations', columns: ['dose.givenAt', 'patient.name', 'patient.historyNo', 'drug.name', 'dose.quantity', 'dose.unit', 'dose.signer', 'dose.witness'], filters: [{ column: 'drug.controlled', op: 'eq', value: 'true' }], groupBy: 'drug.name' },
   },
 ]
 

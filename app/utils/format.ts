@@ -23,3 +23,6 @@ export const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((par
 
 /** Surname and first name, for cards and lists; the full name belongs on the person's own page. */
 export const displayName = (name: string) => name.split(/\s+/).slice(0, 2).join(' ')
+
+/** "4 цифри", "6 цифр": how long a PIN is, for the hint under the code cells. */
+export const pinDigits = (n: number) => `${n} ${n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'цифри' : 'цифр'}`

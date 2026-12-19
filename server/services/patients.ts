@@ -237,11 +237,12 @@ export async function getPatient(db: Db, id: string): Promise<PatientDetail> {
 export async function admit(
   db: Db,
   user: CurrentUser,
-  input: { bedId: string; historyNo: string; lastName: string; firstName: string; fields: Record<string, unknown>; stayFields: Record<string, unknown> },
+  input: { bedId: string; historyNo: string; lastName: string; firstName: string; fields: Record<string, unknown>; stayFields: Record<string, unknown>; admittedAt?: string | undefined },
   now = new Date(),
 ) {
   const bed = await requireFreeBed(db, input.bedId)
-  const at = now.toISOString()
+  if (input.admittedAt && Date.parse(input.admittedAt) > now.getTime() + 60_000) throw new AppError(422, 'future', 'Час прийняття не може бути в майбутньому.', 'admittedAt')
+  const at = input.admittedAt ? new Date(input.admittedAt).toISOString() : now.toISOString()
   const known = await db.selectFrom('patients').selectAll().where('history_no', '=', input.historyNo).executeTakeFirst()
   if (known) {
     const open = await db.selectFrom('admissions').select('bed_id').where('patient_id', '=', known.id).where('discharged_at', 'is', null).executeTakeFirst()

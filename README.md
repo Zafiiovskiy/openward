@@ -13,14 +13,16 @@ It runs as **one container on a small server inside the hospital**: patient data
 
 ## Run it
 
+On a server in the hospital, with Docker:
+
 ```bash
-docker run -d --name openward --restart unless-stopped \
-  -p 3000:3000 -v /srv/openward:/data ghcr.io/<owner>/openward:latest
+git clone https://github.com/Zafiiovskiy/openward.git && cd openward
+docker compose up -d --build
 ```
 
-Open `http://<server>:3000`. Everything OpenWard stores is in the `/data` folder.
+Open `http://<server>:3000` and create the first administrator. Everything OpenWard stores is in the `data` folder; backups stream to a NAS through Litestream and can be checked in Settings › Резервні копії.
 
-To stream continuous backups to a NAS or another disk, set `LITESTREAM_REPLICA_URL` (for example `file:///backup/openward` or an `sftp://` URL). See `docs/DESIGN.md`, section 9.
+The full guide, from the hardware to backups on a Synology, updating and recovering on a new server, is [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Develop
 

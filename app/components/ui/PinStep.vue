@@ -1,20 +1,21 @@
 <script setup lang="ts">
-import { PIN_LENGTH } from '#shared/schemas/auth'
-
 /**
  * The one way to ask for a PIN: who is signing (avatar, name, a line under it), the code
  * cells, then either the error or the hint. Submits itself on the last digit. Used to switch
  * user and to sign a write-off; reuse it for any future signature.
  */
 const pin = defineModel<string>({ default: '' })
-const { name, detail, error, hint = `${PIN_LENGTH} цифри. Підтвердиться після останньої.` } = defineProps<{
+const { name, detail, error, hint, length = 4 } = defineProps<{
   name: string
+  /** Digits in this person's PIN. */
+  length?: number
   detail?: string
   error?: string
   hint?: string
 }>()
 const emit = defineEmits<{ complete: [pin: string] }>()
 const id = useId()
+const note = computed(() => hint ?? `${pinDigits(length)}. Підтвердиться після останньої.`)
 const input = ref<{ focus: () => void }>()
 defineExpose({ focus: () => input.value?.focus() })
 </script>
@@ -34,14 +35,14 @@ defineExpose({ focus: () => input.value?.focus() })
       :id="id"
       ref="input"
       v-model="pin"
-      :length="PIN_LENGTH"
+      :length="length"
       :invalid="Boolean(error)"
       :aria-describedby="`${id}-note`"
       autofocus
       @complete="(value) => emit('complete', value)"
     />
     <p :id="`${id}-note`" :role="error ? 'alert' : undefined" class="text-center text-[15px]" :class="error ? 'font-medium text-danger' : 'text-muted'">
-      {{ error || hint }}
+      {{ error || note }}
     </p>
   </div>
 </template>

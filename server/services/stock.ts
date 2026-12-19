@@ -26,7 +26,7 @@ export function batchesLeft(moves: Move[]): Batch[] {
   const shelf: Batch[] = []
   const byExpiry = () => shelf.sort((a, b) => (a.expiresOn ?? '9999').localeCompare(b.expiresOn ?? '9999'))
   for (const m of moves) {
-    if (m.kind === 'receive') {
+    if (m.kind === 'receive' || m.kind === 'opening') {
       const same = shelf.find((b) => b.batch === m.batch && b.expiresOn === m.expiresOn)
       if (same) same.left += m.quantity
       else shelf.push({ batch: m.batch, expiresOn: m.expiresOn, left: m.quantity })
@@ -68,7 +68,7 @@ export async function listStock(db: Db, now = new Date()): Promise<StockRow[]> {
     const usedWeek = -own.filter((m) => (m.kind === 'administer' || m.kind === 'correction') && m.created_at >= weekAgo).reduce((sum, m) => sum + m.quantity, 0)
     const batches = batchesLeft(own.map((m) => ({ kind: m.kind, quantity: m.quantity, batch: m.batch, expiresOn: m.expires_on })))
     return {
-      id: d.id, name: d.name, detail: drugDetail(defs, d.fields), unit: d.unit, controlled: d.controlled === 1,
+      id: d.id, name: d.name, detail: drugDetail(defs, d.fields), unit: d.unit,
       stock, minStock: d.min_stock, usedWeek: Math.max(0, usedWeek),
       daysLeft: usedWeek > 0 ? Math.floor(stock / (usedWeek / 7)) : null,
       nearestExpiry: batches.find((b) => b.expiresOn)?.expiresOn ?? null,
@@ -115,13 +115,13 @@ export async function getDrug(db: Db, id: string, month = localDate().slice(0, 7
     const patient = r.last_name && r.first_name ? fullName(r.last_name, r.first_name) : ''
     const bed = r.room && r.bedNumber ? `ліжко ${bedCode(r.room, r.bedNumber)}` : ''
     const kind = r.kind
-    const note = kind === 'receive'
+    const note = kind === 'receive' || kind === 'opening'
       ? [r.document && `накладна ${r.document}`, r.batch && `серія ${r.batch}`, r.expires_on && `до ${monthYear(r.expires_on)}`].filter(Boolean).join(', ')
       : kind === 'correction'
         ? `запис ${r.origRecorded ? shortWhen(r.origRecorded) : ''}: ${r.origQuantity ?? '?'} → ${(r.origQuantity ?? 0) - r.quantity} ${d.unit}${r.reason ? `. ${r.reason}` : ''}`
         : kind === 'adjust' ? String(readFields(r.fields)['reason'] ?? '') : bed
     return {
-      id: r.id, at: r.created_at, kind, who: kind === 'receive' ? SOURCE_LABEL[(r.source ?? 'other') as Source] ?? r.source ?? '' : kind === 'adjust' ? 'Перерахунок' : patient,
+      id: r.id, at: r.created_at, kind, who: kind === 'receive' ? SOURCE_LABEL[(r.source ?? 'other') as Source] ?? r.source ?? '' : kind === 'adjust' ? 'Перерахунок' : kind === 'opening' ? 'Початковий залишок' : patient,
       note, quantity: r.quantity, balance, by: r.by ?? '', corrected: kind === 'administer' && corrected.has(r.administrationId),
     }
   })
@@ -129,7 +129,7 @@ export async function getDrug(db: Db, id: string, month = localDate().slice(0, 7
   const [from, to] = monthRange(month)
   const inMonth = all.filter((m) => m.at >= from && m.at < to)
   return {
-    id: d.id, name: d.name, detail: drugDetail(defs, d.fields), unit: d.unit, minStock: d.min_stock, controlled: d.controlled === 1, active: d.active === 1,
+    id: d.id, name: d.name, detail: drugDetail(defs, d.fields), unit: d.unit, minStock: d.min_stock, active: d.active === 1,
     fields: readFields(d.fields), stock, state: stateOf(stock, d.min_stock), batches: batchesLeft(rows.map((r) => ({ kind: r.kind, quantity: r.quantity, batch: r.batch, expiresOn: r.expires_on }))), month,
     movements: inMonth.reverse(),
     summary: {
@@ -176,12 +176,27 @@ export async function adjust(db: Db, user: CurrentUser, input: { drugId: string;
   return { message: `Залишок виправлено: ${d.name}, тепер ${input.actual} ${d.unit}` }
 }
 
-type DrugInput = { name: string; unit: string; minStock: number; controlled: boolean; fields: Record<string, unknown> }
+/** The shelf as it is when the ward starts: one movement per batch, for a drug with no history. */
+export async function setOpeningStock(db: Db, user: CurrentUser, input: { drugId: string; batches: { quantity: number; expiresOn: string | null; batch: string | null }[] }) {
+  const d = await activeDrug(db, input.drugId)
+  const any = await db.selectFrom('stock_movements').select('id').where('drug_id', '=', d.id).executeTakeFirst()
+  if (any) throw new AppError(409, 'has_history', `Залишок препарату «${d.name}» уже ведеться. Змініть його перерахунком.`, 'drugId')
+  const at = new Date().toISOString()
+  await db.insertInto('stock_movements').values(input.batches.map((b) => ({
+    id: newId('movement'), drug_id: d.id, kind: 'opening' as const, quantity: b.quantity, batch: b.batch, expires_on: b.expiresOn, source: null,
+    document: null, administration_id: null, user_id: user.id as UserId, created_at: at, fields: '{}',
+  }))).execute()
+  const total = input.batches.reduce((s, b) => s + b.quantity, 0)
+  await audit(db, { userId: user.id, action: 'opening', object: 'drug', objectId: d.id, data: { quantity: total, batches: input.batches } })
+  return { message: `Початковий залишок: ${d.name}, ${quantityText(total, d.unit)}` }
+}
+
+type DrugInput = { name: string; unit: string; minStock: number; fields: Record<string, unknown> }
 
 export async function createDrug(db: Db, user: CurrentUser, input: DrugInput) {
   const id = newId('drug')
   const fields = await checkFields(db, 'drug', input.fields)
-  await db.insertInto('drugs').values({ id, name: input.name, unit: input.unit, min_stock: input.minStock, controlled: input.controlled ? 1 : 0, active: 1, fields }).execute()
+  await db.insertInto('drugs').values({ id, name: input.name, unit: input.unit, min_stock: input.minStock, controlled: 0, active: 1, fields }).execute()
   await audit(db, { userId: user.id, action: 'create', object: 'drug', objectId: id, data: { name: input.name } })
   return { id, message: `Препарат додано: ${input.name}` }
 }
@@ -190,7 +205,7 @@ export async function updateDrug(db: Db, user: CurrentUser, id: string, input: D
   const d = await db.selectFrom('drugs').selectAll().where('id', '=', id as DrugId).executeTakeFirst()
   if (!d) throw notFound('Препарат')
   const fields = await checkFields(db, 'drug', input.fields, readFields(d.fields), { only: new Set(Object.keys(input.fields)) })
-  await db.updateTable('drugs').set({ name: input.name, unit: input.unit, min_stock: input.minStock, controlled: input.controlled ? 1 : 0, fields }).where('id', '=', d.id).execute()
+  await db.updateTable('drugs').set({ name: input.name, unit: input.unit, min_stock: input.minStock, fields }).where('id', '=', d.id).execute()
   await audit(db, { userId: user.id, action: 'update', object: 'drug', objectId: d.id, data: { name: input.name } })
   return { message: 'Дані препарату збережено' }
 }

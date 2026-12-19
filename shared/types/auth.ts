@@ -8,6 +8,12 @@ export interface CurrentUser {
   permissions: Permission[]
   mustChangePassword: boolean
   hasPin: boolean
+  /** Digits in this person's PIN (or in the PIN they will choose, while they have none). */
+  pinLength: number
+  /** The ward now asks for PINs of another length: this person should choose a new one. */
+  pinOutdated: boolean
+  /** The station locked itself after being left idle: only a PIN (theirs or another person's) opens it. */
+  locked?: boolean
   /** Set when the request came with an API key instead of a signed-in browser. */
   via?: { keyId: string; keyName: string; patientData: boolean }
 }
@@ -20,9 +26,14 @@ export interface AccountRow {
   extraPermissions: Permission[]
   active: boolean
   hasPin: boolean
+  /** False for people added by API or MCP until an administrator gives them a temporary password. */
+  hasPassword: boolean
   mustChangePassword: boolean
   lastSeenAt: string | null
 }
+
+/** A person on the ward's staff as an agent sees them: no logins' secrets, no sessions. */
+export interface StaffRow { id: string; name: string; login: string; role: import('../permissions').Role; active: boolean; hasPassword: boolean; hasPin: boolean }
 
 export interface InviteRow {
   id: string
@@ -34,7 +45,7 @@ export interface InviteRow {
   createdBy: string
 }
 
-export interface StationUser { id: string; name: string; role: Role }
+export interface StationUser { id: string; name: string; role: Role; pinLength: number }
 
 export interface ApiKeyRow {
   id: string

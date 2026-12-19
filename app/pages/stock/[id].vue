@@ -26,13 +26,13 @@ const shift = (by: number) => { const [y = 0, m = 1] = month.value.split('-').ma
 const isCurrent = computed(() => month.value >= localDate().slice(0, 7))
 
 const STATE = { ok: { label: 'достатньо', tone: 'neutral' }, low: { label: 'закінчується', tone: 'marigold' }, out: { label: 'немає', tone: 'danger' } } as const
-const KIND = { receive: { label: 'отримано', tone: 'ballpoint' }, administer: { label: 'списано', tone: 'neutral' }, correction: { label: 'виправлення', tone: 'marigold' }, adjust: { label: 'перерахунок', tone: 'marigold' } } as const
+const KIND = { receive: { label: 'отримано', tone: 'ballpoint' }, administer: { label: 'списано', tone: 'neutral' }, correction: { label: 'виправлення', tone: 'marigold' }, adjust: { label: 'перерахунок', tone: 'marigold' }, opening: { label: 'початковий', tone: 'ballpoint' } } as const
 const pad = (n: number) => String(n).padStart(2, '0')
 const when = (iso: string) => { const t = new Date(iso); return `${pad(t.getDate())}.${pad(t.getMonth() + 1)} ${pad(t.getHours())}:${pad(t.getMinutes())}` }
 const exp = (ym: string | null) => (ym ? `${ym.slice(5, 7)}.${ym.slice(0, 4)}` : 'без терміну')
 
 /** For the receive dialog, which takes the stock list's rows. */
-const asRow = computed<StockRow[]>(() => (d.value ? [{ id: d.value.id, name: d.value.name, detail: d.value.detail, unit: d.value.unit, controlled: d.value.controlled, stock: d.value.stock, minStock: d.value.minStock, usedWeek: 0, daysLeft: null, nearestExpiry: null, state: d.value.state, active: true }] : []))
+const asRow = computed<StockRow[]>(() => (d.value ? [{ id: d.value.id, name: d.value.name, detail: d.value.detail, unit: d.value.unit, stock: d.value.stock, minStock: d.value.minStock, usedWeek: 0, daysLeft: null, nearestExpiry: null, state: d.value.state, active: true }] : []))
 
 const columns = defineColumns<MovementRow>([
   { key: 'when', label: 'Коли', width: '110px', value: (m) => when(m.at), class: 'whitespace-nowrap tabular-nums' },
@@ -48,7 +48,6 @@ const columns = defineColumns<MovementRow>([
   <AppPage :title="d?.name ?? 'Препарат'" :back="{ to: '/stock', label: 'Склад' }">
     <template v-if="d" #subtitle>
       <span v-if="d.detail">{{ d.detail }}</span>
-      <UiBadge v-if="d.controlled" tone="marigold">наркотичний</UiBadge>
     </template>
     <template v-if="d" #actions>
       <div class="flex flex-wrap gap-3">
@@ -116,13 +115,13 @@ const columns = defineColumns<MovementRow>([
         </section>
         <section class="rounded-2xl border border-line px-5 py-4">
           <h2 class="text-lg font-semibold">Дані препарату</h2>
-          <FieldsView class="mt-2" :defs="fieldDefs.of('drug')" :values="d.fields" :before="[{ label: 'Одиниця обліку', value: d.unit }, { label: 'Наркотичний', value: d.controlled ? 'так' : 'ні' }]" />
+          <FieldsView class="mt-2" :defs="fieldDefs.of('drug')" :values="d.fields" :before="[{ label: 'Одиниця обліку', value: d.unit }]" />
         </section>
       </aside>
     </div>
 
     <StockReceive v-model:open="receiveOpen" :drugs="asRow" :drug-id="d?.id" @saved="refresh()" />
     <StockAdjust v-model:open="adjustOpen" :drug="d ? { id: d.id, name: d.name, unit: d.unit, stock: d.stock } : null" @saved="refresh()" />
-    <StockDrugEditor v-model:open="editOpen" :drug="d ? { id: d.id, name: d.name, unit: d.unit, minStock: d.minStock, controlled: d.controlled, fields: d.fields } : null" @saved="refresh()" />
+    <StockDrugEditor v-model:open="editOpen" :drug="d ? { id: d.id, name: d.name, unit: d.unit, minStock: d.minStock, fields: d.fields } : null" @saved="refresh()" />
   </AppPage>
 </template>

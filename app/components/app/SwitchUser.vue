@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ArrowLeft } from 'lucide-vue-next'
-import { PIN_LENGTH } from '#shared/schemas/auth'
 import { ROLE_LABEL } from '#shared/permissions'
 import type { StationUser } from '#shared/types/auth'
 
@@ -8,8 +7,11 @@ import type { StationUser } from '#shared/types/auth'
  * Hands the shared nurse-station PC to another person in two steps:
  * 1. choose who you are (everyone with a PIN, except whoever is signed in now),
  * 2. type your PIN; it signs in on the last digit.
+ * `locked`: the station locked itself after being left idle. The page is covered, the dialog
+ * can't be closed, and the person who was working is offered first, to come back with their PIN.
  */
 const open = defineModel<boolean>('open', { required: true })
+const { locked = false } = defineProps<{ locked?: boolean }>()
 const auth = useAuth()
 const route = useRoute()
 
@@ -20,15 +22,24 @@ const error = ref('')
 const pending = ref(false)
 const pinStep = ref<{ focus: () => void }>()
 
-const others = computed(() => people.value.filter((person) => person.id !== auth.user.value?.id))
+const others = computed(() => {
+  const me = auth.user.value?.id
+  if (!locked) return people.value.filter((person) => person.id !== me)
+  return [...people.value.filter((person) => person.id === me), ...people.value.filter((person) => person.id !== me)]
+})
+const length = computed(() => chosen.value?.pinLength ?? 4)
 
 watch(open, async (isOpen) => {
   if (!isOpen) return
+  await load()
+}, { immediate: true })
+
+async function load() {
   chosen.value = null
   pin.value = ''
   error.value = ''
   people.value = await $fetch('/api/auth/station-users')
-})
+}
 
 function choose(person: StationUser) {
   chosen.value = person
@@ -42,7 +53,7 @@ function back() {
 }
 
 async function signIn() {
-  if (!chosen.value || pin.value.length !== PIN_LENGTH || pending.value) return
+  if (!chosen.value || pin.value.length !== length.value || pending.value) return
   pending.value = true
   error.value = ''
   try {
@@ -65,12 +76,13 @@ async function signIn() {
 <template>
   <UiDialog
     v-model:open="open"
-    :title="chosen ? 'Введіть PIN' : 'Змінити користувача'"
-    :description="!chosen && auth.user.value ? `Зараз увійшли: ${auth.user.value.name}` : undefined"
+    :title="chosen ? 'Введіть PIN' : locked ? 'Екран заблоковано' : 'Змінити користувача'"
+    :description="chosen ? undefined : locked ? 'Комп’ютером не користувалися якийсь час. Хто продовжує роботу?' : auth.user.value ? `Зараз увійшли: ${auth.user.value.name}` : undefined"
     size="md"
+    :blocking="locked"
   >
     <div v-if="!chosen" class="flex flex-col gap-2">
-      <p class="text-sm font-medium">Хто ви?</p>
+      <p v-if="!locked" class="text-sm font-medium">Хто ви?</p>
       <UiCardGrid v-if="others.length" tag="ul" min="230px">
         <li v-for="person in others" :key="person.id" class="min-w-0">
           <UiOptionCard
@@ -82,6 +94,7 @@ async function signIn() {
           />
         </li>
       </UiCardGrid>
+      <p v-else-if="locked" class="text-muted">Ні в кого ще немає PIN. Вийдіть і увійдіть знову з логіном і паролем.</p>
       <p v-else class="text-muted">Інших людей із PIN поки немає. Вони з’являться тут після першого входу.</p>
     </div>
 
@@ -92,7 +105,8 @@ async function signIn() {
       :name="chosen.name"
       :detail="ROLE_LABEL[chosen.role]"
       :error="error"
-      hint="4 цифри. Вхід відбудеться після останньої."
+      :length="length"
+      :hint="`${pinDigits(length)}. Вхід відбудеться після останньої.`"
       @complete="signIn"
     >
       <template #person-action>
@@ -105,8 +119,8 @@ async function signIn() {
       <UiButton v-else variant="quiet" size="sm" class="mr-auto h-11" @click="back">
         <ArrowLeft :size="18" :stroke-width="1.75" aria-hidden="true" />Назад
       </UiButton>
-      <UiButton size="sm" class="h-11" @click="open = false">Скасувати</UiButton>
-      <UiButton v-if="chosen" variant="primary" size="sm" class="h-11" :disabled="pending || pin.length !== PIN_LENGTH" @click="signIn">Увійти</UiButton>
+      <UiButton v-if="!locked" size="sm" class="h-11" @click="open = false">Скасувати</UiButton>
+      <UiButton v-if="chosen" variant="primary" size="sm" class="h-11" :disabled="pending || pin.length !== length" @click="signIn">{{ locked ? 'Продовжити' : 'Увійти' }}</UiButton>
     </template>
   </UiDialog>
 </template>

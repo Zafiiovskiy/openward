@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { acceptInviteInput, PIN_LENGTH } from '#shared/schemas/auth'
+import { acceptInviteInput } from '#shared/schemas/auth'
 import { ROLE_LABEL } from '#shared/permissions'
 
 definePageMeta({ layout: 'bare', public: true })
@@ -38,8 +38,8 @@ const { values, errors, formError, pending, submit } = useForm(acceptInviteInput
     <UiField v-slot="field" label="Пароль" :error="errors['password']" help="Щонайменше 8 символів">
       <UiInput :id="field.id" v-model="values.password" type="password" autocomplete="new-password" :invalid="field.invalid" :aria-describedby="field.describedBy" />
     </UiField>
-    <UiField v-slot="field" label="PIN" :error="errors['pin']" help="4 цифри для швидкої зміни користувача й підпису">
-      <UiPinInput :id="field.id" v-model="values.pin" :length="PIN_LENGTH" :invalid="field.invalid" :aria-describedby="field.describedBy" />
+    <UiField v-slot="field" label="PIN" :error="errors['pin']" :help="`${pinDigits(auth.security.value.pinLength)} для швидкої зміни користувача й підпису`">
+      <UiPinInput :id="field.id" v-model="values.pin" :length="auth.security.value.pinLength" :invalid="field.invalid" :aria-describedby="field.describedBy" />
     </UiField>
     <UiButton type="submit" variant="primary" :disabled="pending">Створити обліковий запис</UiButton>
   </form>

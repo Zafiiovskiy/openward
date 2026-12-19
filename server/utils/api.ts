@@ -60,11 +60,14 @@ export function defineApi<R, Q extends z.ZodType | undefined = undefined, B exte
     can?: Permission
     /** Only a person in the app, never an API key: PIN signatures and accounts. */
     person?: true
+    /** Allowed while the station is locked: choosing who unlocks it, and the PIN that does. */
+    whileLocked?: true
   },
 ) {
   return build(options, async (event, db) => {
     const user = await requestUser(event, db)
     if (!user) throw unauthorized()
+    if (user.locked && !options.whileLocked) throw new AppError(401, 'locked', 'Екран заблоковано. Введіть PIN, щоб продовжити.')
     if (options.person && user.via) throw new AppError(403, 'person_only', 'Це може зробити лише людина в застосунку (підпис PIN або облікові записи), не ключ доступу.')
     if (options.can && !user.permissions.includes(options.can)) throw forbidden()
     return user

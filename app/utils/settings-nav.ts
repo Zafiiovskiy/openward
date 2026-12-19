@@ -9,6 +9,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     { id: 'accounts', label: 'Облікові записи', can: 'accounts.manage', ready: true },
     { id: 'roles', label: 'Ролі та доступ', can: 'accounts.manage', ready: true },
     { id: 'ward', label: 'Відділення', can: 'settings.manage', ready: true },
+    { id: 'security', label: 'Безпека', can: 'settings.manage', ready: true },
+    { id: 'audit', label: 'Журнал дій', can: 'settings.manage', ready: true },
     { id: 'backups', label: 'Резервні копії', can: 'settings.manage', ready: true },
     { id: 'api', label: 'Ключі доступу (API, MCP)', can: 'settings.manage', ready: true },
   ] },

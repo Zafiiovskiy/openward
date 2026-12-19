@@ -1,4 +1,5 @@
 import type { Permission } from '#shared/permissions'
+import { DEFAULT_SECURITY, type Security } from '#shared/schemas/settings'
 import type { CurrentUser } from '#shared/types/auth'
 
 /** The signed-in person, loaded once per page load and refreshed after sign-in changes. */
@@ -6,11 +7,14 @@ export function useAuth() {
   const user = useState<CurrentUser | null>('auth-user', () => null)
   const loaded = useState('auth-loaded', () => false)
   const needsSetup = useState('auth-needs-setup', () => false)
+  /** The ward's lock time and the length new PINs have. */
+  const security = useState<Security>('auth-security', () => DEFAULT_SECURITY)
 
   async function refresh() {
     const result = await $fetch('/api/auth/me')
     user.value = result.user
     needsSetup.value = result.needsSetup
+    security.value = result.security
     loaded.value = true
   }
 
@@ -22,5 +26,5 @@ export function useAuth() {
     await navigateTo('/login')
   }
 
-  return { user, loaded, needsSetup, refresh, can, logout }
+  return { user, loaded, needsSetup, security, refresh, can, logout }
 }

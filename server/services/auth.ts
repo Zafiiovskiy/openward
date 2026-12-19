@@ -5,6 +5,7 @@ import type { CurrentUser, StationUser } from '#shared/types/auth'
 import type { Db } from '../db/client'
 import type { UsersTable } from '../db/schema'
 import { audit } from './audit'
+import { getSecurity } from './settings'
 import { applyTemplate } from './templates'
 import { AppError } from './errors'
 import { AttemptLimiter } from './limiter'
@@ -27,7 +28,9 @@ export function parsePermissions(json: string): Permission[] {
   }
 }
 
-export function toCurrentUser(user: UserRow): CurrentUser {
+/** `pinLength` is the ward's setting: the length a person without a PIN will choose. */
+export function toCurrentUser(user: UserRow, pinLength = 4): CurrentUser {
+  const own = user.pin_hash ? (user.pin_length ?? 4) : pinLength
   return {
     id: user.id,
     name: user.name,
@@ -36,6 +39,8 @@ export function toCurrentUser(user: UserRow): CurrentUser {
     permissions: permissionsFor(user.role, parsePermissions(user.extra_permissions)),
     mustChangePassword: user.must_change_password === 1,
     hasPin: user.pin_hash !== null,
+    pinLength: own,
+    pinOutdated: user.pin_hash !== null && own !== pinLength,
   }
 }
 
@@ -57,14 +62,18 @@ export async function createSession(db: Db, userId: UserId, userAgent: string | 
   return token
 }
 
-/** The signed-in person for a cookie token, extending the session while it's used. */
+/**
+ * The signed-in person for a cookie token, extending the session while it's used. A session
+ * left idle longer than the ward's lock time comes back `locked`: until someone types a PIN,
+ * the API refuses everything but switching (see `defineApi`'s `whileLocked`).
+ */
 export async function userForSession(db: Db, token: string | undefined, now = new Date()): Promise<CurrentUser | null> {
   if (!token) return null
   const id = sha256(token)
   const row = await db.selectFrom('sessions')
     .innerJoin('users', 'users.id', 'sessions.user_id')
     .selectAll('users')
-    .select(['sessions.expires_at as expiresAt', 'sessions.last_seen_at as lastSeenAt'])
+    .select(['sessions.expires_at as expiresAt', 'sessions.last_seen_at as lastSeenAt', 'sessions.locked_at as lockedAt'])
     .where('sessions.id', '=', id)
     .executeTakeFirst()
   if (!row) return null
@@ -72,14 +81,34 @@ export async function userForSession(db: Db, token: string | undefined, now = ne
     await db.deleteFrom('sessions').where('id', '=', id).execute()
     return null
   }
+  const security = await getSecurity(db)
+  const idle = now.getTime() - Date.parse(row.lastSeenAt)
+  let locked = row.lockedAt !== null
+  if (!locked && security.lockAfterMinutes > 0 && idle > security.lockAfterMinutes * 60_000) {
+    await db.updateTable('sessions').set({ locked_at: now.toISOString() }).where('id', '=', id).execute()
+    locked = true
+  }
   // Touch at most once a minute to keep writes low.
-  if (now.getTime() - Date.parse(row.lastSeenAt) > 60_000) {
+  if (idle > 60_000) {
     await db.updateTable('sessions')
       .set({ last_seen_at: now.toISOString(), expires_at: new Date(now.getTime() + SESSION_IDLE_MS).toISOString() })
       .where('id', '=', id).execute()
   }
-  return toCurrentUser(row)
+  return { ...toCurrentUser(row, security.pinLength), ...(locked ? { locked } : {}) }
 }
+
+/** Lock the station now (the app does this when it has been left idle): only a PIN opens it again. */
+export async function lockSession(db: Db, token: string | undefined): Promise<void> {
+  if (token) await db.updateTable('sessions').set({ locked_at: new Date().toISOString() }).where('id', '=', sha256(token)).execute()
+}
+
+/** New PINs have the length the ward chose. */
+async function checkPinLength(db: Db, pin: string) {
+  const { pinLength } = await getSecurity(db)
+  if (pin.length !== pinLength) throw new AppError(422, 'pin_length', `PIN має бути з ${pinLength} цифр.`, 'pin')
+  return pinLength
+}
+export { checkPinLength }
 
 export async function endSession(db: Db, token: string | undefined): Promise<void> {
   if (token) await db.deleteFrom('sessions').where('id', '=', sha256(token)).execute()
@@ -101,33 +130,15 @@ export async function login(db: Db, input: { login: string; password: string }, 
   }
   loginLimiter.reset(input.login)
   await audit(db, { userId: user.id, action: 'login', object: 'user', objectId: user.id })
-  return { token: await createSession(db, user.id, userAgent), user: toCurrentUser(user) }
+  return { token: await createSession(db, user.id, userAgent), user: toCurrentUser(user, (await getSecurity(db)).pinLength) }
 }
 
 /** People who can take over a shared station with their PIN. */
 export async function stationUsers(db: Db): Promise<StationUser[]> {
-  return db.selectFrom('users').select(['id', 'name', 'role'])
+  const rows = await db.selectFrom('users').select(['id', 'name', 'role', 'pin_length'])
     .where('active', '=', 1).where('pin_hash', 'is not', null).where('must_change_password', '=', 0)
     .orderBy('name').execute()
-}
-
-/**
- * A witness for a controlled drug: another active person who may write off drugs, confirming
- * with their own PIN (wrong PINs count towards the same lock as switching user).
- */
-export async function verifyWitness(db: Db, signerId: string, input: { witnessId: string | null; witnessPin: string | null }): Promise<UserId> {
-  if (!input.witnessId) throw new AppError(422, 'witness_required', 'Для наркотичного препарату потрібен свідок.', 'witnessId')
-  if (input.witnessId === signerId) throw new AppError(422, 'witness_self', 'Свідком має бути інша людина.', 'witnessId')
-  const wait = pinLimiter.retryAfter(input.witnessId)
-  if (wait) throw new AppError(429, 'too_many_attempts', `Забагато спроб. Спробуйте за ${Math.ceil(wait / 60)} хв.`, 'witnessPin')
-  const w = await db.selectFrom('users').selectAll().where('id', '=', input.witnessId as UserId).executeTakeFirst()
-  if (!w || w.active !== 1 || !toCurrentUser(w).permissions.includes('administrations.write')) throw new AppError(422, 'witness_not_allowed', 'Ця людина не може бути свідком списання.', 'witnessId')
-  if (!input.witnessPin || !(await verifySecret(input.witnessPin, w.pin_hash))) {
-    pinLimiter.fail(input.witnessId)
-    throw new AppError(401, 'invalid_witness_pin', 'Неправильний PIN свідка.', 'witnessPin')
-  }
-  pinLimiter.reset(input.witnessId)
-  return w.id
+  return rows.map((r) => ({ id: r.id, name: r.name, role: r.role, pinLength: r.pin_length ?? 4 }))
 }
 
 /** Switch the shared nurse-station PC to another person by their PIN. */
@@ -141,7 +152,7 @@ export async function switchUser(db: Db, input: { userId: string; pin: string },
   }
   pinLimiter.reset(input.userId)
   await audit(db, { userId: user.id, action: 'switch_user', object: 'user', objectId: user.id })
-  return { token: await createSession(db, user.id, userAgent), user: toCurrentUser(user) }
+  return { token: await createSession(db, user.id, userAgent), user: toCurrentUser(user, (await getSecurity(db)).pinLength) }
 }
 
 /** Checks a PIN without switching: used to sign a write-off. */
@@ -152,7 +163,9 @@ export async function verifyPin(db: Db, userId: UserId, pin: string): Promise<bo
 
 /** First sign-in with a temporary password: choose a real password and a PIN. */
 export async function completeFirstLogin(db: Db, userId: UserId, input: { password: string; pin: string }) {
+  const length = await checkPinLength(db, input.pin)
   await db.updateTable('users').set({
+    pin_length: length,
     password_hash: await hashSecret(input.password),
     pin_hash: await hashSecret(input.pin),
     must_change_password: 0,
@@ -161,7 +174,8 @@ export async function completeFirstLogin(db: Db, userId: UserId, input: { passwo
 }
 
 export async function changePin(db: Db, userId: UserId, pin: string) {
-  await db.updateTable('users').set({ pin_hash: await hashSecret(pin) }).where('id', '=', userId).execute()
+  const length = await checkPinLength(db, pin)
+  await db.updateTable('users').set({ pin_hash: await hashSecret(pin), pin_length: length }).where('id', '=', userId).execute()
   await audit(db, { userId, action: 'change_pin', object: 'user', objectId: userId })
 }
 
@@ -171,8 +185,12 @@ export async function setupFirstAdmin(db: Db, input: { name: string; login: stri
   const id = newId('user')
   await db.insertInto('users').values({
     id, name: input.name, login: input.login, password_hash: await hashSecret(input.password), pin_hash: null,
-    role: 'admin', extra_permissions: '[]', active: 1, must_change_password: 0, created_at: new Date().toISOString(),
+    role: 'admin', extra_permissions: '[]', active: 1, must_change_password: 0, created_at: new Date().toISOString(), pin_length: null,
   }).execute()
+  // The one ward this install runs; its name is set in Settings › Відділення (or by an agent).
+  if (!(await db.selectFrom('wards').select('id').executeTakeFirst())) {
+    await db.insertInto('wards').values({ id: newId('ward'), name: 'Відділення', floor_plan: null, fields: '{}' }).execute()
+  }
   await audit(db, { userId: id, action: 'setup', object: 'user', objectId: id })
   await applyTemplate(db, { id }, input.template)
   return { token: await createSession(db, id, userAgent) }

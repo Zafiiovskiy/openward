@@ -1,4 +1,4 @@
-import type { Generated } from 'kysely'
+import type { ColumnType, Generated } from 'kysely'
 import type {
   AdministrationId, AdmissionId, BedId, ApiKeyId, DrugId, FieldDefId, InviteId, MovementId, PatientId, ReportId, RoomId, StatusId, TransferId, UserId, WardId,
 } from '#shared/ids'
@@ -14,7 +14,7 @@ type Json = string
 type Flag = 0 | 1
 
 export type { Role }
-export type MovementKind = 'receive' | 'administer' | 'correction' | 'adjust'
+export type MovementKind = 'receive' | 'administer' | 'correction' | 'adjust' | 'opening'
 
 export interface UsersTable {
   id: UserId
@@ -27,6 +27,8 @@ export interface UsersTable {
   active: Flag
   must_change_password: Flag
   created_at: string
+  /** Digits in this person's PIN (null: 4, set before PIN length became a setting). */
+  pin_length: ColumnType<number | null, number | null | undefined, number | null>
 }
 
 /** Signed-in browsers. `id` is the SHA-256 of the cookie token, never the token itself. */
@@ -37,6 +39,8 @@ export interface SessionsTable {
   last_seen_at: string
   expires_at: string
   user_agent: string | null
+  /** Set when the station locked itself after being left idle; only a PIN opens it. */
+  locked_at: ColumnType<string | null, string | null | undefined, string | null>
 }
 
 /** Invite links. Only the hash of the token is stored, so a link is shown once, when created. */
@@ -163,6 +167,7 @@ export interface DrugsTable {
   name: string
   unit: string
   min_stock: number
+  /** Unused: a ward that needs to mark drugs adds a drug field. */
   controlled: Flag
   active: Flag
   fields: Json
@@ -227,6 +232,12 @@ export interface ApiKeysTable {
   revoked_at: string | null
 }
 
+/** Ward-wide settings, one JSON value per key (e.g. `security`). */
+export interface SettingsTable {
+  key: string
+  value: Json
+}
+
 export interface AuditLogTable {
   id: Generated<number>
   at: string
@@ -255,4 +266,5 @@ export interface DB {
   stock_movements: StockMovementsTable
   administrations: AdministrationsTable
   audit_log: AuditLogTable
+  settings: SettingsTable
 }

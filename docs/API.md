@@ -52,9 +52,10 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 |---|---|---|---|---|
 | POST | `/api/drugs` | drugs.manage | body: `drugInput` | Add a drug. |
 | GET | `/api/drugs/:id` | stock.view | query: `drugQuery` | One drug: stock, batches on the shelf, the month's movements (?month=YYYY-MM). |
-| PATCH | `/api/drugs/:id` | drugs.manage | body: `drugInput` | Change a drug: name, unit, minimum, controlled, and the clinic's drug fields. |
+| PATCH | `/api/drugs/:id` | drugs.manage | body: `drugInput` | Change a drug: name, unit, minimum, and the clinic's drug fields. |
 | GET | `/api/stock` | stock.view | — | Every active drug with stock, minimum, week's use, days left and nearest expiry. |
 | POST | `/api/stock/adjust` | administrations.correct | body: `adjustInput` | Correcting the count is a head nurse's step, like correcting someone else's journal line. |
+| POST | `/api/stock/opening` | drugs.manage | body: `openingInput` | Record what is on the shelf when the ward starts, batch by batch; only for a drug with no history yet. |
 | POST | `/api/stock/receive` | stock.receive | body: `receiveInput` | Receive a delivery (batch, expiry, source), signed with a PIN. |
 
 ## Звіти
@@ -98,12 +99,13 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 | PATCH | `/api/accounts/:id` | accounts.manage | body: `updateAccountInput` | Change a person's role, extra permissions, or turn the account off or on. |
 | POST | `/api/accounts/:id/reset-password` | accounts.manage | — | Give a person a temporary password; they choose a new one at next sign-in. |
 | POST | `/api/auth/first-login` | будь-хто, хто ввійшов | body: `firstLoginInput` | First sign-in with a temporary password: set a new password and a PIN. |
+| POST | `/api/auth/lock` | будь-хто, хто ввійшов | — | Lock the shared station now; a PIN opens it again. |
 | POST | `/api/auth/login` | без входу | body: `loginInput` | Sign in with login and password; sets the session cookie. |
 | POST | `/api/auth/logout` | без входу | — | Sign out of this browser. |
-| GET | `/api/auth/me` | без входу | — | Who is signed in, with their permissions. |
+| GET | `/api/auth/me` | без входу | — | Who is signed in, with their permissions, and the ward's lock time and PIN length. |
 | POST | `/api/auth/pin` | будь-хто, хто ввійшов | body: `changePinInput` | Set or change one's own PIN. |
 | GET | `/api/auth/station-users` | будь-хто, хто ввійшов | — | People who can switch to this shared computer with their PIN. |
-| POST | `/api/auth/switch` | будь-хто, хто ввійшов | body: `switchInput` | Hand the shared station to another person: their PIN starts a new session, the old one ends. |
+| POST | `/api/auth/switch` | будь-хто, хто ввійшов | body: `switchInput` | Hand the shared station to another person, or unlock it: a PIN starts a new session, the old one ends. |
 | GET | `/api/invites` | accounts.manage | — | Invite links that are still open. |
 | POST | `/api/invites` | accounts.manage | body: `createInviteInput` | Make an invite link for a role. |
 | DELETE | `/api/invites/:id` | accounts.manage | — | Cancel an invite link. |
@@ -115,6 +117,7 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 
 | Method | Path | Permission | Input | What it does |
 |---|---|---|---|---|
+| GET | `/api/audit` | settings.manage | query: `auditQuery` | One day of the Журнал дій: who did what and when, in words, newest first; filter by person or kind. |
 | GET | `/api/backups` | settings.manage | — | Backup state: where copies go, when the copy last caught up, the database's size and counts. |
 | POST | `/api/backups/check` | settings.manage | — | Restore the backup into a temporary file and check it is whole and up to date. The live data is not touched. |
 | GET | `/api/board` | beds.view | — | The bed board: every room and bed with its patient, stay status and place on the plan. |
@@ -122,3 +125,7 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 | GET | `/api/keys` | settings.manage | — | API keys: who owns each, what it may do, whether it may see patients' data, when it was last used. |
 | POST | `/api/keys` | settings.manage | body: `createKeyInput` | Make an API key for a script or an MCP client. The key is shown once, in this response. |
 | POST | `/api/keys/:id/revoke` | settings.manage | — | Revoke an API key; it stops working at once. |
+| GET | `/api/settings/security` | settings.manage | — | The lock time and PIN length, and how many people still have a PIN of the other length. |
+| PUT | `/api/settings/security` | settings.manage | body: `securityInput` | Set how long the station may stay idle before it locks (0: never) and how many digits new PINs have. |
+| GET | `/api/staff` | settings.manage | — | The ward's people: names, logins, roles and whether they can sign in yet. No passwords or PINs. |
+| POST | `/api/staff` | settings.manage | body: `addStaffInput` | Add nurses, head nurses and doctors in bulk, without passwords: an administrator gives each one a temporary password. |

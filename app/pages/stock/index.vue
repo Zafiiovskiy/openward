@@ -68,7 +68,7 @@ const columns = defineColumns<StockRow>([
     >
       <template #cell-name="{ row }">
         <span class="flex min-w-0 flex-col">
-          <span class="flex min-w-0 items-center gap-2"><span class="truncate font-semibold" :title="row.name">{{ row.name }}</span><UiBadge v-if="row.controlled" tone="marigold">наркотичний</UiBadge></span>
+          <span class="flex min-w-0 items-center gap-2"><span class="truncate font-semibold" :title="row.name">{{ row.name }}</span></span>
           <span class="truncate text-[13px] leading-[18px] text-muted" :title="row.detail">{{ row.detail }}</span>
         </span>
       </template>

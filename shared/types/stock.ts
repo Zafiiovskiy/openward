@@ -8,7 +8,6 @@ export interface StockRow {
   name: string
   detail: string
   unit: string
-  controlled: boolean
   stock: number
   minStock: number
   /** Written off in the last 7 days. */
@@ -26,7 +25,7 @@ export interface Batch { batch: string | null; expiresOn: string | null; left: n
 export interface MovementRow {
   id: string
   at: string
-  kind: 'receive' | 'administer' | 'correction' | 'adjust'
+  kind: 'receive' | 'administer' | 'correction' | 'adjust' | 'opening'
   /** Patient (for write-offs and corrections) or source (for deliveries). */
   who: string
   note: string
@@ -44,7 +43,6 @@ export interface DrugDetail {
   detail: string
   unit: string
   minStock: number
-  controlled: boolean
   active: boolean
   fields: FieldValues
   stock: number

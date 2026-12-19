@@ -3,12 +3,12 @@ import type { JournalRow } from '#shared/types/administrations'
 import { formatDay, localDate } from '#shared/utils/dates'
 
 /**
- * The journal as the paper journal: hospital and ward, the day, numbered lines, who signed
- * and who witnessed. Shown only when printing. A corrected line is struck through with its
+ * The journal as the paper journal: hospital and ward, the day, numbered lines, who signed.
+ * Shown only when printing. A corrected line is struck through with its
  * correction right under it, as a correction is made on paper.
  */
-const { rows, date, controlledOnly = false } = defineProps<{ rows: JournalRow[]; date: string; controlledOnly?: boolean }>()
-const { data: ward } = await useFetch('/api/ward/info', { default: () => ({ name: '', hospital: null as string | null }) })
+const { rows, date } = defineProps<{ rows: JournalRow[]; date: string }>()
+const { data: ward } = await useFetch('/api/ward/info', { key: 'ward-info', default: () => ({ name: '', hospital: null as string | null }) })
 const pad = (n: number) => String(n).padStart(2, '0')
 const time = (iso: string) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}` }
 const printedAt = computed(() => { const d = new Date(); return `${formatDay(localDate(d))} ${time(d.toISOString())}` })
@@ -24,12 +24,12 @@ const lines = computed(() => {
   <section class="journal-print hidden print:block" aria-hidden="true">
     <p v-if="ward.hospital" class="text-center text-[11pt]">{{ ward.hospital }}</p>
     <p class="text-center text-[11pt]">{{ ward.name }}</p>
-    <h1 class="mt-2 text-center text-[14pt] font-bold">{{ controlledOnly ? 'Журнал обліку наркотичних засобів' : 'Журнал списання лікарських засобів' }}</h1>
+    <h1 class="mt-2 text-center text-[14pt] font-bold">Журнал списання лікарських засобів</h1>
     <p class="mb-3 text-center text-[11pt]">за {{ formatDay(date) }}</p>
     <table>
       <thead>
         <tr>
-          <th>№</th><th>Час</th><th>Пацієнт</th><th>№ історії</th><th>Ліжко</th><th>Препарат</th><th>Кількість</th><th>Списала</th><th>Свідок</th>
+          <th>№</th><th>Час</th><th>Пацієнт</th><th>№ історії</th><th>Ліжко</th><th>Препарат</th><th>Кількість</th><th>Списала</th>
         </tr>
       </thead>
       <tbody>
@@ -45,12 +45,11 @@ const lines = computed(() => {
           </td>
           <td>{{ r.quantity }} {{ r.unit }}</td>
           <td>{{ r.signedBy }}</td>
-          <td>{{ r.witness ?? '' }}</td>
         </tr>
-        <tr v-if="!rows.length"><td colspan="9" class="text-center">Записів немає</td></tr>
+        <tr v-if="!rows.length"><td colspan="8" class="text-center">Записів немає</td></tr>
       </tbody>
     </table>
-    <p class="mt-4 text-[9pt]">Сформовано в OpenWard {{ printedAt }}. Кожен запис підписано PIN-кодом того, хто списав{{ controlledOnly ? ', і свідка' : '' }}.</p>
+    <p class="mt-4 text-[9pt]">Сформовано в OpenWard {{ printedAt }}. Кожен запис підписано PIN-кодом того, хто списав.</p>
     <p class="mt-6 text-[11pt]">Старша медсестра ________________________ (підпис)</p>
   </section>
 </template>

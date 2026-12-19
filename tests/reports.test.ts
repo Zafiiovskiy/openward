@@ -26,7 +26,7 @@ describe('reports', () => {
     const catalog = await reportCatalog(db)
     const doses = catalog.find((s) => s.key === 'administrations')!
     expect(doses.columns.find((c) => c.key === 'stay.diagnosis')).toMatchObject({ label: 'Діагноз', group: 'Перебування' })
-    expect(doses.columns.find((c) => c.key === 'drug.controlled')?.options).toHaveLength(2)
+    expect(doses.columns.find((c) => c.key === 'dose.corrected')?.options).toHaveLength(2)
   })
 
   it('counts each dose once, with its corrected quantity, and leaves out doses corrected to zero', async () => {
@@ -51,15 +51,15 @@ describe('reports', () => {
   })
 
   it('filters and groups, and says so in words', async () => {
-    const r = await runReport(db, { definition: { source: 'administrations', columns: ['drug.name', 'dose.quantity'], filters: [{ column: 'drug.controlled', op: 'eq', value: 'false' }], groupBy: 'drug.name' }, from: monthStart, to: today })
+    const r = await runReport(db, { definition: { source: 'administrations', columns: ['drug.name', 'dose.quantity'], filters: [{ column: 'dose.corrected', op: 'eq', value: 'false' }], groupBy: 'drug.name' }, from: monthStart, to: today })
     const names = r.rows.map((x) => String(x['drug.name']))
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'uk')))
-    expect(r.summary).toBe('Що: списання. Групування: Назва препарату. Фільтри: Наркотичний = ні.')
+    expect(r.summary).toBe('Що: списання. Групування: Назва препарату. Фільтри: Виправлено = ні.')
   })
 
   it('saves, lists and archives reports; built-in ones come first', async () => {
-    const { id } = await saveReport(db, head, { name: 'Мій', definition: built('builtin:controlled') })
-    expect((await listReports(db)).map((r) => r.name)).toEqual(['Списання з даними пацієнта', 'Місячний звіт для складу', 'Наркотичні засоби', 'Мій'])
+    const { id } = await saveReport(db, head, { name: 'Мій', definition: built('builtin:writeoffs') })
+    expect((await listReports(db)).map((r) => r.name)).toEqual(['Списання з даними пацієнта', 'Місячний звіт для складу', 'Мій'])
     await archiveReport(db, head, id)
     expect((await listReports(db)).some((r) => r.id === id)).toBe(false)
   })

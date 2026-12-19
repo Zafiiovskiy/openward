@@ -10,4 +10,5 @@
   <NuxtLayout>
     <NuxtPage />
   </NuxtLayout>
+  <AppStationGuard />
 </template>

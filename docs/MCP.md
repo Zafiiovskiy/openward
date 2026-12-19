@@ -25,8 +25,9 @@ The transport is Streamable HTTP with JSON responses (stateless; no server-sent 
 
 - A key acts as the person who made it, with only the permissions chosen for it, never more than that person has. If the person loses a permission or their account is turned off, so does the key.
 - **Patients' data.** Anything an agent reads may leave the hospital (for example, to an AI provider). A key sees patients (names, the bed board, the journal, reports) only if it was made with **«Може бачити дані пацієнтів»**. Keep that for systems inside the hospital network; give cloud agents settings and stock only.
-- **Never through a key:** write-offs, deliveries and corrections (they are signed with a nurse's PIN), accounts and keys, and deleting fields or statuses for good. A person does those in the app.
-- Every change through a key is in the audit log under its owner, with the key's name.
+- **Never through a key:** write-offs, deliveries, recounts and corrections (they are signed with a nurse's PIN), passwords, PINs, keys and administrators, and deleting fields or statuses for good. A person does those in the app.
+- **Staff** can be added through a key (`add_staff`), but without passwords: an administrator gives each person a temporary password in Settings › Облікові записи, so no password passes through an agent.
+- Every change through a key is in the Журнал дій (Settings › Журнал дій, `list_audit`) under its owner, with the key's name.
 - Keys expire (30 days, 90 days, a year, or never) and can be revoked at once. Wrong keys from one address are slowed down.
 
 The same key works for the JSON API (`Authorization: Bearer ow_…`); see [API.md](API.md).
@@ -37,7 +38,7 @@ Only the tools a key's permissions allow are listed to it.
 
 | Tool | Permission | Kind | What it does |
 |---|---|---|---|
-| `get_ward` | settings.manage | читає | Rooms and beds with their floor-plan geometry (centimetres), archived ones included. |
+| `get_ward` | settings.manage | читає | The ward and hospital names, rooms and beds with their floor-plan geometry (centimetres), archived ones included. |
 | `get_board` | beds.view | читає | Every room and bed now: who lies where, the stay status, free and closed beds. |
 | `list_free_beds` | patients.move | читає | Beds a patient can be admitted or transferred to now. |
 | `rename_ward` | settings.manage | змінює | Set the ward's name and the hospital's name (printed on the journal). |
@@ -50,23 +51,28 @@ Only the tools a key's permissions allow are listed to it.
 | `archive_bed` | settings.manage | змінює | Remove a bed from the board and plan, or bring it back. History stays. |
 | `suggest_layout` | settings.manage | читає | A first layout (rooms along a corridor, beds by the walls) in the shape save_layout takes. Not saved. |
 | `save_layout` | settings.manage | змінює | Save floor size, room rectangles with doors/windows, and bed places (cm, bed 90×200, rotation 0/90/180/270). Beds through walls are refused; overlaps come back as warnings. |
+| `list_staff` | settings.manage | читає | Everyone with an account: name, login, role, and whether they can sign in yet (hasPassword, hasPin). |
+| `add_staff` | settings.manage | змінює | Add nurses, head nurses and doctors (roles nurse, head_nurse, doctor) by name; logins are made from names unless given. They get no password: tell the user an administrator gives each one a temporary password in Settings › Облікові записи. Names already on staff are skipped, so it is safe to repeat. |
+| `get_security` | settings.manage | читає | Minutes before an idle station locks (0: never) and PIN length (4 or 6), and how many people still have a PIN of the other length. |
+| `set_security` | settings.manage | змінює | Set lockAfterMinutes (0–240, 0: never) and pinLength (4 or 6). A new length applies to new PINs; people are asked to choose a new one and keep the old meanwhile. |
+| `list_audit` | settings.manage | читає | One day (date YYYY-MM-DD) of the action log, newest first: who, what in words, which record, via which key. Filter by userId or kind (patients, stock, settings, people). Names patients, so the key needs patient data. |
 | `list_fields` | будь-який ключ | читає | The clinic’s custom fields (patient, admission, drug): types, options, rules, conditions, sections. |
 | `get_field_usage` | fields.manage | читає | How many records hold a value for a field, and which fields depend on it. |
-| `create_field` | fields.manage | змінює | Add a custom field. Key (snake_case) and type never change afterwards. Conditions: { field, eq\|neq\|in\|notIn\|gt\|gte\|lt\|lte\|empty\|notEmpty } combined with all/any/not. |
-| `update_field` | fields.manage | змінює | Change a field’s label, options, rules, conditions or section. Removed options are archived. |
+| `create_field` | fields.manage | змінює | Add a custom field. Key (snake_case) and type never change afterwards, and a key is never reused, even after archiving. Conditions: { field, eq\|neq\|in\|notIn\|gt\|gte\|lt\|lte\|empty\|notEmpty } combined with all/any/not. |
+| `update_field` | fields.manage | змінює | Change a field’s label, help, options, rules, conditions, section or flags. Send only what changes; the rest stays as it is. Options sent replace the list: ones left out are archived. |
 | `archive_field` | fields.manage | змінює | Hide a field from forms (values are kept) or bring it back. Check get_field_usage first. |
 | `reorder_fields` | fields.manage | змінює | Set the order of one object’s fields by their ids. |
 | `list_statuses` | будь-який ключ | читає | Stay statuses with the statuses allowed after each, which one starts a stay and which end it. |
 | `get_status_usage` | fields.manage | читає | How many stays had a status, how many have it now, which statuses lead to it. |
-| `create_status` | fields.manage | змінює | Add a stay status: label, tone, bed look, whether it ends the stay, which statuses may follow. |
-| `update_status` | fields.manage | змінює | Change a stay status. |
+| `create_status` | fields.manage | змінює | Add a stay status: label, tone, bed look, whether it ends the stay, which statuses may follow (next). It can be reached only once its key is in another status’s next (update_status). |
+| `update_status` | fields.manage | змінює | Change a stay status: label, tone, bed look, whether it ends the stay, whether stays start in it, and next (the statuses allowed after it, by key). Send only what changes. To make a new status reachable, add its key to other statuses’ next. |
 | `archive_status` | fields.manage | змінює | Archive a stay status or bring it back. Refused while stays are in it. |
 | `list_templates` | будь-який ключ | читає | Ready-made sets of fields and statuses for kinds of ward. |
 | `apply_template` | fields.manage | змінює | Add a template’s missing fields and statuses. Safe to apply twice. |
 | `list_patients` | patients.view | читає | Patients on the ward (status "in"), discharged ("out") or all, with their field values. |
 | `get_patient` | patients.view | читає | One patient: details, fields, current or last stay, its history, recent doses, changes. |
 | `find_patient_by_history` | patients.move | читає | Is this history number on file, and is that patient on the ward now? |
-| `admit_patient` | patients.move | змінює | Admit to a free bed in the starting status. fields: patient fields; stayFields: admission fields (see list_fields). A known history number re-admits that patient. |
+| `admit_patient` | patients.move | змінює | Admit to a free bed in the starting status. fields: patient fields; stayFields: admission fields (see list_fields). A known history number re-admits that patient. admittedAt (ISO time, optional): when a patient already on the ward came, while setting up. |
 | `transfer_patient` | patients.move | змінює | Move a stay to another free bed. |
 | `change_stay_status` | patients.move | змінює | Move a stay to an allowed next status (see list_statuses); one that ends the stay discharges the patient. |
 | `update_patient` | patients.edit | змінює | Change surname, first name and/or some patient fields. |
@@ -74,7 +80,8 @@ Only the tools a key's permissions allow are listed to it.
 | `get_journal` | journal.view | читає | The write-off journal for one day, corrections included. |
 | `list_stock` | stock.view | читає | Every active drug: stock, minimum, week’s use, days left, nearest expiry. |
 | `get_drug` | stock.view | читає | One drug: stock, batches on the shelf, a month’s movements. |
-| `create_drug` | drugs.manage | змінює | Add a drug: name, unit (амп., фл., табл., капс., шпр., пак.), minimum stock, controlled, drug fields. |
+| `create_drug` | drugs.manage | змінює | Add a drug: name, unit (амп., фл., табл., капс., шпр., пак.), minimum stock, drug fields. |
+| `set_opening_stock` | drugs.manage | змінює | What is on the shelf when the ward starts using OpenWard: batches with quantity, expiry month (YYYY-MM) and batch number if known. Only for a drug with nothing recorded yet; afterwards stock changes by deliveries, write-offs and recounts, which nurses sign in the app. |
 | `update_drug` | drugs.manage | змінює | Change a drug. |
 | `report_catalog` | reports.run | читає | What reports can show: sources (administrations, stock, stays) and their columns. |
 | `list_reports` | reports.run | читає | Built-in and saved report definitions. |
@@ -83,8 +90,14 @@ Only the tools a key's permissions allow are listed to it.
 
 ## Example: set a new ward up
 
-1. `create_room` for each room (name, `ward_room` or `box`, number of beds).
-2. `suggest_layout`, adjust if needed, `save_layout`.
-3. `list_templates` and `apply_template`, or `create_field` for each field the ward records.
-4. `list_statuses`, then `create_status` / `update_status` for the ward's steps.
-5. `create_drug` for each drug on the shelf. Deliveries are then received in the app, signed with a PIN.
+Give an agent what you know about the ward (a list of rooms, staff, drugs on the shelf, the patients in their beds, what the ward records about them) and a key with settings, fields, drugs and patient data. It can then:
+
+1. `rename_ward` with the ward's and hospital's names; `set_security` if the defaults (lock after 10 minutes, 4-digit PINs) don't fit.
+2. `create_room` for each room (name, `ward_room` or `box`, number of beds).
+3. `suggest_layout`, adjust if needed, `save_layout`.
+4. `list_templates` and `apply_template`, then `create_field` for anything else the ward records (age, weight, allergies…).
+5. `list_statuses`, then `create_status` / `update_status` for the ward's steps.
+6. `add_staff` with everyone's name and role. An administrator then gives out the passwords.
+7. `create_drug` for each drug, then `set_opening_stock` with what is on the shelf. From then on deliveries are received in the app, signed with a PIN.
+8. `admit_patient` for each patient already in a bed, with `admittedAt` when they came.
+9. `list_audit` to check what was done.

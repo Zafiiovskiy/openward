@@ -6,7 +6,7 @@ useHead({ title: 'Відділення' })
 
 /** Settings › Відділення: the ward's and hospital's names, as printed on the journal and reports. */
 const toast = useToast()
-const { data: info, refresh } = await useFetch('/api/ward/info', { default: () => ({ name: '', hospital: null as string | null }) })
+const { data: info, refresh } = await useFetch('/api/ward/info', { key: 'ward-info', default: () => ({ name: '', hospital: null as string | null }) })
 const form = useForm(wardInput, { name: info.value.name, hospital: info.value.hospital ?? '' }, async (data) => {
   const result = await $fetch<{ message: string }>('/api/ward', { method: 'PATCH', body: data })
   toast.success(result.message)

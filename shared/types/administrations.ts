@@ -5,7 +5,6 @@ export interface WriteOffDrug {
   detail: string
   unit: string
   stock: number
-  controlled: boolean
 }
 
 export interface WriteOffOptions {
@@ -24,7 +23,6 @@ export interface JournalRow {
   bed: string
   drug: string
   drugDetail: string
-  controlled: boolean
   quantity: number
   unit: string
   signedBy: string
@@ -36,6 +34,4 @@ export interface JournalRow {
   original: { recordedAt: string; quantity: number } | null
   /** For a line that was corrected: when. Such a line is shown struck through. */
   correctedAt: string | null
-  /** Who witnessed a controlled drug. */
-  witness: string | null
 }

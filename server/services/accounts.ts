@@ -1,16 +1,17 @@
 import { newId, type InviteId, type UserId } from '#shared/ids'
 import type { Permission, Role } from '#shared/permissions'
-import type { AccountRow, CurrentUser, InviteRow } from '#shared/types/auth'
+import type { AccountRow, CurrentUser, InviteRow, StaffRow } from '#shared/types/auth'
+import { keyFromLabel } from '#shared/utils/translit'
 import type { Db } from '../db/client'
 import { audit } from './audit'
-import { createSession, endAllSessions, parsePermissions } from './auth'
+import { checkPinLength, createSession, endAllSessions, parsePermissions } from './auth'
 import { AppError, notFound } from './errors'
 import { hashSecret, randomToken, sha256, temporaryPassword } from './secrets'
 
 export async function listAccounts(db: Db): Promise<AccountRow[]> {
   const rows = await db.selectFrom('users')
     .leftJoin('sessions', 'sessions.user_id', 'users.id')
-    .select(['users.id', 'users.name', 'users.login', 'users.role', 'users.extra_permissions', 'users.active', 'users.pin_hash', 'users.must_change_password'])
+    .select(['users.id', 'users.name', 'users.login', 'users.role', 'users.extra_permissions', 'users.active', 'users.pin_hash', 'users.password_hash', 'users.must_change_password'])
     .select((eb) => eb.fn.max('sessions.last_seen_at').as('lastSeenAt'))
     .groupBy('users.id')
     .orderBy('users.name')
@@ -18,7 +19,7 @@ export async function listAccounts(db: Db): Promise<AccountRow[]> {
   return rows.map((r) => ({
     id: r.id, name: r.name, login: r.login, role: r.role,
     extraPermissions: parsePermissions(r.extra_permissions),
-    active: r.active === 1, hasPin: r.pin_hash !== null, mustChangePassword: r.must_change_password === 1,
+    active: r.active === 1, hasPin: r.pin_hash !== null, hasPassword: r.password_hash !== null, mustChangePassword: r.must_change_password === 1,
     lastSeenAt: r.lastSeenAt ?? null,
   }))
 }
@@ -35,10 +36,54 @@ export async function createAccount(db: Db, actor: CurrentUser, input: { name: s
   const password = temporaryPassword()
   await db.insertInto('users').values({
     id, name: input.name, login: input.login, password_hash: await hashSecret(password), pin_hash: null,
-    role: input.role, extra_permissions: '[]', active: 1, must_change_password: 1, created_at: new Date().toISOString(),
+    role: input.role, extra_permissions: '[]', active: 1, must_change_password: 1, created_at: new Date().toISOString(), pin_length: null,
   }).execute()
   await audit(db, { userId: actor.id, action: 'create', object: 'user', objectId: id, data: { role: input.role } })
   return { id, temporaryPassword: password }
+}
+
+/** The ward's people for an agent: names, roles and whether they can sign in yet. */
+export async function listStaff(db: Db): Promise<StaffRow[]> {
+  const rows = await db.selectFrom('users').select(['id', 'name', 'login', 'role', 'active', 'password_hash', 'pin_hash']).orderBy('name').execute()
+  return rows.map((r) => ({ id: r.id, name: r.name, login: r.login, role: r.role, active: r.active === 1, hasPassword: r.password_hash !== null, hasPin: r.pin_hash !== null }))
+}
+
+/** "Петренко Олена Василівна" → "petrenko.o" */
+const loginFromName = (name: string) => {
+  const [last = '', first = ''] = name.trim().split(/\s+/)
+  return [keyFromLabel(last).replace(/_/g, ''), keyFromLabel(first).charAt(0)].filter(Boolean).join('.').slice(0, 40)
+}
+
+/**
+ * Staff added by a manager or an agent through the API or MCP: accounts with no password, so no
+ * secret ever passes through the agent. An administrator gives each person a temporary password
+ * in Settings › Облікові записи (or they're invited). People already on the staff by name are skipped.
+ */
+export async function addStaff(db: Db, actor: CurrentUser, input: { people: { name: string; role: Exclude<Role, 'admin'>; login?: string | undefined }[] }) {
+  const existing = await db.selectFrom('users').select(['name', 'login']).execute()
+  const names = new Set(existing.map((u) => u.name.toLowerCase()))
+  const logins = new Set(existing.map((u) => u.login))
+  const added: StaffRow[] = []
+  const skipped: { name: string; reason: string }[] = []
+  for (const p of input.people) {
+    if (names.has(p.name.toLowerCase())) { skipped.push({ name: p.name, reason: 'вже є в персоналі' }); continue }
+    let login = p.login ?? loginFromName(p.name)
+    if (p.login && logins.has(login)) { skipped.push({ name: p.name, reason: `логін ${login} зайнятий` }); continue }
+    for (let n = 2; logins.has(login); n++) login = `${loginFromName(p.name)}${n}`
+    const id = newId('user')
+    await db.insertInto('users').values({
+      id, name: p.name, login, password_hash: null, pin_hash: null, role: p.role, extra_permissions: '[]',
+      active: 1, must_change_password: 1, created_at: new Date().toISOString(),
+    }).execute()
+    await audit(db, { userId: actor.id, action: 'add_staff', object: 'user', objectId: id, data: { role: p.role } })
+    names.add(p.name.toLowerCase())
+    logins.add(login)
+    added.push({ id, name: p.name, login, role: p.role, active: true, hasPassword: false, hasPin: false })
+  }
+  return {
+    added, skipped,
+    message: `Додано до персоналу: ${added.length}${skipped.length ? `, пропущено: ${skipped.length}` : ''}. Паролі видає адміністратор у Налаштуваннях › Облікові записи.`,
+  }
 }
 
 async function countActiveAdmins(db: Db): Promise<number> {
@@ -124,11 +169,12 @@ export async function acceptInvite(db: Db, input: { token: string; name: string;
   const invite = await usableInvite(db, input.token)
   if (!invite) throw new AppError(404, 'invite_invalid', 'Це запрошення недійсне або вже використане. Попросіть нове.')
   await assertLoginFree(db, input.login)
+  const pinLength = await checkPinLength(db, input.pin)
   const id = newId('user')
   await db.transaction().execute(async (trx) => {
     await trx.insertInto('users').values({
       id, name: input.name, login: input.login, password_hash: await hashSecret(input.password), pin_hash: await hashSecret(input.pin),
-      role: invite.role, extra_permissions: invite.extra_permissions, active: 1, must_change_password: 0, created_at: new Date().toISOString(),
+      role: invite.role, extra_permissions: invite.extra_permissions, active: 1, must_change_password: 0, created_at: new Date().toISOString(), pin_length: pinLength,
     }).execute()
     await trx.updateTable('invites').set((eb) => ({ uses: eb('uses', '+', 1) })).where('id', '=', invite.id).execute()
   })

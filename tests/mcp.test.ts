@@ -60,6 +60,21 @@ describe('MCP', () => {
     const denied = await rpc(user, 'tools/call', { name: 'list_patients', arguments: {} })
     expect(denied.result).toMatchObject({ isError: true })
   })
+
+  it('changes only what an agent sends, and always answers', async () => {
+    const user = await asKey(['fields.manage'])
+    const call = async (name: string, args: Record<string, unknown>) => (await rpc(user, 'tools/call', { name, arguments: args })).result!
+    const fields = JSON.parse(((await call('list_fields', { object: 'admission' }))['content'] as { text: string }[])[0]!.text) as { id: string; key: string; required: boolean; options: { archived?: boolean }[] }[]
+    const pick = fields.find((f) => f.options.length > 1)!
+    const before = { required: pick.required, options: pick.options.filter((o) => !o.archived).length }
+    const changed = await call('update_field', { id: pick.id, label: 'Нова назва' })
+    expect(changed['isError']).toBeUndefined()
+    const after = JSON.parse(((await call('list_fields', { object: 'admission' }))['content'] as { text: string }[])[0]!.text) as typeof fields
+    const now = after.find((f) => f.id === pick.id)!
+    expect({ required: now.required, options: now.options.filter((o) => !o.archived).length }).toEqual(before)
+    const archived = await call('archive_field', { id: pick.id, archived: true })
+    expect(((archived['content'] as { text?: string }[])[0]!.text ?? '').length).toBeGreaterThan(0)
+  })
 })
 
 describe('MCP docs', () => {

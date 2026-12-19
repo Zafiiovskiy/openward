@@ -28,7 +28,7 @@ const tabs = computed(() => [
 ])
 
 const roleOptions = ROLES.map((role) => ({ value: role, label: ROLE_LABEL[role] }))
-const signIn = (a: AccountRow) => (a.mustChangePassword ? 'чекає першого входу' : a.hasPin ? 'пароль і PIN' : 'пароль')
+const signIn = (a: AccountRow) => (!a.hasPassword ? 'пароль не видано' : a.mustChangePassword ? 'чекає першого входу' : a.hasPin ? 'пароль і PIN' : 'пароль')
 const extras = (a: AccountRow) => a.extraPermissions.map((p) => PERMISSION_LABEL[p]).join(', ') || '—'
 
 const columns = defineColumns<AccountRow>([
@@ -66,20 +66,21 @@ async function disable(a: AccountRow) {
 
 const shown = ref<{ title: string; text: string; value: string; label: string } | null>(null)
 async function reset(account: AccountRow) {
-  const ok = await confirm({
+  // Someone added through the API or MCP has no password yet: giving one ends nothing, no need to ask.
+  const ok = !account.hasPassword || await confirm({
     title: 'Скинути пароль?',
     text: `${account.name} отримає тимчасовий пароль і змінить його під час наступного входу. Відкриті сеанси завершаться.`,
     confirmLabel: 'Скинути пароль',
   })
   if (!ok) return
   const result = await $fetch(`/api/accounts/${account.id}/reset-password`, { method: 'POST' })
-  shown.value = { title: 'Пароль скинуто', text: `Передайте ${account.name} тимчасовий пароль. Під час входу пароль доведеться змінити.`, value: result.temporaryPassword, label: 'Тимчасовий пароль' }
+  shown.value = { title: account.hasPassword ? 'Пароль скинуто' : 'Пароль видано', text: `Передайте ${account.name} тимчасовий пароль. Під час входу пароль доведеться змінити.`, value: result.temporaryPassword, label: 'Тимчасовий пароль' }
   await refreshAccounts()
 }
 
 const menu = (a: AccountRow) => [
   { label: 'Додаткові доступи', select: () => openExtras(a) },
-  { label: 'Скинути пароль', select: () => reset(a) },
+  { label: a.hasPassword ? 'Скинути пароль' : 'Видати пароль', select: () => reset(a) },
   a.active
     ? { label: 'Вимкнути', danger: true, select: () => disable(a) }
     : { label: 'Увімкнути', select: () => update(a, { active: true }, `${a.name}: обліковий запис увімкнено.`) },

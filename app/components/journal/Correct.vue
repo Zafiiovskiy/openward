@@ -14,7 +14,7 @@ const auth = useAuth()
 
 type Reason = (typeof CORRECTION_REASONS)[number]
 const blank = () => ({ quantity: Math.max(0, (row?.quantity ?? 1) - 1), reason: 'quantity' as Reason, note: '' })
-const f = useSignedForm(correctDetails, blank(), (data, pin, witness) => $fetch(`/api/administrations/${row!.id}/correct`, { method: 'POST', body: { ...data, pin, ...witness } }), () => {
+const f = useSignedForm(correctDetails, blank(), (data, pin) => $fetch(`/api/administrations/${row!.id}/correct`, { method: 'POST', body: { ...data, pin } }), () => {
   open.value = false
   emit('saved')
 })
@@ -38,8 +38,6 @@ const what = computed(() => (v.quantity === 0 ? 'запис скасовано' 
     :sign-detail="`${row?.drug ?? ''}: ${what}`"
     :form-error="f.formError.value"
     :pin-error="f.pinError.value"
-    :witness="Boolean(row?.controlled)"
-    :witness-error="f.witnessError.value"
     :pending="f.pending.value"
     @next="f.next"
     @sign="f.sign"

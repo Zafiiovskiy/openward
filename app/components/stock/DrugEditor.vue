@@ -2,15 +2,15 @@
 import { drugInput } from '#shared/schemas/stock'
 import { UNITS } from '#shared/utils/plural'
 
-/** Add or change a drug: name, unit, minimum, controlled, and the clinic's drug fields. */
+/** Add or change a drug: name, unit, minimum, and the clinic's drug fields. */
 const open = defineModel<boolean>('open', { required: true })
-const { drug = null } = defineProps<{ drug?: { id: string; name: string; unit: string; minStock: number; controlled: boolean; fields: Record<string, unknown> } | null }>()
+const { drug = null } = defineProps<{ drug?: { id: string; name: string; unit: string; minStock: number; fields: Record<string, unknown> } | null }>()
 const emit = defineEmits<{ saved: [id: string] }>()
 const toast = useToast()
 const fieldDefs = useFieldDefs()
 const defs = computed(() => fieldDefs.of('drug').filter((d) => d.type !== 'computed'))
 
-const blank = () => ({ name: '', unit: 'амп.', minStock: 0, controlled: false, fields: {} as Record<string, unknown> })
+const blank = () => ({ name: '', unit: 'амп.', minStock: 0, fields: {} as Record<string, unknown> })
 const form = useForm(drugInput, blank(), async (data) => {
   const result: { id?: string; message: string } = drug
     ? await $fetch<{ message: string }>(`/api/drugs/${drug.id}`, { method: 'PATCH', body: data })
@@ -21,13 +21,12 @@ const form = useForm(drugInput, blank(), async (data) => {
 })
 watch(open, (isOpen) => {
   if (!isOpen) return
-  Object.assign(form.values, blank(), drug ? { name: drug.name, unit: drug.unit, minStock: drug.minStock, controlled: drug.controlled, fields: { ...drug.fields } } : {})
+  Object.assign(form.values, blank(), drug ? { name: drug.name, unit: drug.unit, minStock: drug.minStock, fields: { ...drug.fields } } : {})
   form.errors.value = {}
   form.formError.value = ''
 })
 const v = form.values as ReturnType<typeof blank>
 const minStock = computed({ get: () => v.minStock, set: (n: number) => { v.minStock = n } })
-const controlled = computed({ get: () => v.controlled, set: (b: boolean) => { v.controlled = b } })
 const fields = computed({ get: () => v.fields, set: (x: Record<string, unknown>) => { v.fields = x } })
 </script>
 
@@ -52,7 +51,6 @@ const fields = computed({ get: () => v.fields, set: (x: Record<string, unknown>)
         <UiStepper :id="fl.id" v-model="minStock" label="Мінімальний залишок" :min="0" :max="100000" />
       </UiField>
     </div>
-    <UiCheckbox v-model="controlled" label="Наркотичний або психотропний" help="Позначається в журналі й у звітах окремо." />
     <FieldsForm v-model="fields" :defs="defs" :errors="form.errors.value" />
   </UiFormDialog>
 </template>

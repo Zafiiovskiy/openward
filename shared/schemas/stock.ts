@@ -1,8 +1,7 @@
 import { z } from 'zod'
 import { fieldValuesInput } from './fields'
-import { witness } from './administrations'
 
-const pin = z.string().regex(/^\d{4}$/, 'Введіть 4 цифри PIN')
+import { pin } from './auth'
 
 /** Where a delivery came from. Kept as a column: reports sum stock by source. */
 export const SOURCES = ['hospital', 'foundation', 'parents', 'other'] as const
@@ -19,6 +18,19 @@ export const receiveDetails = z.object({
   source: z.enum(SOURCES, { message: 'Оберіть, звідки' }),
 })
 export const receiveInput = receiveDetails.extend({ pin })
+
+/**
+ * What is on the shelf when the ward starts using OpenWard, batch by batch. Only for a drug
+ * with nothing recorded yet; after that the count changes by deliveries, write-offs and recounts.
+ */
+export const openingInput = z.object({
+  drugId: z.string().min(1, 'Оберіть препарат'),
+  batches: z.array(z.object({
+    quantity: z.number().int().min(1, 'Не менше 1').max(10_000, 'Не більше 10 000'),
+    expiresOn: z.string().regex(/^\d{4}-\d{2}$/, 'Вкажіть місяць і рік').nullish().transform((v) => v || null),
+    batch: z.string().trim().max(40, 'Не довше 40 символів').nullish().transform((v) => v || null),
+  })).min(1, 'Вкажіть хоча б одну серію').max(30),
+})
 
 /** Correct the count after counting the shelf: the difference becomes a movement with a reason. */
 export const adjustDetails = z.object({
@@ -41,14 +53,13 @@ const correctFields = z.object({
 const noteForOther = (v: { reason: string; note: string | null }) => v.reason !== 'other' || Boolean(v.note)
 const noteMessage = { message: 'Опишіть причину', path: ['note'] }
 export const correctDetails = correctFields.refine(noteForOther, noteMessage)
-export const correctInput = correctFields.extend({ pin, ...witness }).refine(noteForOther, noteMessage)
+export const correctInput = correctFields.extend({ pin }).refine(noteForOther, noteMessage)
 
 /** Add or change a drug: its columns, and the clinic's drug fields. */
 export const drugInput = z.object({
   name: z.string().trim().min(1, 'Вкажіть назву').max(80, 'Не довше 80 символів'),
   unit: z.string().trim().min(1, 'Оберіть одиницю').max(12),
   minStock: z.number().int().min(0, 'Не менше 0').max(100_000),
-  controlled: z.boolean().default(false),
   fields: fieldValuesInput,
 })
 

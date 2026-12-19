@@ -25,6 +25,8 @@ const collapsed = computed({
 })
 const auth = useAuth()
 const switching = ref(false)
+/** The ward's own name, as set in Settings › Відділення (shared with that page, so a rename shows here at once). */
+const { data: ward } = useFetch('/api/ward/info', { key: 'ward-info', default: () => ({ name: '', hospital: null as string | null }) })
 const canSettings = computed(() => auth.can('accounts.manage') || auth.can('settings.manage') || auth.can('fields.manage'))
 const isCurrent = (to: string) => route.path === to || route.path.startsWith(`${to}/`)
 const row = 'flex min-h-12 items-center gap-3.5 rounded-lg px-3 text-ink no-underline'
@@ -68,7 +70,7 @@ const row = 'flex min-h-12 items-center gap-3.5 rounded-lg px-3 text-ink no-unde
     <div class="flex flex-col overflow-hidden rounded-xl border border-line bg-paper">
       <button type="button" :class="[row, 'rounded-none', collapsed && 'justify-center']" aria-label="Відділення. Змінити">
         <Building2 :size="22" :stroke-width="1.75" aria-hidden="true" />
-        <span v-if="!collapsed" class="flex-1 text-left text-[15px] font-semibold">Відділення, 5 поверх</span>
+        <span v-if="!collapsed" class="min-w-0 flex-1 truncate text-left text-[15px] font-semibold" :title="ward.name">{{ ward.name || 'Відділення' }}</span>
       </button>
       <button type="button" role="switch" :aria-checked="night" aria-label="Нічна зміна" :class="[row, 'rounded-none border-t border-line', collapsed && 'justify-center']" @click="night = !night">
         <Moon :size="22" :stroke-width="1.75" aria-hidden="true" />

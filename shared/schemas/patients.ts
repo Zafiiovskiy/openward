@@ -13,6 +13,8 @@ export const admitInput = patientName.extend({
   historyNo,
   fields: fieldValuesInput,
   stayFields: fieldValuesInput,
+  /** When the patient actually came: for a ward moving to OpenWard with patients already in their beds. Now by default. */
+  admittedAt: z.iso.datetime({ offset: true, message: 'Час у форматі ISO, напр. 2026-12-01T09:30:00+02:00' }).optional(),
 })
 export type AdmitInput = z.input<typeof admitInput>
 
