@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { firstLoginInput } from '#shared/schemas/auth'
+import { firstLoginInput, PIN_LENGTH } from '#shared/schemas/auth'
 
 definePageMeta({ layout: 'bare' })
 useHead({ title: 'Перший вхід' })
@@ -22,8 +22,8 @@ const { values, errors, formError, pending, submit } = useForm(firstLoginInput, 
     <UiField v-slot="field" label="Новий пароль" :error="errors['password']" help="Щонайменше 8 символів">
       <UiInput :id="field.id" v-model="values.password" type="password" autocomplete="new-password" :invalid="field.invalid" :aria-describedby="field.describedBy" />
     </UiField>
-    <UiField v-slot="field" label="PIN" :error="errors['pin']" help="4–6 цифр, які знаєте лише ви">
-      <UiInput :id="field.id" v-model="values.pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" class="max-w-40 tracking-[0.3em]" :invalid="field.invalid" :aria-describedby="field.describedBy" />
+    <UiField v-slot="field" label="PIN" :error="errors['pin']" help="4 цифри, які знаєте лише ви">
+      <UiPinInput :id="field.id" v-model="values.pin" :length="PIN_LENGTH" :invalid="field.invalid" :aria-describedby="field.describedBy" />
     </UiField>
     <UiButton type="submit" variant="primary" :disabled="pending">Зберегти й продовжити</UiButton>
   </form>

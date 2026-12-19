@@ -7,7 +7,9 @@ export const loginName = z.string().trim().toLowerCase()
   .max(40, 'Логін задовгий')
   .regex(/^[a-z0-9._-]+$/, 'Лише латинські літери, цифри, крапка, дефіс і підкреслення')
 export const password = z.string().min(8, 'Пароль має бути щонайменше з 8 символів').max(200)
-export const pin = z.string().regex(/^\d{4,6}$/, 'PIN має бути з 4–6 цифр')
+/** One length for every PIN, so the code input can show a cell per digit and submit on the last one. */
+export const PIN_LENGTH = 4
+export const pin = z.string().regex(new RegExp(`^\\d{${PIN_LENGTH}}$`), `PIN має бути з ${PIN_LENGTH} цифр`)
 export const personName = z.string().trim().min(2, 'Вкажіть прізвище та ім’я').max(120)
 export const role = z.enum(ROLES)
 export const permission = z.enum(PERMISSIONS)

@@ -1,56 +1,125 @@
 <script setup lang="ts">
-import { z } from 'zod'
-import { pin } from '#shared/schemas/auth'
+import { ArrowLeft } from 'lucide-vue-next'
+import { PIN_LENGTH } from '#shared/schemas/auth'
 import { ROLE_LABEL } from '#shared/permissions'
 import type { StationUser } from '#shared/types/auth'
 
-/** Hands the shared nurse-station PC to another person: choose who you are, enter your PIN. */
+/**
+ * Hands the shared nurse-station PC to another person in two steps:
+ * 1. choose who you are (everyone with a PIN, except whoever is signed in now),
+ * 2. type your PIN; it signs in on the last digit.
+ */
 const open = defineModel<boolean>('open', { required: true })
 const auth = useAuth()
 const route = useRoute()
+
 const people = ref<StationUser[]>([])
-const { values, errors, formError, pending, submit } = useForm(
-  z.object({ userId: z.string().min(1, 'Оберіть, хто ви'), pin }),
-  { userId: '', pin: '' },
-  async (data) => {
-    await $fetch('/api/auth/switch', { method: 'POST', body: data })
+const chosen = ref<StationUser | null>(null)
+const pin = ref('')
+const error = ref('')
+const pending = ref(false)
+const pinInput = ref<{ focus: () => void }>()
+
+const others = computed(() => people.value.filter((person) => person.id !== auth.user.value?.id))
+
+watch(open, async (isOpen) => {
+  if (!isOpen) return
+  chosen.value = null
+  pin.value = ''
+  error.value = ''
+  people.value = await $fetch('/api/auth/station-users')
+})
+
+function choose(person: StationUser) {
+  chosen.value = person
+  pin.value = ''
+  error.value = ''
+}
+
+function back() {
+  chosen.value = null
+  error.value = ''
+}
+
+async function signIn() {
+  if (!chosen.value || pin.value.length !== PIN_LENGTH || pending.value) return
+  pending.value = true
+  error.value = ''
+  try {
+    await $fetch('/api/auth/switch', { method: 'POST', body: { userId: chosen.value.id, pin: pin.value } })
     await auth.refresh()
     open.value = false
     // The new person may not be allowed on this page; otherwise reload its data as them.
     if (route.meta.can && !auth.can(route.meta.can)) await navigateTo('/beds')
     else await refreshNuxtData()
-  },
-)
-
-watch(open, async (isOpen) => {
-  if (!isOpen) return
-  values.userId = ''
-  values.pin = ''
-  people.value = await $fetch('/api/auth/station-users')
-})
-const choices = computed(() => people.value
-  .filter((p) => p.id !== auth.user.value?.id)
-  .map((p) => ({ value: p.id, label: p.name, description: ROLE_LABEL[p.role] })))
+  } catch (failure) {
+    error.value = apiErrors(failure)[0]?.message ?? GENERIC_ERROR
+    pin.value = ''
+    nextTick(() => pinInput.value?.focus())
+  } finally {
+    pending.value = false
+  }
+}
 </script>
 
 <template>
-  <UiDialog v-model:open="open" title="Змінити користувача" :description="auth.user.value ? `Зараз увійшли: ${auth.user.value.name}` : undefined" width="640px">
-    <form id="switch-user" class="flex flex-col gap-5" novalidate @submit.prevent="submit">
-      <UiAlert v-if="formError">{{ formError }}</UiAlert>
-      <div class="flex flex-col gap-2">
-        <span class="text-sm font-medium">Хто ви?</span>
-        <UiChoiceCards v-if="choices.length" v-model="values.userId" label="Хто ви?" :options="choices" />
-        <p v-else class="text-muted">Інших людей із PIN поки немає. Вони з’являться тут після першого входу.</p>
-        <p v-if="errors['userId']" class="text-sm font-medium text-danger">{{ errors['userId'] }}</p>
+  <UiDialog
+    v-model:open="open"
+    :title="chosen ? 'Введіть PIN' : 'Змінити користувача'"
+    :description="!chosen && auth.user.value ? `Зараз увійшли: ${auth.user.value.name}` : undefined"
+    width="600px"
+  >
+    <div v-if="!chosen" class="flex flex-col gap-2">
+      <p class="text-sm font-medium">Хто ви?</p>
+      <ul v-if="others.length" class="grid grid-cols-2 gap-2">
+        <li v-for="person in others" :key="person.id">
+          <button
+            type="button"
+            class="flex w-full items-center gap-3 rounded-xl border border-line-strong bg-paper px-3.5 py-3 text-left hover:border-bp hover:bg-bp-soft"
+            @click="choose(person)"
+          >
+            <span aria-hidden="true" class="grid size-10 shrink-0 place-items-center rounded-full bg-bp-soft text-sm font-semibold text-bp">{{ initials(person.name) }}</span>
+            <span class="flex min-w-0 flex-col">
+              <span class="font-semibold">{{ person.name }}</span>
+              <span class="text-[13px] leading-[18px] text-muted">{{ ROLE_LABEL[person.role] }}</span>
+            </span>
+          </button>
+        </li>
+      </ul>
+      <p v-else class="text-muted">Інших людей із PIN поки немає. Вони з’являться тут після першого входу.</p>
+    </div>
+
+    <form v-else class="flex flex-col items-center gap-5 py-2" novalidate @submit.prevent="signIn">
+      <div class="flex items-center gap-3 self-stretch rounded-xl bg-sheet px-3.5 py-3">
+        <span aria-hidden="true" class="grid size-10 shrink-0 place-items-center rounded-full bg-bp-soft text-sm font-semibold text-bp">{{ initials(chosen.name) }}</span>
+        <span class="flex min-w-0 flex-1 flex-col">
+          <span class="font-semibold">{{ chosen.name }}</span>
+          <span class="text-[13px] leading-[18px] text-muted">{{ ROLE_LABEL[chosen.role] }}</span>
+        </span>
+        <UiButton variant="quiet" size="sm" @click="back">Інша людина</UiButton>
       </div>
-      <UiField v-slot="field" label="PIN" :error="errors['pin']">
-        <UiInput :id="field.id" v-model="values.pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" class="max-w-40 tracking-[0.3em]" :invalid="field.invalid" :aria-describedby="field.describedBy" />
-      </UiField>
+      <label for="switch-pin" class="sr-only">PIN для {{ chosen.name }}</label>
+      <UiPinInput
+        id="switch-pin"
+        ref="pinInput"
+        v-model="pin"
+        :length="PIN_LENGTH"
+        :invalid="Boolean(error)"
+        :aria-describedby="error ? 'switch-pin-error' : undefined"
+        autofocus
+        @complete="signIn"
+      />
+      <p v-if="error" id="switch-pin-error" role="alert" class="text-[15px] font-medium text-danger">{{ error }}</p>
+      <p v-else class="text-[15px] text-muted">{{ PIN_LENGTH }} цифри. Вхід відбудеться після останньої.</p>
     </form>
+
     <template #footer>
-      <UiButton variant="quiet" size="sm" class="mr-auto h-11" @click="auth.logout()">Вийти</UiButton>
+      <UiButton v-if="!chosen" variant="quiet" size="sm" class="mr-auto h-11" @click="auth.logout()">Вийти</UiButton>
+      <UiButton v-else variant="quiet" size="sm" class="mr-auto h-11" @click="back">
+        <ArrowLeft :size="18" :stroke-width="1.75" aria-hidden="true" />Назад
+      </UiButton>
       <UiButton size="sm" class="h-11" @click="open = false">Скасувати</UiButton>
-      <UiButton type="submit" form="switch-user" variant="primary" size="sm" class="h-11" :disabled="pending">Змінити</UiButton>
+      <UiButton v-if="chosen" variant="primary" size="sm" class="h-11" :disabled="pending || pin.length !== PIN_LENGTH" @click="signIn">Увійти</UiButton>
     </template>
   </UiDialog>
 </template>
