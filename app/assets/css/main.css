@@ -31,6 +31,8 @@
   --radius-xl: 14px;
   --radius-2xl: 18px;
   --shadow-sheet: var(--shadow-sheet);
+  /* The one curve for things that move (ease-glide): quick off the mark, soft landing. */
+  --ease-glide: cubic-bezier(0.2, 0, 0, 1);
 }
 
 @layer base {
@@ -51,6 +53,88 @@
   }
   button { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
+}
+
+/*
+ * Press ripple for every button, link and menu item (see utils/ripple.ts). It is the element's
+ * own background image in its text colour, so it follows the rounded corners and both themes.
+ */
+@property --ripple-size { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --ripple-ink { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+
+[data-ripple] {
+  background-image: radial-gradient(
+    circle at var(--ripple-x, 50%) var(--ripple-y, 50%),
+    color-mix(in srgb, currentColor var(--ripple-ink), transparent) calc(var(--ripple-size) * 0.75),
+    transparent var(--ripple-size)
+  );
+  background-repeat: no-repeat;
+  animation: ripple 450ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes ripple {
+  from { --ripple-size: 0px; --ripple-ink: 16%; }
+  50% { --ripple-ink: 12%; }
+  to { --ripple-size: var(--ripple-max, 100%); --ripple-ink: 0%; }
+}
+
+/*
+ * Picking one of several (option cards, choice cards, segmented buttons) looks and moves the same
+ * everywhere: the selected look fades in over 150 ms (`select-motion`), and the heavier selected
+ * edge is an inset ring on top of the 1px border (`selected-edge`), so selecting never changes
+ * an element's size and nothing around it shifts.
+ */
+@utility select-motion {
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, box-shadow 150ms ease-out, color 150ms ease-out;
+}
+@utility selected-edge {
+  border-color: var(--ballpoint);
+  box-shadow: inset 0 0 0 1px var(--ballpoint);
+}
+
+/*
+ * Moving between pages (pageTransition and layoutTransition in nuxt.config): the new page fades
+ * up into place. The old one goes at once and pages never wait for each other (no out-in), so a
+ * page that is still loading cannot leave the card blank.
+ */
+.page-enter-active,
+.layout-enter-active {
+  transition: opacity 200ms ease-out, transform 200ms var(--ease-glide);
+}
+.page-enter-from,
+.layout-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.page-leave-active,
+.layout-leave-active {
+  display: none;
+}
+
+/*
+ * Changing the theme (usePreferences().setNight): the whole screen crossfades from day to night
+ * over 400 ms as one view transition, so no element changes colour on its own schedule. The
+ * switch that was pressed is lifted out of the fade and keeps its own motion. Browsers without
+ * view transitions ease every colour for the same time instead (`theme-fading`, on for 400 ms),
+ * except inside the switch (`data-theme-live`), whose knob keeps gliding.
+ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 400ms;
+  animation-timing-function: ease-in-out;
+  mix-blend-mode: normal;
+}
+::view-transition-old(theme-switch) { display: none; }
+::view-transition-new(theme-switch) { animation: none; }
+::view-transition-group(theme-switch) { animation-duration: 0s; }
+
+.theme-fading,
+.theme-fading :where(*:not([data-theme-live], [data-theme-live] *)),
+.theme-fading :where(*:not([data-theme-live], [data-theme-live] *))::before,
+.theme-fading :where(*:not([data-theme-live], [data-theme-live] *))::after {
+  transition-property: background-color, border-color, color, fill, stroke, box-shadow, outline-color !important;
+  transition-duration: 400ms !important;
+  transition-timing-function: ease-in-out !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

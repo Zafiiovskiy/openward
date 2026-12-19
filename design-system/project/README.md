@@ -72,7 +72,7 @@ Italic is used for one thing only: signatures, in `ballpoint`. Numbers in tables
 
 ## Motion
 
-Almost none. The write-off sheet slides in from the right over 150 ms, and a saved journal line flashes `ballpoint-soft` once. Both are off under reduced motion. Nothing moves by itself.
+Almost none. The write-off sheet slides in from the right over 150 ms, and a saved journal line flashes `ballpoint-soft` once. Picking one of several (a card, a segmented button) fades the selected look in over 150 ms, the same everywhere, and never changes the element's size: the heavier selected edge is drawn inside the box. Anything pressed answers with a ripple: a soft circle in the control's own text colour that grows from the point of the press and fades within 450 ms. The main menu folds and opens over 300 ms as one motion: its width glides, the words fade and the icons stay where they are; in Settings the second menu opens beside it at the same pace. A new page fades up 6px over 200 ms inside the page card, and the old one leaves at once. Switching to the night shift crossfades the whole screen over 400 ms; the switch's knob glides across as its sun turns into a moon. Things that move share one curve, `ease-glide` (`cubic-bezier(0.2, 0, 0, 1)`). All of it is off under reduced motion. Nothing moves by itself.
 
 ## Iconography
 
