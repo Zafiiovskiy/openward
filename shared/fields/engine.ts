@@ -88,7 +88,7 @@ export function formatValue(def: FieldDef, values: FieldValues, today = localDat
     case 'boolean': return v ? 'так' : 'ні'
     case 'date': return formatDay(String(v))
     case 'number': return `${decimal(Number(v))}${def.rules.unit ? ` ${def.rules.unit}` : ''}`
-    case 'select': return def.options.find((o) => o.value === v)?.label ?? String(v)
+    case 'select': case 'staff': return def.options.find((o) => o.value === v)?.label ?? String(v)
     case 'multiselect': return (v as string[]).map((x) => def.options.find((o) => o.value === x)?.label ?? x).join(', ')
     default: return String(v)
   }
@@ -107,7 +107,7 @@ function normalize(def: FieldDef, raw: unknown): { value: FieldValue; bad?: stri
     }
     case 'boolean': return typeof raw === 'boolean' ? { value: raw } : { value: false, bad: 'Має бути так або ні' }
     case 'date': return typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw) && !Number.isNaN(Date.parse(raw)) ? { value: raw } : { value: null, bad: 'Вкажіть дату' }
-    case 'select': return typeof raw === 'string' ? { value: raw } : { value: null, bad: 'Оберіть зі списку' }
+    case 'select': case 'staff': return typeof raw === 'string' ? { value: raw } : { value: null, bad: 'Оберіть зі списку' }
     case 'multiselect': return Array.isArray(raw) && raw.every((x) => typeof x === 'string') ? { value: [...new Set(raw as string[])] } : { value: [], bad: 'Оберіть зі списку' }
     case 'computed': return { value: null }
   }
@@ -149,7 +149,7 @@ export function validateFields(defs: FieldDef[], input: Record<string, unknown>,
     const v = values[def.key] ?? null
     if (isRequired(def, values) && isEmpty(v)) {
       const because = !def.required && def.requiredWhen ? describeCondition(def.requiredWhen, defs) : undefined
-      report({ field, code: because ? 'required_when' : 'required', message: def.type === 'select' || def.type === 'multiselect' ? `Оберіть: ${def.label.toLowerCase()}` : `Вкажіть: ${def.label.toLowerCase()}`, because })
+      report({ field, code: because ? 'required_when' : 'required', message: def.type === 'select' || def.type === 'multiselect' || def.type === 'staff' ? `Оберіть: ${def.label.toLowerCase()}` : `Вкажіть: ${def.label.toLowerCase()}`, because })
       continue
     }
     if (isEmpty(v)) continue
@@ -165,7 +165,7 @@ export function validateFields(defs: FieldDef[], input: Record<string, unknown>,
     }
     if (def.type === 'date' && typeof v === 'string' && r.notFuture && v > today) report({ field, code: 'future', message: 'Дата не може бути в майбутньому' })
     const allowed = (x: string) => def.options.some((o) => o.value === x && (!o.archived || [opts.previous?.[def.key]].flat().includes(x)))
-    if (def.type === 'select' && typeof v === 'string' && !allowed(v)) report({ field, code: 'option', message: 'Оберіть зі списку' })
+    if ((def.type === 'select' || def.type === 'staff') && typeof v === 'string' && !allowed(v)) report({ field, code: 'option', message: 'Оберіть зі списку' })
     if (def.type === 'multiselect' && Array.isArray(v) && !v.every(allowed)) report({ field, code: 'option', message: 'Оберіть зі списку' })
   }
   return { values, errors }

@@ -64,6 +64,7 @@ export const TEMPLATES: ClinicTemplate[] = [
       { object: 'admission', key: 'protocol', label: 'Протокол', type: 'select', section: 'Лікування', visibleWhen: ACUTE_LEUKEMIA, requiredWhen: ACUTE_LEUKEMIA, options: [
         { value: 'all_ic_bfm_2009', label: 'ALL IC-BFM 2009' }, { value: 'aml_bfm_2019', label: 'AML-BFM 2019' }, { value: 'other', label: 'Інший' },
       ] },
+      { object: 'admission', key: 'attending_doctor', label: 'Лікуючий лікар', type: 'staff', section: 'Лікування', rules: { roles: ['doctor'] }, askOnAdmit: true },
       { object: 'admission', key: 'block', label: 'Блок', type: 'text', section: 'Лікування', help: 'Наприклад, індукція' },
       { object: 'admission', key: 'block_day', label: 'День блоку', type: 'number', section: 'Лікування', rules: { integer: true, min: 1, max: 365 } },
       { object: 'admission', key: 'risk_group', label: 'Група ризику', type: 'select', section: 'Лікування', options: [{ value: 'standard', label: 'стандартна' }, { value: 'medium', label: 'середня' }, { value: 'high', label: 'висока' }] },
@@ -83,19 +84,65 @@ export const TEMPLATES: ClinicTemplate[] = [
 export const templateSummaries = () => TEMPLATES.map(({ key, name, description }) => ({ key, name, description }))
 
 /** Add the template's missing fields and statuses. Returns how many were added. */
-export async function applyTemplate(db: Db, user: Actor, key: string) {
+/** A template in full: every field and status it brings, as an agent or a manager would check before applying. */
+export function templateDetail(key: string) {
+  const t = TEMPLATES.find((x) => x.key === key)
+  if (!t) throw new AppError(404, 'not_found', 'Такого шаблону немає.', 'template')
+  return {
+    key: t.key, name: t.name, description: t.description,
+    fields: t.fields.map((f) => ({
+      object: f.object, key: f.key, label: f.label, type: f.type, section: f.section,
+      required: Boolean(f.required), askOnAdmit: Boolean(f.askOnAdmit), personal: Boolean(f.personal),
+      ...(f.options?.length ? { options: f.options.map((o) => o.label) } : {}),
+      ...(f.visibleWhen ? { visibleWhen: f.visibleWhen } : {}), ...(f.requiredWhen ? { requiredWhen: f.requiredWhen } : {}),
+    })),
+    statuses: t.statuses.map((x) => ({ key: x.key, label: x.label, next: x.next ?? [], endsStay: Boolean(x.endsStay), initial: Boolean(x.initial) })),
+  }
+}
+
+/** What applying a template would change on this ward: fields and statuses it adds, ones already here, and links it adds to existing statuses. */
+export async function planTemplate(db: Db, key: string) {
   const template = TEMPLATES.find((t) => t.key === key)
   if (!template) throw new AppError(404, 'not_found', 'Такого шаблону немає.', 'template')
   const existing = new Set((await listFieldDefs(db)).map((d) => `${d.object}.${d.key}`))
+  const have = await listStatuses(db)
+  const missing = template.statuses.filter((s) => !have.some((h) => h.key === s.key))
+  return {
+    template,
+    addFields: template.fields.filter((f) => !existing.has(`${f.object}.${f.key}`)),
+    keptFields: template.fields.filter((f) => existing.has(`${f.object}.${f.key}`)),
+    have,
+    missing,
+    links: template.statuses.filter((t) => have.some((h) => h.key === t.key)).map((s) => {
+      const current = have.find((h) => h.key === s.key)!
+      return { current, add: (s.next ?? []).filter((k) => missing.some((m) => m.key === k) && !current.next.includes(k)) }
+    }).filter((l) => l.add.length),
+  }
+}
+
+/** The plan in words and keys, for a dry run. */
+function describePlan(plan: Awaited<ReturnType<typeof planTemplate>>) {
+  return {
+    dryRun: true as const,
+    addsFields: plan.addFields.map((f) => ({ object: f.object, key: f.key, label: f.label, type: f.type })),
+    alreadyHere: plan.keptFields.map((f) => `${f.object}.${f.key}`),
+    addsStatuses: plan.missing.map((s) => ({ key: s.key, label: s.label, next: s.next ?? [] })),
+    linksExisting: plan.links.map((l) => ({ status: l.current.key, addsNext: l.add })),
+    message: `Буде додано: ${plan.addFields.length} ${pluralUk(plan.addFields.length, ['поле', 'поля', 'полів'])}, ${plan.missing.length} ${pluralUk(plan.missing.length, ['статус', 'статуси', 'статусів'])}. Нічого не змінено.`,
+  }
+}
+
+/** Apply a template: adds what is missing, matched by key; `dryRun` only says what it would do. */
+export async function applyTemplate(db: Db, user: Actor, key: string, opts: { dryRun?: boolean } = {}) {
+  const plan = await planTemplate(db, key)
+  if (opts.dryRun) return describePlan(plan)
   let fields = 0
-  for (const f of template.fields) {
-    if (existing.has(`${f.object}.${f.key}`)) continue
+  for (const f of plan.addFields) {
     await createField(db, user, createFieldInput.parse(f))
     fields++
   }
-  const have = await listStatuses(db)
+  const { have, missing } = plan
   const hasInitial = have.some((s) => s.initial && !s.archived)
-  const missing = template.statuses.filter((s) => !have.some((h) => h.key === s.key))
   // Create first without "next" (they may point at each other), then link them.
   for (const s of missing) await createStatus(db, user, statusInput.parse({ ...s, initial: s.initial && !hasInitial, next: [] }))
   for (const s of missing) {
@@ -103,10 +150,8 @@ export async function applyTemplate(db: Db, user: Actor, key: string) {
     if (s.next?.length) await updateStatus(db, user, created.id, { label: created.label, tone: created.tone, look: created.look, endsStay: created.endsStay, initial: created.initial, next: s.next })
   }
   // Existing statuses gain links to newly added ones when the template asks for it.
-  for (const s of template.statuses.filter((t) => have.some((h) => h.key === t.key))) {
-    const current = have.find((h) => h.key === s.key)!
-    const add = (s.next ?? []).filter((k) => missing.some((m) => m.key === k) && !current.next.includes(k))
-    if (add.length) await updateStatus(db, user, current.id, { label: current.label, tone: current.tone, look: current.look, endsStay: current.endsStay, initial: current.initial, next: [...current.next, ...add] })
+  for (const { current, add } of plan.links) {
+    await updateStatus(db, user, current.id, { label: current.label, tone: current.tone, look: current.look, endsStay: current.endsStay, initial: current.initial, next: [...current.next, ...add] })
   }
   await audit(db, { userId: user.id, action: 'apply_template', object: 'template', objectId: key, data: { fields, statuses: missing.length } })
   return { fields, statuses: missing.length, message: fields + missing.length

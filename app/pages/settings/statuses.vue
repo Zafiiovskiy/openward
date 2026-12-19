@@ -78,12 +78,35 @@ async function remove(s: StayStatus) {
   }
 }
 
+/** Same as fields: "Вище" and "Нижче" in the row's menu move it one place among the active statuses. */
+async function move(s: StayStatus, by: -1 | 1) {
+  const ids = rows.value.filter((x) => !x.archived).map((x) => x.id as string)
+  const i = ids.indexOf(s.id)
+  const j = i + by
+  if (j < 0 || j >= ids.length) return
+  ;[ids[i], ids[j]] = [ids[j]!, ids[i]!]
+  problem.value = ''
+  try {
+    const result = await $fetch<{ message: string }>('/api/statuses/order', { method: 'POST', body: { ids } })
+    toast.success(result.message)
+  } catch (error) {
+    problem.value = apiErrors(error)[0]?.message ?? GENERIC_ERROR
+  } finally {
+    await statuses.refresh()
+  }
+}
+
 const actions = (s: StayStatus): MenuItem[] => s.archived
   ? [
       { label: 'Повернути', select: () => setArchived(s, false) },
       ...(auth.can('config.delete') ? [{ label: 'Видалити назавжди', danger: true, select: () => remove(s) }] : []),
     ]
-  : [{ label: 'Змінити', select: () => edit(s) }, { label: 'Архівувати', danger: true, select: () => setArchived(s, true) }]
+  : [
+      { label: 'Змінити', select: () => edit(s) },
+      { label: 'Вище', select: () => move(s, -1) },
+      { label: 'Нижче', select: () => move(s, 1) },
+      { label: 'Архівувати', danger: true, select: () => setArchived(s, true) },
+    ]
 
 const columns = defineColumns<StayStatus>([
   { key: 'label', label: 'Статус', width: '260px' },

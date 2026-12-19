@@ -38,7 +38,7 @@ const TEXT: Record<string, string> = {
   'administration.create': 'Списання', 'administration.correct': 'Виправлення списання',
   'drug.create': 'Новий препарат', 'drug.update': 'Зміна препарату', 'drug.receive': 'Отримання на склад', 'drug.adjust': 'Перерахунок', 'drug.opening': 'Початковий залишок',
   'field.create': 'Нове поле', 'field.update': 'Зміна поля', 'field.reorder': 'Порядок полів', 'field.archive': 'Поле в архіві', 'field.restore': 'Поле повернуто', 'field.delete': 'Поле видалено назавжди',
-  'status.create': 'Новий статус', 'status.update': 'Зміна статусу перебування', 'status.archive': 'Статус в архіві', 'status.restore': 'Статус повернуто', 'status.delete': 'Статус видалено назавжди',
+  'status.create': 'Новий статус', 'status.update': 'Зміна статусу перебування', 'status.archive': 'Статус в архіві', 'status.restore': 'Статус повернуто', 'status.reorder': 'Порядок статусів', 'status.delete': 'Статус видалено назавжди',
   'room.create': 'Нова палата', 'room.update': 'Зміна палати', 'room.add_beds': 'Нові ліжка', 'room.reorder': 'Порядок палат', 'room.archive': 'Палата в архіві', 'room.restore': 'Палату повернуто',
   'bed.close': 'Ліжко закрито', 'bed.open': 'Ліжко відкрито', 'bed.archive': 'Ліжко в архіві', 'bed.restore': 'Ліжко повернуто',
   'ward.update': 'Дані відділення', 'ward.layout': 'План поверху',

@@ -133,3 +133,12 @@ export async function deleteStatus(db: Db, user: Actor, id: string) {
   await audit(db, { userId: user.id, action: 'delete', object: 'status', objectId: s.id, data: { key: s.key, label: s.label } })
   return { message: `Статус видалено: ${s.label}` }
 }
+
+/** Set the order statuses appear in (menus, Settings › Статуси) by their ids; archived ones keep their place after. */
+export async function reorderStatuses(db: Db, user: Actor, ids: string[]) {
+  await db.transaction().execute(async (trx) => {
+    for (const [i, id] of ids.entries()) await trx.updateTable('statuses').set({ sort: (i + 1) * 10 }).where('id', '=', id as StatusId).where('object', '=', 'admission').execute()
+  })
+  await audit(db, { userId: user.id, action: 'reorder', object: 'status', objectId: 'admission' })
+  return { message: 'Порядок збережено' }
+}

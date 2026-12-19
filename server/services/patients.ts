@@ -49,7 +49,7 @@ async function requireFreeBed(db: Db, bedId: string): Promise<BedRef> {
 
 async function openStay(db: Db, admissionId: string) {
   const stay = await db.selectFrom('admissions').innerJoin('patients', 'patients.id', 'admissions.patient_id')
-    .select(['admissions.id', 'admissions.bed_id', 'admissions.patient_id', 'admissions.status_id', 'admissions.fields', 'patients.last_name', 'patients.first_name'])
+    .select(['admissions.id', 'admissions.bed_id', 'admissions.patient_id', 'admissions.status_id', 'admissions.fields', 'admissions.admitted_at', 'patients.last_name', 'patients.first_name'])
     .where('admissions.id', '=', admissionId as AdmissionId).where('admissions.discharged_at', 'is', null).executeTakeFirst()
   if (!stay) throw new AppError(409, 'not_admitted', 'Пацієнта вже виписано. Оновіть сторінку.')
   return stay
@@ -198,7 +198,8 @@ export async function getPatient(db: Db, id: string): Promise<PatientDetail> {
     const moves = transfers.filter((t) => t.admission_id === s.id).sort((a, b) => a.moved_at.localeCompare(b.moved_at))
     events.push({ at: s.admitted_at, text: `Прийнято: ${label(moves[0]?.from_bed_id ?? s.bed_id)}`, by: byStay('admit', s.id)[0]?.by ?? null })
     for (const m of moves) events.push({ at: m.moved_at, text: `Переведено: ${label(m.to_bed_id)}`, by: m.by })
-    for (const a of byStay('status', s.id)) if (!a.data['ends']) events.push({ at: a.at, text: String(a.data['to']), by: a.by })
+    // A status set while moving the ward to OpenWard carries the time it really happened.
+    for (const a of byStay('status', s.id)) if (!a.data['ends']) events.push({ at: typeof a.data['at'] === 'string' ? a.data['at'] : a.at, text: String(a.data['to']), by: a.by })
     if (s.discharged_at) {
       const ended = byStay('status', s.id).find((a) => a.data['ends']) ?? byStay('discharge', s.id)[0]
       events.push({ at: s.discharged_at, text: statusById.get(s.status_id)?.label ?? 'Виписано', by: ended?.by ?? null })
@@ -309,15 +310,18 @@ export async function transfer(db: Db, user: CurrentUser, admissionId: string, b
  * Move a stay to one of the statuses its current status allows. A status that ends the stay
  * (discharge, transfer out) closes it now and frees the bed.
  */
-export async function changeStatus(db: Db, user: CurrentUser, admissionId: string, key: string, now = new Date()) {
+export async function changeStatus(db: Db, user: CurrentUser, admissionId: string, key: string, now = new Date(), at?: string) {
   const stay = await openStay(db, admissionId)
+  const when = at ? new Date(at) : now
+  if (at && when.getTime() > now.getTime() + 60_000) throw new AppError(422, 'future', 'Час зміни статусу не може бути в майбутньому.', 'at')
+  if (at && when.toISOString() < stay.admitted_at) throw new AppError(422, 'before_admission', 'Час зміни статусу не може бути раніше за прийняття.', 'at')
   const statuses = await listStatuses(db)
   const from = statuses.find((s) => s.id === stay.status_id)
   const to = statuses.find((s) => s.key === key && !s.archived)
   if (!to) throw new AppError(422, 'unknown_status', 'Такого статусу немає.', 'status')
   if (from && !from.archived && !from.next.includes(to.key)) throw new AppError(422, 'transition_not_allowed', `Зі статусу «${from.label}» не можна перейти до «${to.label}».`, 'status')
-  await db.updateTable('admissions').set({ status_id: to.id, ...(to.endsStay ? { discharged_at: now.toISOString() } : {}) }).where('id', '=', stay.id).execute()
-  await audit(db, { userId: user.id, action: 'status', object: 'patient', objectId: stay.patient_id, data: { admissionId: stay.id, from: from?.label ?? '—', to: to.label, ends: to.endsStay } })
+  await db.updateTable('admissions').set({ status_id: to.id, ...(to.endsStay ? { discharged_at: when.toISOString() } : {}) }).where('id', '=', stay.id).execute()
+  await audit(db, { userId: user.id, action: 'status', object: 'patient', objectId: stay.patient_id, data: { admissionId: stay.id, from: from?.label ?? '—', to: to.label, ends: to.endsStay, ...(at ? { at: when.toISOString() } : {}) } })
   return { message: to.endsStay ? `${to.label}: ${shortName(stay.last_name, stay.first_name)}` : `${shortName(stay.last_name, stay.first_name)}: ${to.label.toLowerCase()}` }
 }
 

@@ -23,7 +23,11 @@ export const updatePatientInput = patientName.partial().extend({ fields: fieldVa
 export const updateStayInput = z.object({ fields: fieldValuesInput })
 
 export const transferInput = z.object({ bedId: z.string().min(1, 'Оберіть ліжко') })
-export const changeStatusInput = z.object({ status: fieldKey })
+/** `at`: when it happened, for setting up a ward whose patients changed status before OpenWard. Now by default. */
+export const changeStatusInput = z.object({
+  status: fieldKey,
+  at: z.iso.datetime({ offset: true, message: 'Час у форматі ISO, напр. 2026-12-17T08:00:00+02:00' }).optional(),
+})
 
 export const patientsQuery = z.object({ status: z.enum(['in', 'out', 'all']).default('in') })
 export type PatientStatus = z.infer<typeof patientsQuery>['status']

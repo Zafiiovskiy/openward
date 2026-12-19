@@ -1,7 +1,7 @@
 import { newId, type ReportId, type UserId } from '#shared/ids'
 import type { CurrentUser } from '#shared/types/auth'
 import { formatValue, isEmpty } from '#shared/fields/engine'
-import type { FieldDef, FieldValues } from '#shared/fields/types'
+import { isChoice, type FieldDef, type FieldValues } from '#shared/fields/types'
 import type { ReportDefinition, ReportFilter, ReportSource } from '#shared/schemas/reports'
 import type { Cell, ReportColumn, ReportResult, ReportSourceInfo, SavedReport } from '#shared/types/reports'
 import { bedCode } from '#shared/utils/beds'
@@ -33,7 +33,7 @@ function fieldColumns<Row>(defs: FieldDef[], prefix: string, group: string, pick
   return defs.filter((d) => !d.archived).map((d) => col<Row>({
     key: `${prefix}.${d.key}`, label: d.label, group,
     kind: d.type === 'number' || (d.type === 'computed' && d.compute?.fn !== 'bsa_m2') ? 'number' : d.type === 'date' ? 'date' : 'text',
-    options: d.type === 'select' || d.type === 'multiselect' ? d.options.filter((o) => !o.archived).map(({ value, label }) => ({ value, label }))
+    options: isChoice(d.type) ? d.options.filter((o) => !o.archived).map(({ value, label }) => ({ value, label }))
       : d.type === 'boolean' ? [{ value: 'true', label: 'так' }, { value: 'false', label: 'ні' }] : undefined,
     raw: (r) => { const v = pick(r)[d.key]; return typeof v === 'boolean' ? String(v) : v },
     cell: (r) => {

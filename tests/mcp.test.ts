@@ -75,6 +75,15 @@ describe('MCP', () => {
     const archived = await call('archive_field', { id: pick.id, archived: true })
     expect(((archived['content'] as { text?: string }[])[0]!.text ?? '').length).toBeGreaterThan(0)
   })
+
+  it('gives patients’ field values as people read them, next to the raw ones', async () => {
+    const user = await asKey(['patients.view'], true)
+    const r = (await rpc(user, 'tools/call', { name: 'list_patients', arguments: {} })).result!
+    const rows = JSON.parse((r['content'] as { text: string }[])[0]!.text) as { stayFields: Record<string, unknown>; stayFieldsText: Record<string, string>; fieldsText: Record<string, string> }[]
+    const withDiagnosis = rows.find((p) => typeof p.stayFields['diagnosis'] === 'string')!
+    expect(withDiagnosis.stayFieldsText['diagnosis']).not.toBe(withDiagnosis.stayFields['diagnosis'])
+    expect(rows.some((p) => /рок|рік/.test(p.fieldsText['age'] ?? ''))).toBe(true)
+  })
 })
 
 describe('MCP docs', () => {

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ROLES } from '../permissions'
 import { BED_LOOKS, COMPUTE_FNS, CONDITION_OPS, FIELD_OBJECTS, FIELD_TYPES, STATUS_TONES, type Condition } from '../fields/types'
 
 const scalar = z.union([z.string(), z.number(), z.boolean()])
@@ -31,6 +32,7 @@ export const createFieldInput = z.object({
   rules: z.object({
     min: z.number().optional(), max: z.number().optional(), integer: z.boolean().optional(),
     unit: z.string().trim().max(12).optional(), maxLength: z.number().int().positive().optional(), notFuture: z.boolean().optional(),
+    roles: z.array(z.enum(ROLES)).min(1, 'Оберіть хоча б одну роль').optional(),
   }).default({}),
   required: z.boolean().default(false),
   requiredWhen: condition.nullable().default(null),

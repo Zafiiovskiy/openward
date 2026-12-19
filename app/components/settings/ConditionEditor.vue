@@ -19,7 +19,7 @@ const OPS: Record<string, { value: Op; label: string }[]> = {
   number: [{ value: 'eq', label: '=' }, { value: 'gt', label: 'більше' }, { value: 'lt', label: 'менше' }, { value: 'notEmpty', label: 'заповнено' }, { value: 'empty', label: 'не заповнено' }],
   text: [{ value: 'eq', label: 'дорівнює' }, { value: 'notEmpty', label: 'заповнено' }, { value: 'empty', label: 'не заповнено' }],
 }
-const opsFor = (d?: FieldDef) => OPS[d?.type === 'multiselect' ? 'select' : d?.type === 'date' ? 'number' : d?.type === 'longtext' ? 'text' : d?.type ?? 'text'] ?? OPS['text']!
+const opsFor = (d?: FieldDef) => OPS[d?.type === 'multiselect' || d?.type === 'staff' ? 'select' : d?.type === 'date' ? 'number' : d?.type === 'longtext' ? 'text' : d?.type ?? 'text'] ?? OPS['text']!
 
 function set(field: string, nextOp: Op, value?: unknown) {
   const d = defs.find((x) => x.key === field)

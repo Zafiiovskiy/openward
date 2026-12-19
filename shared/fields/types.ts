@@ -1,4 +1,5 @@
 import type { FieldDefId, StatusId } from '../ids'
+import type { Role } from '../permissions'
 
 /**
  * Custom fields: what a clinic records about patients, stays and drugs, configured
@@ -9,11 +10,11 @@ export const FIELD_OBJECTS = ['patient', 'admission', 'drug'] as const
 export type FieldObject = (typeof FIELD_OBJECTS)[number]
 export const FIELD_OBJECT_LABEL: Record<FieldObject, string> = { patient: 'Пацієнт', admission: 'Перебування', drug: 'Препарат' }
 
-export const FIELD_TYPES = ['text', 'longtext', 'number', 'boolean', 'date', 'select', 'multiselect', 'computed'] as const
+export const FIELD_TYPES = ['text', 'longtext', 'number', 'boolean', 'date', 'select', 'multiselect', 'staff', 'computed'] as const
 export type FieldType = (typeof FIELD_TYPES)[number]
 export const FIELD_TYPE_LABEL: Record<FieldType, string> = {
   text: 'Текст', longtext: 'Довгий текст', number: 'Число', boolean: 'Так / ні', date: 'Дата',
-  select: 'Один зі списку', multiselect: 'Кілька зі списку', computed: 'Обчислюється',
+  select: 'Один зі списку', multiselect: 'Кілька зі списку', staff: 'Людина з персоналу', computed: 'Обчислюється',
 }
 
 /** What can be stored in a field. Dates are YYYY-MM-DD. */
@@ -31,7 +32,16 @@ export interface FieldRules {
   maxLength?: number
   /** For dates: not later than today. */
   notFuture?: boolean
+  /** For a staff field: whose names to offer (e.g. doctors only). All roles when not set. */
+  roles?: Role[]
 }
+
+/**
+ * A field chosen from a list: its own options (select, multiselect) or the ward's people (staff,
+ * whose options the server fills in from the accounts: value is the person's id, label their name,
+ * people who left or changed role are archived options, so stored values still read).
+ */
+export const isChoice = (type: FieldType) => type === 'select' || type === 'multiselect' || type === 'staff'
 
 export const COMPUTE_FNS = ['age_years', 'bsa_m2', 'days_since'] as const
 export type ComputeFn = (typeof COMPUTE_FNS)[number]

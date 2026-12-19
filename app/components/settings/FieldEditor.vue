@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { COMPUTE_FNS, COMPUTE_LABEL, FIELD_OBJECT_LABEL, FIELD_TYPES, FIELD_TYPE_LABEL, type Condition, type FieldDef, type FieldObject, type FieldType } from '#shared/fields/types'
 import { createFieldInput } from '#shared/schemas/fields'
 import { keyFromLabel } from '#shared/utils/translit'
+import { ROLE_LABEL, ROLES, type Role } from '#shared/permissions'
 
 /**
  * Add or change one custom field. Key and type are fixed once the field exists (data depends
@@ -18,7 +19,7 @@ const blank = () => ({
   label: '', key: '', type: 'text' as FieldType, help: '', section: '', optionsText: '',
   requiredMode: 'no' as Mode, requiredWhen: null as Condition | null, visibleMode: 'always' as Mode, visibleWhen: null as Condition | null,
   unit: '', min: '', max: '', integer: false, notFuture: false, computeFn: 'age_years' as (typeof COMPUTE_FNS)[number], computeFrom: ['', ''] as string[],
-  showInList: false, askOnAdmit: false, personal: false,
+  showInList: false, askOnAdmit: false, personal: false, roles: [] as Role[],
 })
 type Values = ReturnType<typeof blank>
 
@@ -32,6 +33,7 @@ function toBody(v: Values) {
     rules: {
       ...(v.type === 'number' ? { min: num(v.min), max: num(v.max), integer: v.integer || undefined, unit: v.unit || undefined } : {}),
       ...(v.type === 'date' && v.notFuture ? { notFuture: true } : {}),
+      ...(v.type === 'staff' && v.roles.length ? { roles: v.roles } : {}),
     },
     required: v.requiredMode === 'always', requiredWhen: v.requiredMode === 'when' ? v.requiredWhen : null,
     visibleWhen: v.visibleMode === 'when' ? v.visibleWhen : null,
@@ -72,7 +74,7 @@ watch(open, (isOpen) => {
         visibleMode: field.visibleWhen ? 'when' : 'always', visibleWhen: field.visibleWhen,
         unit: field.rules.unit ?? '', min: field.rules.min?.toString() ?? '', max: field.rules.max?.toString() ?? '', integer: Boolean(field.rules.integer),
         notFuture: Boolean(field.rules.notFuture), computeFn: field.compute?.fn ?? 'age_years', computeFrom: [...(field.compute?.from ?? []), '', ''].slice(0, 2),
-        showInList: field.showInList, askOnAdmit: field.askOnAdmit, personal: field.personal,
+        showInList: field.showInList, askOnAdmit: field.askOnAdmit, personal: field.personal, roles: [...(field.rules.roles ?? [])],
       }
     : { section: siblings.find((s) => !s.archived)?.section ?? (object === 'admission' ? 'Перебування' : 'Основні дані') })
   errors.value = {}
@@ -85,6 +87,7 @@ const sectionsList = computed(() => [...new Set(siblings.map((s) => s.section))]
 const typeOptions = FIELD_TYPES.map((t) => ({ value: t, label: FIELD_TYPE_LABEL[t] }))
 const modeOptions = (always: string) => [{ value: 'no', label: 'Ні' }, { value: 'always', label: always }, { value: 'when', label: 'За умови' }]
 const bool = (key: 'integer' | 'notFuture' | 'showInList' | 'askOnAdmit' | 'personal') => computed({ get: () => v[key], set: (x: boolean) => { v[key] = x } })
+const toggleRole = (role: Role, on: boolean) => { v.roles = on ? [...new Set([...v.roles, role])] : v.roles.filter((r) => r !== role) }
 const flags = { integer: bool('integer'), notFuture: bool('notFuture'), showInList: bool('showInList'), askOnAdmit: bool('askOnAdmit'), personal: bool('personal') }
 const cond = (key: 'requiredWhen' | 'visibleWhen') => computed({ get: () => v[key], set: (c: Condition | null) => { v[key] = c } })
 const requiredWhen = cond('requiredWhen')
@@ -127,6 +130,12 @@ const listId = useId()
     <UiField v-if="v.type === 'select' || v.type === 'multiselect'" v-slot="f" label="Варіанти" :error="errors['optionsText']" help="Кожен з нового рядка. Прибраний варіант архівується, а збережені значення залишаються.">
       <UiTextarea :id="f.id" v-model="v.optionsText" :rows="5" :invalid="f.invalid" :aria-describedby="f.describedBy" />
     </UiField>
+
+    <fieldset v-if="v.type === 'staff'" class="flex min-w-0 flex-col gap-1">
+      <legend class="mb-1 text-sm font-semibold">Кого пропонувати</legend>
+      <UiCheckbox v-for="r in ROLES" :key="r" :model-value="v.roles.includes(r)" :label="ROLE_LABEL[r]" @update:model-value="(on: boolean) => toggleRole(r, on)" />
+      <p class="text-[13px] leading-[18px] text-muted">Нікого не позначено — пропонуються всі. Хто пішов або змінив роль, лишається у збережених записах.</p>
+    </fieldset>
 
     <div v-if="v.type === 'number'" class="grid gap-x-4 gap-y-5 sm:grid-cols-3">
       <UiField v-slot="f" label="Одиниця" optional :error="errors['unit']"><UiInput :id="f.id" v-model="v.unit" placeholder="кг" :aria-describedby="f.describedBy" /></UiField>

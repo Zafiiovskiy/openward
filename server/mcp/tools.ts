@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import type { Permission } from '#shared/permissions'
 import type { CurrentUser } from '#shared/types/auth'
-import { FIELD_OBJECTS } from '#shared/fields/types'
+import { formatValue } from '#shared/fields/engine'
+import { FIELD_OBJECTS, type FieldDef, type FieldObject, type FieldValues } from '#shared/fields/types'
 import { createFieldInput, statusInput, updateFieldInput, updateStatusInput } from '#shared/schemas/fields'
 import { admitInput, changeStatusInput, patientsQuery, updatePatientInput, updateStayInput } from '#shared/schemas/patients'
 import { runReportInput, saveReportInput } from '#shared/schemas/reports'
@@ -19,10 +20,10 @@ import { getBoard } from '../services/board'
 import { createField, fieldUsage, listFieldDefs, reorderFields, setFieldArchived, updateField } from '../services/fields'
 import { admit, changeStatus, findByHistory, freeBeds, getPatient, listPatients, transfer, updatePatient, updateStay } from '../services/patients'
 import { listReports, reportCatalog, runReport, saveReport } from '../services/reports'
-import { createStatus, listStatuses, setStatusArchived, statusUsage, updateStatus } from '../services/statuses'
+import { createStatus, listStatuses, reorderStatuses, setStatusArchived, statusUsage, updateStatus } from '../services/statuses'
 import { securityOverview, setSecurity } from '../services/settings'
 import { createDrug, getDrug, listStock, setOpeningStock, updateDrug } from '../services/stock'
-import { applyTemplate, templateSummaries } from '../services/templates'
+import { applyTemplate, templateDetail, TEMPLATES } from '../services/templates'
 import { addBeds, createRoom, getWard, renameWard, wardInfo, reorderRooms, saveLayout, setBedArchived, setBedInUse, setRoomArchived, suggestLayout, updateRoom } from '../services/ward'
 
 /**
@@ -62,6 +63,20 @@ function merged<S extends z.ZodObject>(full: S, current: Record<string, unknown>
   const base = Object.fromEntries(Object.keys(full.shape).map((k) => [k, current[k]]))
   const changes = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined))
   return full.parse({ ...base, ...changes })
+}
+
+/**
+ * Field values as people read them ("ALL IC-BFM 2009", "24 кг", "10 років"), next to the raw
+ * values (option keys, numbers): an agent reporting to a nurse shouldn't have to decode them.
+ * Computed fields (age, body surface) appear here only.
+ */
+function readable(defs: FieldDef[], object: FieldObject, values: FieldValues): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const d of defs.filter((x) => x.object === object)) {
+    const text = formatValue(d, values)
+    if (text !== '—') out[d.key] = text
+  }
+  return out
 }
 
 const tool = <S extends z.ZodType>(t: Omit<Tool, 'input' | 'run'> & { input: S; run: (ctx: { db: Db; user: CurrentUser }, args: z.output<S>) => Promise<unknown> }): Tool => t as unknown as Tool
@@ -125,16 +140,25 @@ export const TOOLS: Tool[] = [
     },
   }),
   tool({ name: 'archive_status', title: 'Archive a status', can: 'fields.manage', input: id.extend({ archived: z.boolean() }), description: 'Archive a stay status or bring it back. Refused while stays are in it.', run: ({ db, user }, a) => setStatusArchived(db, user, a.id, a.archived) }),
-  tool({ name: 'list_templates', title: 'Clinic templates', readOnly: true, input: none, description: 'Ready-made sets of fields and statuses for kinds of ward.', run: async () => templateSummaries() }),
-  tool({ name: 'apply_template', title: 'Apply a template', can: 'fields.manage', input: z.object({ template: z.string() }), description: 'Add a template’s missing fields and statuses. Safe to apply twice.', run: ({ db, user }, a) => applyTemplate(db, user, a.template) }),
+  tool({ name: 'reorder_statuses', title: 'Order statuses', can: 'fields.manage', input: orderInput, description: 'Set the order stay statuses appear in (menus, settings) by their ids, e.g. a new status next to the ones it belongs with.', run: ({ db, user }, a) => reorderStatuses(db, user, a.ids) }),
+  tool({ name: 'list_templates', title: 'Clinic templates', readOnly: true, input: none, description: 'Ready-made sets of fields and statuses for kinds of ward, each in full: every field (object, key, type, options, required, conditions) and status (next steps).', run: async () => TEMPLATES.map((t) => templateDetail(t.key)) }),
+  tool({ name: 'apply_template', title: 'Apply a template', can: 'fields.manage', input: z.object({ template: z.string(), dryRun: z.boolean().optional() }), description: 'Add a template’s missing fields and statuses (matched by key; safe to apply twice). It may also add the new statuses to existing statuses’ next. With dryRun: true it only says what it would add and change.', run: ({ db, user }, a) => applyTemplate(db, user, a.template, { dryRun: a.dryRun }) }),
 
   /* ---- patients and stays ---- */
-  tool({ name: 'list_patients', title: 'Patients', can: 'patients.view', readOnly: true, input: patientsQuery, description: 'Patients on the ward (status "in"), discharged ("out") or all, with their field values.', run: ({ db }, a) => listPatients(db, a.status) }),
-  tool({ name: 'get_patient', title: 'A patient', can: 'patients.view', readOnly: true, input: id, description: 'One patient: details, fields, current or last stay, its history, recent doses, changes.', run: ({ db }, a) => getPatient(db, a.id) }),
+  tool({ name: 'list_patients', title: 'Patients', can: 'patients.view', readOnly: true, input: patientsQuery, description: 'Patients on the ward (status "in"), discharged ("out") or all, with their field values: raw (fields, stayFields) and as people read them (fieldsText, stayFieldsText), computed ones like age included.', run: async ({ db }, a) => {
+      const defs = await listFieldDefs(db)
+      return (await listPatients(db, a.status)).map((p) => ({ ...p, fieldsText: readable(defs, 'patient', p.fields), stayFieldsText: readable(defs, 'admission', p.stayFields) }))
+    },
+  }),
+  tool({ name: 'get_patient', title: 'A patient', can: 'patients.view', readOnly: true, input: id, description: 'One patient: details, fields, current or last stay, its history, recent doses, changes.', run: async ({ db }, a) => {
+      const [p, defs] = await Promise.all([getPatient(db, a.id), listFieldDefs(db)])
+      return { ...p, fieldsText: readable(defs, 'patient', p.fields), ...(p.stay ? { stay: { ...p.stay, fieldsText: readable(defs, 'admission', p.stay.fields) } } : {}) }
+    },
+  }),
   tool({ name: 'find_patient_by_history', title: 'Find by history number', can: 'patients.move', readOnly: true, input: z.object({ historyNo: z.string() }), description: 'Is this history number on file, and is that patient on the ward now?', run: ({ db }, a) => findByHistory(db, a.historyNo) }),
   tool({ name: 'admit_patient', title: 'Admit a patient', can: 'patients.move', input: admitInput, description: 'Admit to a free bed in the starting status. fields: patient fields; stayFields: admission fields (see list_fields). A known history number re-admits that patient. admittedAt (ISO time, optional): when a patient already on the ward came, while setting up.', run: ({ db, user }, a) => admit(db, user, a) }),
   tool({ name: 'transfer_patient', title: 'Transfer a patient', can: 'patients.move', input: z.object({ admissionId: z.string(), bedId: z.string() }), description: 'Move a stay to another free bed.', run: ({ db, user }, a) => transfer(db, user, a.admissionId, a.bedId) }),
-  tool({ name: 'change_stay_status', title: 'Change a stay’s status', can: 'patients.move', input: z.object({ admissionId: z.string() }).extend(changeStatusInput.shape), description: 'Move a stay to an allowed next status (see list_statuses); one that ends the stay discharges the patient.', run: ({ db, user }, a) => changeStatus(db, user, a.admissionId, a.status) }),
+  tool({ name: 'change_stay_status', title: 'Change a stay’s status', can: 'patients.move', input: z.object({ admissionId: z.string() }).extend(changeStatusInput.shape), description: 'Move a stay to an allowed next status (see list_statuses); one that ends the stay discharges the patient. at (ISO time, optional): when it really happened, while setting up a ward; not before admission or in the future.', run: ({ db, user }, a) => changeStatus(db, user, a.admissionId, a.status, new Date(), a.at) }),
   tool({ name: 'update_patient', title: 'Change a patient', can: 'patients.edit', input: id.extend(updatePatientInput.shape), description: 'Change surname, first name and/or some patient fields.', run: ({ db, user }, { id: patientId, ...a }) => updatePatient(db, user, patientId, a) }),
   tool({ name: 'update_stay', title: 'Change a stay', can: 'patients.edit', input: z.object({ admissionId: z.string() }).extend(updateStayInput.shape), description: 'Change some of an open stay’s fields.', run: ({ db, user }, a) => updateStay(db, user, a.admissionId, { fields: a.fields }) }),
 

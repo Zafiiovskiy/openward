@@ -67,14 +67,15 @@ Only the tools a key's permissions allow are listed to it.
 | `create_status` | fields.manage | змінює | Add a stay status: label, tone, bed look, whether it ends the stay, which statuses may follow (next). It can be reached only once its key is in another status’s next (update_status). |
 | `update_status` | fields.manage | змінює | Change a stay status: label, tone, bed look, whether it ends the stay, whether stays start in it, and next (the statuses allowed after it, by key). Send only what changes. To make a new status reachable, add its key to other statuses’ next. |
 | `archive_status` | fields.manage | змінює | Archive a stay status or bring it back. Refused while stays are in it. |
-| `list_templates` | будь-який ключ | читає | Ready-made sets of fields and statuses for kinds of ward. |
-| `apply_template` | fields.manage | змінює | Add a template’s missing fields and statuses. Safe to apply twice. |
-| `list_patients` | patients.view | читає | Patients on the ward (status "in"), discharged ("out") or all, with their field values. |
+| `reorder_statuses` | fields.manage | змінює | Set the order stay statuses appear in (menus, settings) by their ids, e.g. a new status next to the ones it belongs with. |
+| `list_templates` | будь-який ключ | читає | Ready-made sets of fields and statuses for kinds of ward, each in full: every field (object, key, type, options, required, conditions) and status (next steps). |
+| `apply_template` | fields.manage | змінює | Add a template’s missing fields and statuses (matched by key; safe to apply twice). It may also add the new statuses to existing statuses’ next. With dryRun: true it only says what it would add and change. |
+| `list_patients` | patients.view | читає | Patients on the ward (status "in"), discharged ("out") or all, with their field values: raw (fields, stayFields) and as people read them (fieldsText, stayFieldsText), computed ones like age included. |
 | `get_patient` | patients.view | читає | One patient: details, fields, current or last stay, its history, recent doses, changes. |
 | `find_patient_by_history` | patients.move | читає | Is this history number on file, and is that patient on the ward now? |
 | `admit_patient` | patients.move | змінює | Admit to a free bed in the starting status. fields: patient fields; stayFields: admission fields (see list_fields). A known history number re-admits that patient. admittedAt (ISO time, optional): when a patient already on the ward came, while setting up. |
 | `transfer_patient` | patients.move | змінює | Move a stay to another free bed. |
-| `change_stay_status` | patients.move | змінює | Move a stay to an allowed next status (see list_statuses); one that ends the stay discharges the patient. |
+| `change_stay_status` | patients.move | змінює | Move a stay to an allowed next status (see list_statuses); one that ends the stay discharges the patient. at (ISO time, optional): when it really happened, while setting up a ward; not before admission or in the future. |
 | `update_patient` | patients.edit | змінює | Change surname, first name and/or some patient fields. |
 | `update_stay` | patients.edit | змінює | Change some of an open stay’s fields. |
 | `get_journal` | journal.view | читає | The write-off journal for one day, corrections included. |
@@ -95,9 +96,9 @@ Give an agent what you know about the ward (a list of rooms, staff, drugs on the
 1. `rename_ward` with the ward's and hospital's names; `set_security` if the defaults (lock after 10 minutes, 4-digit PINs) don't fit.
 2. `create_room` for each room (name, `ward_room` or `box`, number of beds).
 3. `suggest_layout`, adjust if needed, `save_layout`.
-4. `list_templates` and `apply_template`, then `create_field` for anything else the ward records (age, weight, allergies…).
-5. `list_statuses`, then `create_status` / `update_status` for the ward's steps.
+4. `list_templates` (each template in full), `apply_template` with `dryRun: true` to see what it would add, then for real; then `create_field` for anything else the ward records. A field of type `staff` offers the ward's people (e.g. the attending doctor, `rules.roles: ["doctor"]`).
+5. `list_statuses`, then `create_status` / `update_status` for the ward's steps (add a new status's key to other statuses' `next`), and `reorder_statuses`.
 6. `add_staff` with everyone's name and role. An administrator then gives out the passwords.
 7. `create_drug` for each drug, then `set_opening_stock` with what is on the shelf. From then on deliveries are received in the app, signed with a PIN.
-8. `admit_patient` for each patient already in a bed, with `admittedAt` when they came.
+8. `admit_patient` for each patient already in a bed, with `admittedAt` when they came, and `change_stay_status` with `at` for a status they are already in.
 9. `list_audit` to check what was done.

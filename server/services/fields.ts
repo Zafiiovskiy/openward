@@ -26,7 +26,18 @@ export function toDef(row: FieldDefsTable): FieldDef {
 export async function listFieldDefs(db: Db, object?: FieldObject): Promise<FieldDef[]> {
   let q = db.selectFrom('field_defs').selectAll().orderBy('object').orderBy('sort')
   if (object) q = q.where('object', '=', object)
-  return (await q.execute()).map(toDef)
+  const defs = (await q.execute()).map(toDef)
+  if (!defs.some((d) => d.type === 'staff')) return defs
+  // A staff field's options are the ward's people, read now: who is active with a fitting role
+  // can be chosen; anyone else stays as an archived option so a value already stored still reads.
+  const people = await db.selectFrom('users').select(['id', 'name', 'role', 'active']).orderBy('name').execute()
+  for (const d of defs.filter((x) => x.type === 'staff')) {
+    d.options = people.map((p) => ({
+      value: p.id, label: p.name,
+      ...(p.active === 1 && (!d.rules.roles || d.rules.roles.includes(p.role)) ? {} : { archived: true }),
+    }))
+  }
+  return defs
 }
 
 /** Parse a record's stored `fields` column. */
@@ -82,7 +93,7 @@ export async function createField(db: Db, user: Actor, input: CreateInput): Prom
   const id = newId('field')
   await db.insertInto('field_defs').values({
     id, object: input.object, key: input.key, label: input.label, help: input.help, type: input.type,
-    options: JSON.stringify(mergeOptions([], input.options)), rules: JSON.stringify(input.rules), required: input.required ? 1 : 0,
+    options: JSON.stringify(input.type === 'staff' ? [] : mergeOptions([], input.options)), rules: JSON.stringify(input.rules), required: input.required ? 1 : 0,
     required_when: input.requiredWhen ? JSON.stringify(input.requiredWhen) : null, visible_when: input.visibleWhen ? JSON.stringify(input.visibleWhen) : null,
     compute: input.compute ? JSON.stringify(input.compute) : null, section: input.section,
     sort: Math.max(0, ...siblings.map((s) => s.sort)) + 10, show_in_list: input.showInList ? 1 : 0, ask_on_admit: input.askOnAdmit ? 1 : 0,
@@ -99,7 +110,7 @@ export async function updateField(db: Db, user: Actor, id: string, input: Update
   const def = toDef(row)
   checkDefinition({ ...input, type: def.type }, (await listFieldDefs(db, def.object)).filter((d) => d.id !== def.id))
   await db.updateTable('field_defs').set({
-    label: input.label, help: input.help, options: JSON.stringify(mergeOptions(def.options, input.options)), rules: JSON.stringify(input.rules),
+    label: input.label, help: input.help, options: JSON.stringify(def.type === 'staff' ? [] : mergeOptions(def.options, input.options)), rules: JSON.stringify(input.rules),
     required: input.required ? 1 : 0, required_when: input.requiredWhen ? JSON.stringify(input.requiredWhen) : null,
     visible_when: input.visibleWhen ? JSON.stringify(input.visibleWhen) : null, compute: input.compute ? JSON.stringify(input.compute) : null,
     section: input.section, show_in_list: input.showInList ? 1 : 0, ask_on_admit: input.askOnAdmit ? 1 : 0, personal: input.personal ? 1 : 0,
@@ -126,6 +137,7 @@ export async function reorderFields(db: Db, user: Actor, object: FieldObject, id
     for (const [i, id] of ids.entries()) await trx.updateTable('field_defs').set({ sort: (i + 1) * 10 }).where('id', '=', id as FieldDefId).where('object', '=', object).execute()
   })
   await audit(db, { userId: user.id, action: 'reorder', object: 'field', objectId: object })
+  return { message: 'Порядок збережено' }
 }
 
 export { activeDefs }

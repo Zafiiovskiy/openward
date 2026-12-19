@@ -87,8 +87,10 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 | PATCH | `/api/statuses/:id` | fields.manage | body: `updateStatusInput` | Change a stay status: words, colour, bed look, next steps. |
 | POST | `/api/statuses/:id/archive` | fields.manage | body: `z` | Archive a stay status or bring it back. |
 | GET | `/api/statuses/:id/usage` | fields.manage | — | How many stays had a status, how many have it now, and which statuses lead to it. |
+| POST | `/api/statuses/order` | fields.manage | body: `orderInput` | Set the order of the stay statuses by their ids. |
 | GET | `/api/templates` | без входу | — | Clinic templates that can be applied. |
-| POST | `/api/templates/apply` | fields.manage | body: `z` | Apply a clinic template: adds the fields and statuses that are missing. |
+| GET | `/api/templates/:key` | будь-хто, хто ввійшов | — | One clinic template in full: every field (type, options, required, conditions) and status it brings. |
+| POST | `/api/templates/apply` | fields.manage | body: `z` | Apply a clinic template: adds the fields and statuses that are missing; with dryRun, only says what it would add. |
 
 ## Облікові записи і вхід
 
