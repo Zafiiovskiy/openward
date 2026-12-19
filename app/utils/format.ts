@@ -20,3 +20,6 @@ export const formatDate = (iso: string) => {
 
 /** "ОП" from "Петренко Олена". */
 export const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join('').toUpperCase()
+
+/** Surname and first name, for cards and lists; the full name belongs on the person's own page. */
+export const displayName = (name: string) => name.split(/\s+/).slice(0, 2).join(' ')

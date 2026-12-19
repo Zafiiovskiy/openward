@@ -15,5 +15,11 @@ Read `docs/DESIGN.md` (decisions) and `design-system/project/README.md` (visual 
 - **Append-only:** `administrations` and `stock_movements` are never updated or deleted (database triggers enforce it). Corrections are new rows.
 - **Custom fields:** anything that isn't joined, constrained, summed or part of the journal goes in a table's `fields` JSON column, not a new column.
 - **UI:** reuse `app/components/ui/*` (DataTable, Dialog, Button, Segmented, SearchInput, Badge, EmptyState). Colours and type come from tokens via Tailwind classes (`bg-paper`, `text-muted`, `bg-bp`, …); never hard-code hex values.
+- **Even, responsive layouts:**
+  - Cards and tiles in a set are all the same width and height. Lay them out with `UiCardGrid` (columns fill the width at a minimum card width, every row as tall as the tallest card) and use `UiOptionCard` / `UiChoiceCards` rather than hand-made grids.
+  - Every line inside a card is one line (`truncate`); a description may take two (`line-clamp-2` with a two-line minimum height). The full text goes in `title` and the aria-label.
+  - People appear as surname and first name (`displayName`) on cards, lists and the sidebar; the full name with patronymic belongs on the person's own page.
+  - Flex and grid children that hold text get `min-w-0`. Nothing scrolls sideways except a table inside its own scroll box.
+  - Check every new screen at 1440, about 1024, 768 and 390 px wide before calling it done.
 - **Copy:** Ukrainian, sentence case, the verbs nurses use (Прийняти, Перевести, Виписати, Списати). Bed states always have words, not colour alone.
 - **Accessibility:** real buttons and links, 44px targets, visible focus, aria-labels that read like a sentence.

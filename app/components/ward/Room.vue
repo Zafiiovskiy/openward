@@ -18,7 +18,7 @@ const label = (bed: BoardBed) => {
       <h2 class="text-lg leading-6 font-semibold">{{ room.name }}</h2>
       <span class="text-sm text-muted">{{ room.taken }} з {{ room.open }}</span>
     </div>
-    <div class="relative flex gap-3 border-8 border-ink bg-raised px-[18px] pt-[18px] pb-[60px]">
+    <div class="relative flex flex-wrap gap-3 border-8 border-ink bg-raised px-3 pt-[18px] pb-[60px] sm:px-[18px]">
       <span aria-hidden="true" class="absolute -top-2 left-7 h-2 w-24 border-y-2 border-ink bg-raised" />
       <svg aria-hidden="true" width="52" height="60" viewBox="0 0 52 60" class="absolute right-5 -bottom-2">
         <rect x="0" y="52" width="52" height="8" fill="var(--raised)" />
@@ -28,17 +28,17 @@ const label = (bed: BoardBed) => {
         v-for="bed in room.beds"
         :key="bed.id"
         type="button"
-        class="group flex w-22 flex-col items-center gap-1.5 text-center disabled:cursor-default"
+        class="group flex w-20 min-w-0 flex-col items-center gap-1.5 text-center disabled:cursor-default sm:w-24"
         :aria-label="label(bed)"
         :aria-pressed="bed.id === selectedBedId"
         :disabled="bed.state === 'closed'"
         @click="emit('select', bed)"
       >
         <WardBed :state="bed.state" :number="bed.number" :selected="bed.id === selectedBedId" />
-        <span class="flex flex-col">
-          <span class="text-sm leading-[18px] font-semibold" :class="!bed.patient && 'text-muted'">{{ bed.patient?.shortName ?? (bed.state === 'free' ? 'Вільне' : 'Закрите') }}</span>
+        <span class="flex w-full min-w-0 flex-col">
+          <span class="truncate text-sm leading-[18px] font-semibold" :title="bed.patient?.fullName" :class="!bed.patient && 'text-muted'">{{ bed.patient?.shortName ?? (bed.state === 'free' ? 'Вільне' : 'Закрите') }}</span>
           <span v-if="bed.patient" class="text-[13px] leading-[18px] text-muted">{{ bed.patient.historyNo }}</span>
-          <span v-if="bed.state === 'isolation' || bed.state === 'leaving' || bed.state === 'closed'" class="text-[13px] leading-[18px] font-medium" :class="bed.state === 'isolation' ? 'text-mari-ink' : bed.state === 'leaving' ? 'text-bp' : 'text-muted'">{{ BED_STATE_LABEL[bed.state] }}</span>
+          <span v-if="bed.state === 'isolation' || bed.state === 'leaving' || bed.state === 'closed'" class="line-clamp-2 text-[13px] leading-[18px] font-medium" :class="bed.state === 'isolation' ? 'text-mari-ink' : bed.state === 'leaving' ? 'text-bp' : 'text-muted'">{{ BED_STATE_LABEL[bed.state] }}</span>
         </span>
       </button>
     </div>

@@ -71,32 +71,28 @@ async function signIn() {
   >
     <div v-if="!chosen" class="flex flex-col gap-2">
       <p class="text-sm font-medium">Хто ви?</p>
-      <ul v-if="others.length" class="grid grid-cols-2 gap-2">
-        <li v-for="person in others" :key="person.id">
-          <button
-            type="button"
-            class="flex w-full items-center gap-3 rounded-xl border border-line-strong bg-paper px-3.5 py-3 text-left hover:border-bp hover:bg-bp-soft"
+      <UiCardGrid v-if="others.length" tag="ul" min="230px">
+        <li v-for="person in others" :key="person.id" class="min-w-0">
+          <UiOptionCard
+            :title="displayName(person.name)"
+            :subtitle="ROLE_LABEL[person.role]"
+            :avatar="initials(person.name)"
+            :aria-label="`${person.name}, ${ROLE_LABEL[person.role]}`"
             @click="choose(person)"
-          >
-            <span aria-hidden="true" class="grid size-10 shrink-0 place-items-center rounded-full bg-bp-soft text-sm font-semibold text-bp">{{ initials(person.name) }}</span>
-            <span class="flex min-w-0 flex-col">
-              <span class="font-semibold">{{ person.name }}</span>
-              <span class="text-[13px] leading-[18px] text-muted">{{ ROLE_LABEL[person.role] }}</span>
-            </span>
-          </button>
+          />
         </li>
-      </ul>
+      </UiCardGrid>
       <p v-else class="text-muted">Інших людей із PIN поки немає. Вони з’являться тут після першого входу.</p>
     </div>
 
     <form v-else class="flex flex-col items-center gap-5 py-2" novalidate @submit.prevent="signIn">
-      <div class="flex items-center gap-3 self-stretch rounded-xl bg-sheet px-3.5 py-3">
+      <div class="flex min-w-0 items-center gap-3 self-stretch rounded-xl bg-sheet px-3.5 py-3">
         <span aria-hidden="true" class="grid size-10 shrink-0 place-items-center rounded-full bg-bp-soft text-sm font-semibold text-bp">{{ initials(chosen.name) }}</span>
         <span class="flex min-w-0 flex-1 flex-col">
-          <span class="font-semibold">{{ chosen.name }}</span>
-          <span class="text-[13px] leading-[18px] text-muted">{{ ROLE_LABEL[chosen.role] }}</span>
+          <span class="truncate font-semibold" :title="chosen.name">{{ displayName(chosen.name) }}</span>
+          <span class="truncate text-[13px] leading-[18px] text-muted">{{ ROLE_LABEL[chosen.role] }}</span>
         </span>
-        <UiButton variant="quiet" size="sm" @click="back">Інша людина</UiButton>
+        <UiButton variant="quiet" size="sm" class="shrink-0" @click="back">Інша людина</UiButton>
       </div>
       <label for="switch-pin" class="sr-only">PIN для {{ chosen.name }}</label>
       <UiPinInput

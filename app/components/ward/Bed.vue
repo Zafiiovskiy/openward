@@ -8,7 +8,7 @@ const numberFill = computed(() => ({ free: 'var(--line-strong)', leaving: 'var(-
 </script>
 
 <template>
-  <svg width="76" height="150" viewBox="-12 -12 114 224" aria-hidden="true" class="block overflow-visible">
+  <svg width="76" height="150" viewBox="-12 -12 114 224" aria-hidden="true" class="block h-auto w-16 overflow-visible sm:w-[76px]">
     <rect v-if="selected" x="-8" y="-8" width="106" height="216" rx="12" fill="none" stroke="var(--ballpoint)" stroke-width="4" />
     <template v-if="state === 'isolation'">
       <path d="M-8 28 V208 H98 V28" fill="none" stroke="var(--marigold)" stroke-width="3" />

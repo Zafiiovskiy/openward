@@ -1,8 +1,14 @@
 <script setup lang="ts">
+import { ChevronDown } from 'lucide-vue-next'
+
 /** The second menu that opens beside the sidebar in Settings, in its own card. */
 const route = useRoute()
 const { can } = useAuth()
 const query = ref('')
+/** On small screens the menu folds into a button showing where you are. */
+const expanded = ref(false)
+watch(() => route.path, () => (expanded.value = false))
+const current = computed(() => findSettingsItem(route.path.split('/')[2] ?? '')?.label)
 
 const groups = computed(() => {
   const q = query.value.trim().toLowerCase()
@@ -16,8 +22,18 @@ const groups = computed(() => {
 </script>
 
 <template>
-  <nav aria-label="Налаштування" class="m-3 ml-0 flex w-[264px] shrink-0 flex-col gap-1 rounded-2xl border border-line bg-paper px-3 py-[18px]">
-    <span class="px-2.5 pb-2 text-xl leading-[26px] font-semibold">Налаштування</span>
+  <nav aria-label="Налаштування" class="mx-3 mt-3 flex shrink-0 flex-col gap-1 rounded-2xl border border-line bg-paper px-3 py-3 sm:ml-0 md:mb-3 md:w-[264px] md:py-[18px]">
+    <button
+      type="button"
+      class="flex min-h-11 items-center justify-between gap-2 px-2.5 text-left md:hidden"
+      :aria-expanded="expanded"
+      @click="expanded = !expanded"
+    >
+      <span class="min-w-0 truncate"><span class="font-semibold">Налаштування</span><span v-if="current" class="text-muted"> › {{ current }}</span></span>
+      <ChevronDown :size="20" :stroke-width="1.75" aria-hidden="true" :class="expanded && 'rotate-180'" />
+    </button>
+    <span class="hidden px-2.5 pb-2 text-xl leading-[26px] font-semibold md:block">Налаштування</span>
+    <div class="flex-col gap-1 md:flex" :class="expanded ? 'flex' : 'hidden'">
     <UiSearchInput v-model="query" label="Пошук у налаштуваннях" placeholder="Знайти налаштування" class="mb-2 min-w-0" />
     <p v-if="!groups.length" class="px-2.5 py-1 text-sm text-muted">Нічого не знайдено</p>
     <div v-for="(group, index) in groups" :key="group.id" class="flex flex-col gap-0.5 pt-2 pb-1.5" :class="index > 0 && 'border-t border-line'">
@@ -31,6 +47,7 @@ const groups = computed(() => {
       >
         {{ item.label }}
       </NuxtLink>
+    </div>
     </div>
   </nav>
 </template>

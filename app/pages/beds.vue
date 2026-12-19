@@ -34,7 +34,7 @@ const columns = defineColumns<BedRow>([
         label="Вигляд"
         :options="[{ value: 'rooms', label: 'Палати' }, { value: 'list', label: 'Список' }]"
       />
-      <UiSearchInput v-model="search" label="Пошук пацієнта" placeholder="Прізвище або номер історії" class="w-72" />
+      <UiSearchInput v-model="search" label="Пошук пацієнта" placeholder="Прізвище або номер історії" class="w-full sm:w-72" />
     </template>
 
     <p v-if="error" role="alert" class="rounded-lg bg-danger-soft px-4 py-3 text-danger">Не вдалося завантажити ліжка. Перевірте, чи працює сервер, і оновіть сторінку.</p>

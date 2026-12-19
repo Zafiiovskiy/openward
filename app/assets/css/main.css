@@ -34,13 +34,16 @@
 }
 
 @layer base {
+  /* Root stays 16px so Tailwind's rem spacing equals the design's px values; body text is 17px. */
   html {
     background: var(--sheet);
     color: var(--ink);
     font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
     font-size: 17px;
     line-height: 26px;
-    -webkit-font-smoothing: antialiased;
   }
   :focus-visible {
     outline: 3px solid var(--focus);

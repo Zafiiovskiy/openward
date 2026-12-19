@@ -143,7 +143,7 @@ const usesText = (used: number, max: number | null) => (max === null ? `вико
     <div class="flex flex-col gap-5">
       <div class="flex flex-wrap items-center gap-3">
         <UiSegmented v-model="tab" label="Показати" :options="tabs" />
-        <UiSearchInput v-if="tab !== 'invites'" v-model="search" label="Пошук людини" placeholder="Ім’я або логін" class="w-64" />
+        <UiSearchInput v-if="tab !== 'invites'" v-model="search" label="Пошук людини" placeholder="Ім’я або логін" class="w-full sm:w-64" />
       </div>
       <UiAlert v-if="problem">{{ problem }}</UiAlert>
       <UiAlert v-else-if="notice" tone="info">{{ notice }}</UiAlert>
@@ -198,7 +198,7 @@ const usesText = (used: number, max: number | null) => (max === null ? `вико
       <div class="flex flex-col gap-5">
         <div class="flex flex-col gap-2">
           <span class="text-sm font-medium">Роль</span>
-          <UiChoiceCards v-model="inviteRole" label="Роль" :options="roleChoices" />
+          <UiChoiceCards v-model="inviteRole" label="Роль" :options="roleChoices" min="300px" />
         </div>
 
         <template v-if="mode === 'link'">
