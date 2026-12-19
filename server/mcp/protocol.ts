@@ -47,8 +47,10 @@ async function call(ctx: Ctx, name: string, args: unknown) {
   try {
     const via = ctx.user.via
     const result = await requestContext.run(via ? { keyId: via.keyId, keyName: via.keyName } : {}, () => t.run(ctx, parsed.data as never))
-    const structured = result && typeof result === 'object' && !Array.isArray(result) ? result : { items: result }
-    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: structured }
+    // A change that returns nothing still answers, so an agent never mistakes success for a failure.
+    const value = result === undefined || result === null ? { ok: true, message: 'Готово' } : result
+    const structured = typeof value === 'object' && !Array.isArray(value) ? value : { items: value }
+    return { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }], structuredContent: structured }
   } catch (error) {
     if (error instanceof AppError) {
       const errors = error instanceof ValidationError ? error.errors : [{ field: error.field ?? null, code: error.code, message: error.message }]
