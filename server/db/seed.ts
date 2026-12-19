@@ -94,7 +94,7 @@ export async function seedDemo(db: Db, now = new Date(), { history: withHistory 
     })
     const nurses: UserId[] = [newId('user'), newId('user')]
     await trx.insertInto('users').values([
-      user(admin, 'Мазур Віктор', 'admin', 'admin', null),
+      user(admin, 'Мазур Віктор', 'admin', 'admin', await hashSecret('1234')),
       user(nurses[0]!, 'Петренко Олена Василівна', 'petrenko.o', 'nurse', await hashSecret('1234')),
       user(nurses[1]!, 'Гуменюк Тетяна', 'humeniuk.t', 'nurse', await hashSecret('2345')),
       user(newId('user'), 'Шевчук Лідія', 'shevchuk.l', 'head_nurse', await hashSecret('3456')),

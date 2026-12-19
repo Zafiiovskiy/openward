@@ -39,7 +39,7 @@ With `NUXT_DEMO=1` the invented ward comes with these sign-ins (never use them o
 
 | Login | Password | PIN | Role |
 |---|---|---|---|
-| `admin` | `openward-demo` | — | Адміністратор |
+| `admin` | `openward-demo` | 1234 | Адміністратор |
 | `petrenko.o` | `openward-demo` | 1234 | Медсестра |
 | `humeniuk.t` | `openward-demo` | 2345 | Медсестра |
 | `shevchuk.l` | `openward-demo` | 3456 | Старша медсестра |
