@@ -10,8 +10,8 @@ import { quantityText } from '#shared/utils/plural'
  * 2. sign with your PIN (UiPinStep), which saves the journal line and the stock movement.
  */
 const open = defineModel<boolean>('open', { required: true })
-const { bed, roomName } = defineProps<{ bed: BoardBed | null; roomName: string }>()
-const emit = defineEmits<{ saved: [] }>()
+const { bed, roomName, canMove = false } = defineProps<{ bed: BoardBed | null; roomName: string; canMove?: boolean }>()
+const emit = defineEmits<{ saved: []; transfer: []; discharge: [] }>()
 
 const auth = useAuth()
 const toast = useToast()
@@ -29,6 +29,15 @@ const errors = ref<Record<string, string>>({})
 const formError = ref('')
 const pending = ref(false)
 const pinStep = ref<{ focus: () => void }>()
+
+/** The other things you can do for this patient, so the dialog is also the way into them. */
+const otherActions = computed(() => [
+  ...(bed?.patient ? [{ label: 'Картка пацієнта', select: () => { open.value = false; navigateTo(`/patients/${bed.patient!.id}`) } }] : []),
+  ...(canMove ? [
+    { label: 'Перевести', select: () => { open.value = false; emit('transfer') } },
+    { label: 'Виписати', select: () => { open.value = false; emit('discharge') } },
+  ] : []),
+])
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const clock = (d = new Date()) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
@@ -129,6 +138,9 @@ async function sign() {
     :description="step === 'sign' ? undefined : `${roomName}, ліжко ${bed?.number}, історія ${bed?.patient?.historyNo}`"
     size="lg"
   >
+    <template v-if="step === 'details' && otherActions.length" #header-actions>
+      <UiMenu :label="`Інші дії: ${bed?.patient?.fullName ?? ''}`" :items="otherActions" />
+    </template>
     <UiAlert v-if="loadError">{{ loadError }}</UiAlert>
 
     <form v-else-if="step === 'details'" id="write-off" class="flex flex-col gap-5" novalidate @submit.prevent="toSign">

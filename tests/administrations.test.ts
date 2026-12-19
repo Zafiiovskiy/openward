@@ -25,7 +25,7 @@ describe('write-offs', () => {
 
   beforeEach(async () => {
     db = await freshDb()
-    await seedDemo(db, now)
+    await seedDemo(db, now, { history: false })
     nurse = (await login(db, { login: 'petrenko.o', password: DEMO_PASSWORD }, null)).user
     admissionId = (await db.selectFrom('admissions').select('id').where('discharged_at', 'is', null).executeTakeFirstOrThrow()).id
     drugId = (await db.selectFrom('drugs').select('id').where('name', '=', 'Ондансетрон').executeTakeFirstOrThrow()).id

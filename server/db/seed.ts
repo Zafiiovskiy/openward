@@ -41,19 +41,36 @@ export async function isEmpty(db: Db): Promise<boolean> {
   return Number(row.n) === 0
 }
 
-export async function seedDemo(db: Db, now = new Date()): Promise<void> {
+/** Patients who have already gone home, so the Виписані tab has someone in it. */
+const DISCHARGED = [['Шевченко', 'Марта', 4], ['Бойко', 'Остап', 8], ['Ковальчук', 'Єва', 15]] as const
+const PATRONYMIC: Record<string, string> = { 'Мельник Денис': 'Олегович', 'Коваленко Олена': 'Андріївна', 'Бондар Софія': 'Ігорівна' }
+
+/**
+ * `history` adds past stays and a few doses from earlier days, for demos. Tests that count
+ * journal lines turn it off.
+ */
+export async function seedDemo(db: Db, now = new Date(), { history: withHistory = true } = {}): Promise<void> {
   const at = now.toISOString()
   const today = localDate(now)
+  const daysAgo = (days: number, hour = 10) => {
+    const d = new Date(now)
+    d.setDate(d.getDate() - days)
+    d.setHours(hour, (days * 7) % 60, 0, 0)
+    return d.toISOString()
+  }
+  const birthDate = (n: number) => `${now.getFullYear() - 2 - (n % 15)}-${String(1 + (n % 12)).padStart(2, '0')}-${String(1 + (n % 27)).padStart(2, '0')}`
+  const stays: { id: ReturnType<typeof newId<'admission'>>; bedId: BedId; n: number }[] = []
   await db.transaction().execute(async (trx) => {
     const admin: UserId = newId('user')
     const password = await hashSecret(DEMO_PASSWORD)
     const user = (id: UserId, name: string, login: string, role: 'admin' | 'nurse' | 'head_nurse' | 'doctor', pin: string | null) => ({
       id, name, login, role, password_hash: password, pin_hash: pin, extra_permissions: '[]', active: 1 as const, must_change_password: 0 as const, created_at: at,
     })
+    const nurses: UserId[] = [newId('user'), newId('user')]
     await trx.insertInto('users').values([
       user(admin, 'Мазур Віктор', 'admin', 'admin', null),
-      user(newId('user'), 'Петренко Олена Василівна', 'petrenko.o', 'nurse', await hashSecret('1234')),
-      user(newId('user'), 'Гуменюк Тетяна', 'humeniuk.t', 'nurse', await hashSecret('2345')),
+      user(nurses[0]!, 'Петренко Олена Василівна', 'petrenko.o', 'nurse', await hashSecret('1234')),
+      user(nurses[1]!, 'Гуменюк Тетяна', 'humeniuk.t', 'nurse', await hashSecret('2345')),
       user(newId('user'), 'Шевчук Лідія', 'shevchuk.l', 'head_nurse', await hashSecret('3456')),
       user(newId('user'), 'Гнатишин Роман', 'hnatyshyn.r', 'doctor', await hashSecret('4567')),
     ]).execute()
@@ -75,10 +92,13 @@ export async function seedDemo(db: Db, now = new Date()): Promise<void> {
         const patientId = newId('patient')
         history += 7
         await trx.insertInto('patients').values({
-          id: patientId, history_no: String(history), last_name: lastName, first_name: firstName, patronymic: null, birth_date: null, fields: '{}', created_at: at,
+          id: patientId, history_no: String(history), last_name: lastName, first_name: firstName,
+          patronymic: PATRONYMIC[occupant] ?? null, birth_date: birthDate(history), fields: '{}', created_at: at,
         }).execute()
+        const admissionId = newId('admission')
+        stays.push({ id: admissionId, bedId, n: history })
         await trx.insertInto('admissions').values({
-          id: newId('admission'), patient_id: patientId, bed_id: bedId, admitted_at: at, discharged_at: null,
+          id: admissionId, patient_id: patientId, bed_id: bedId, admitted_at: withHistory ? daysAgo(1 + (history % 17), 9) : at, discharged_at: null,
           planned_discharge_on: LEAVING_TODAY.has(occupant) ? today : null, isolation: ISOLATION.has(occupant) ? 1 : 0, fields: '{}',
         }).execute()
       }
@@ -89,8 +109,40 @@ export async function seedDemo(db: Db, now = new Date()): Promise<void> {
       await trx.insertInto('drugs').values({ id: drugId, name, detail, unit, min_stock: min, controlled: controlled ? 1 : 0, active: 1, fields: '{}' }).execute()
       await trx.insertInto('stock_movements').values({
         id: newId('movement'), drug_id: drugId, kind: 'receive', quantity: stock, batch: null, expires_on: null,
-        source: 'hospital', document: null, administration_id: null, user_id: admin, created_at: at, fields: '{}',
+        source: 'hospital', document: null, administration_id: null, user_id: admin, created_at: withHistory ? daysAgo(20, 8) : at, fields: '{}',
       }).execute()
+    }
+    if (!withHistory) return
+
+    for (const [i, [lastName, firstName, ago]] of DISCHARGED.entries()) {
+      const patientId = newId('patient')
+      await trx.insertInto('patients').values({
+        id: patientId, history_no: String(1300 + i * 23), last_name: lastName, first_name: firstName, patronymic: null,
+        birth_date: birthDate(1300 + i * 23), fields: '{}', created_at: daysAgo(ago + 14),
+      }).execute()
+      await trx.insertInto('admissions').values({
+        id: newId('admission'), patient_id: patientId, bed_id: stays[i]!.bedId, admitted_at: daysAgo(ago + 14, 9), discharged_at: daysAgo(ago, 12),
+        planned_discharge_on: null, isolation: 0, fields: '{}',
+      }).execute()
+    }
+
+    // A few doses from the last two days (none today, so today's journal starts empty).
+    const drugs = await trx.selectFrom('drugs').select(['id', 'controlled']).where('controlled', '=', 0).orderBy('name').execute()
+    for (const [i, stay] of stays.entries()) {
+      for (const day of i % 3 === 0 ? [1, 2] : [1]) {
+        const drug = drugs[(i * 2 + day) % drugs.length]!
+        const id = newId('administration')
+        const givenAt = daysAgo(day, 8 + ((stay.n + day) % 12))
+        const by = nurses[(i + day) % 2]!
+        await trx.insertInto('administrations').values({
+          id, admission_id: stay.id, bed_id: stay.bedId, drug_id: drug.id, quantity: 1 + (stay.n % 2), given_at: givenAt, recorded_at: givenAt,
+          given_by: by, recorded_by: by, witness_id: null, corrects_id: null, reason: null, fields: '{}',
+        }).execute()
+        await trx.insertInto('stock_movements').values({
+          id: newId('movement'), drug_id: drug.id, kind: 'administer', quantity: -(1 + (stay.n % 2)), batch: null, expires_on: null,
+          source: null, document: null, administration_id: id, user_id: by, created_at: givenAt, fields: '{}',
+        }).execute()
+      }
     }
   })
 }

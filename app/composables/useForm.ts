@@ -2,7 +2,8 @@ import type { z } from 'zod'
 
 /**
  * Every form in OpenWard: values, the same zod schema the API uses, per-field errors
- * from either side, a form-level error, and a pending flag for the submit button.
+ * from either side (cleared when that field changes), a form-level error, and a pending
+ * flag for the submit button.
  */
 export function useForm<S extends z.ZodType<Record<string, unknown>>>(
   schema: S,
@@ -13,6 +14,16 @@ export function useForm<S extends z.ZodType<Record<string, unknown>>>(
   const errors = ref<Record<string, string>>({})
   const formError = ref('')
   const pending = ref(false)
+
+  // A field's error goes away as soon as that field changes, so it never outlives the fix.
+  let last: Record<string, unknown> = { ...(values as Record<string, unknown>) }
+  watch(() => ({ ...(values as Record<string, unknown>) }), (now) => {
+    const changed = new Set(Object.keys(now).filter((key) => now[key] !== last[key]))
+    if (Object.keys(errors.value).some((key) => changed.has(key))) {
+      errors.value = Object.fromEntries(Object.entries(errors.value).filter(([key]) => !changed.has(key)))
+    }
+    last = now
+  })
 
   async function submit(): Promise<boolean> {
     errors.value = {}

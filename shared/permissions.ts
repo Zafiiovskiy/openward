@@ -7,6 +7,7 @@ export const PERMISSIONS = [
   'beds.view',
   'patients.view',
   'patients.edit',
+  'patients.move',
   'administrations.write',
   'administrations.correct',
   'journal.view',
@@ -30,7 +31,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 }
 
 export const ROLE_SUMMARY: Record<Role, string> = {
-  nurse: 'Ліжка, списання, отримання на склад',
+  nurse: 'Ліжка, прийняття й виписка, списання, склад',
   head_nurse: 'Усе медсестри, плюс виправлення, звіти, склад',
   doctor: 'Пацієнти та їхні поля, перегляд журналу',
   admin: 'Усе, включно з налаштуваннями та обліковими записами',
@@ -40,6 +41,7 @@ export const PERMISSION_LABEL: Record<Permission, string> = {
   'beds.view': 'ліжка',
   'patients.view': 'перегляд пацієнтів',
   'patients.edit': 'редагування пацієнтів',
+  'patients.move': 'прийняття, переведення, виписка',
   'administrations.write': 'списання',
   'administrations.correct': 'виправлення записів',
   'journal.view': 'журнал списань',
@@ -51,12 +53,12 @@ export const PERMISSION_LABEL: Record<Permission, string> = {
   'settings.manage': 'налаштування',
 }
 
-const NURSE: Permission[] = ['beds.view', 'patients.view', 'administrations.write', 'journal.view', 'stock.view', 'stock.receive']
+const NURSE: Permission[] = ['beds.view', 'patients.view', 'patients.move', 'administrations.write', 'journal.view', 'stock.view', 'stock.receive']
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   nurse: NURSE,
   head_nurse: [...NURSE, 'administrations.correct', 'patients.edit', 'reports.run'],
-  doctor: ['beds.view', 'patients.view', 'patients.edit', 'journal.view', 'stock.view', 'reports.run'],
+  doctor: ['beds.view', 'patients.view', 'patients.edit', 'patients.move', 'journal.view', 'stock.view', 'reports.run'],
   admin: PERMISSIONS,
 }
 

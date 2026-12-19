@@ -1,6 +1,6 @@
 import type { Generated } from 'kysely'
 import type {
-  AdministrationId, AdmissionId, BedId, DrugId, InviteId, MovementId, PatientId, RoomId, UserId, WardId,
+  AdministrationId, AdmissionId, BedId, DrugId, InviteId, MovementId, PatientId, RoomId, TransferId, UserId, WardId,
 } from '#shared/ids'
 import type { Role } from '#shared/permissions'
 import type { RoomKind } from '#shared/types/board'
@@ -105,6 +105,16 @@ export interface AdmissionsTable {
   fields: Json
 }
 
+/** Every move of a stay from one bed to another. Append-only: the stay's path through the ward. */
+export interface TransfersTable {
+  id: TransferId
+  admission_id: AdmissionId
+  from_bed_id: BedId
+  to_bed_id: BedId
+  moved_at: string
+  user_id: UserId
+}
+
 export interface DrugsTable {
   id: DrugId
   name: string
@@ -168,6 +178,7 @@ export interface DB {
   beds: BedsTable
   patients: PatientsTable
   admissions: AdmissionsTable
+  transfers: TransfersTable
   drugs: DrugsTable
   stock_movements: StockMovementsTable
   administrations: AdministrationsTable
