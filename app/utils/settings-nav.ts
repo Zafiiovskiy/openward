@@ -17,9 +17,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     { id: 'floor-plan', label: 'План поверху', can: 'settings.manage' },
   ] },
   { id: 'data', label: 'Дані', items: [
-    { id: 'patient-fields', label: 'Поля пацієнта', can: 'fields.manage' },
-    { id: 'drug-fields', label: 'Поля препарату', can: 'fields.manage' },
-    { id: 'administration-fields', label: 'Поля списання', can: 'fields.manage' },
+    { id: 'fields', label: 'Поля', can: 'fields.manage', ready: true },
+    { id: 'statuses', label: 'Статуси перебування', can: 'fields.manage', ready: true },
     { id: 'menu', label: 'Меню', can: 'settings.manage' },
   ] },
 ]

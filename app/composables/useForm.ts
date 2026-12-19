@@ -16,8 +16,17 @@ export function useForm<S extends z.ZodType<Record<string, unknown>>>(
   const pending = ref(false)
 
   // A field's error goes away as soon as that field changes, so it never outlives the fix.
-  let last: Record<string, unknown> = { ...(values as Record<string, unknown>) }
-  watch(() => ({ ...(values as Record<string, unknown>) }), (now) => {
+  // Nested groups (custom `fields`) are compared one level down: "fields.weight".
+  const flat = () => {
+    const out: Record<string, string> = {}
+    for (const [key, value] of Object.entries(values as Record<string, unknown>)) {
+      if (value && typeof value === 'object' && !Array.isArray(value)) for (const [k, v] of Object.entries(value)) out[`${key}.${k}`] = JSON.stringify(v ?? null)
+      else out[key] = JSON.stringify(value ?? null)
+    }
+    return out
+  }
+  let last = flat()
+  watch(flat, (now) => {
     const changed = new Set(Object.keys(now).filter((key) => now[key] !== last[key]))
     if (Object.keys(errors.value).some((key) => changed.has(key))) {
       errors.value = Object.fromEntries(Object.entries(errors.value).filter(([key]) => !changed.has(key)))
@@ -31,7 +40,7 @@ export function useForm<S extends z.ZodType<Record<string, unknown>>>(
     const parsed = schema.safeParse(values)
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
-        const key = String(issue.path[0] ?? '')
+        const key = issue.path.map(String).join('.')
         if (key && !errors.value[key]) errors.value[key] = issue.message
       }
       return false

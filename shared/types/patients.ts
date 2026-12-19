@@ -1,5 +1,5 @@
+import type { FieldValues, StatusBrief } from '../fields/types'
 import type { AdmissionId, BedId, PatientId } from '../ids'
-import type { BedState } from './board'
 
 export interface BedRef { id: BedId; roomName: string; number: number; code: string; label: string }
 
@@ -7,12 +7,14 @@ export interface PatientListRow {
   id: PatientId
   name: string
   historyNo: string
-  birthDate: string | null
   admissionId: AdmissionId | null
   bed: BedRef | null
   admittedAt: string | null
   dischargedAt: string | null
-  state: BedState | 'out'
+  status: StatusBrief | null
+  /** The patient's and the stay's field values; the list shows the fields marked "show in list". */
+  fields: FieldValues
+  stayFields: FieldValues
   lastDose: { drug: string; quantity: string; at: string } | null
 }
 
@@ -25,17 +27,17 @@ export interface PatientDetail {
   historyNo: string
   lastName: string
   firstName: string
-  patronymic: string | null
-  birthDate: string | null
-  /** The open stay, or the latest one; `bed` is where it is (or was, once discharged). */
+  fields: FieldValues
+  /** The open stay, or the latest one; `bed` is where it is (or was, once it ended). */
   stay: {
     id: AdmissionId
     bed: BedRef | null
-    state: BedState | 'out'
     admittedAt: string
     dischargedAt: string | null
-    plannedDischargeOn: string | null
-    isolation: boolean
+    status: StatusBrief | null
+    /** Statuses this stay may move to next. */
+    next: StatusBrief[]
+    fields: FieldValues
   } | null
   events: StayEvent[]
   doses: DoseRow[]
@@ -45,10 +47,8 @@ export interface PatientDetail {
 
 /** A patient found by history number while admitting. */
 export interface KnownPatient {
-  id: PatientId
   lastName: string
   firstName: string
-  patronymic: string | null
-  birthDate: string | null
+  fields: FieldValues
   bed: BedRef | null
 }

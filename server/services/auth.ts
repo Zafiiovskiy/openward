@@ -5,6 +5,7 @@ import type { CurrentUser, StationUser } from '#shared/types/auth'
 import type { Db } from '../db/client'
 import type { UsersTable } from '../db/schema'
 import { audit } from './audit'
+import { applyTemplate } from './templates'
 import { AppError } from './errors'
 import { AttemptLimiter } from './limiter'
 import { hashSecret, randomToken, sha256, verifySecret } from './secrets'
@@ -146,7 +147,7 @@ export async function changePin(db: Db, userId: UserId, pin: string) {
 }
 
 /** The very first account on a fresh install. Refused once anyone exists. */
-export async function setupFirstAdmin(db: Db, input: { name: string; login: string; password: string }, userAgent: string | null) {
+export async function setupFirstAdmin(db: Db, input: { name: string; login: string; password: string; template: string }, userAgent: string | null) {
   if (!(await needsSetup(db))) throw new AppError(409, 'already_set_up', 'OpenWard уже налаштовано. Увійдіть зі своїм логіном.')
   const id = newId('user')
   await db.insertInto('users').values({
@@ -154,5 +155,6 @@ export async function setupFirstAdmin(db: Db, input: { name: string; login: stri
     role: 'admin', extra_permissions: '[]', active: 1, must_change_password: 0, created_at: new Date().toISOString(),
   }).execute()
   await audit(db, { userId: id, action: 'setup', object: 'user', objectId: id })
+  await applyTemplate(db, { id }, input.template)
   return { token: await createSession(db, id, userAgent) }
 }

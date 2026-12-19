@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { localDate } from '#shared/utils/dates'
 import { migrate, openDb, type Db } from '../server/db/client'
 import { seedDemo } from '../server/db/seed'
 import { bedState, getBoard } from '../server/services/board'
@@ -11,14 +10,11 @@ beforeEach(async () => {
 })
 
 describe('bedState', () => {
-  const today = '2026-12-19'
-  const base = { inUse: true, hasAdmission: true, isolation: false, plannedDischargeOn: null }
-  it('reads each state from the bed and its stay', () => {
-    expect(bedState({ ...base, inUse: false }, today)).toBe('closed')
-    expect(bedState({ ...base, hasAdmission: false }, today)).toBe('free')
-    expect(bedState({ ...base, isolation: true }, today)).toBe('isolation')
-    expect(bedState({ ...base, plannedDischargeOn: today }, today)).toBe('leaving')
-    expect(bedState(base, today)).toBe('occupied')
+  it('draws closed and free from the bed, the rest from the stay status', () => {
+    expect(bedState({ inUse: false, look: 'occupied' })).toBe('closed')
+    expect(bedState({ inUse: true, look: null })).toBe('free')
+    expect(bedState({ inUse: true, look: 'isolation' })).toBe('isolation')
+    expect(bedState({ inUse: true, look: 'leaving' })).toBe('leaving')
   })
 })
 
@@ -26,7 +22,7 @@ describe('getBoard', () => {
   it('returns rooms, beds and occupancy for the demo ward', async () => {
     const now = new Date()
     await seedDemo(db, now)
-    const board = await getBoard(db, localDate(now))
+    const board = await getBoard(db)
     expect(board.rooms).toHaveLength(9)
     expect(board.rooms.flatMap((r) => r.beds)).toHaveLength(23)
     expect(board.taken).toBe(18)
@@ -35,6 +31,8 @@ describe('getBoard', () => {
     expect(states.filter((s) => s === 'leaving')).toHaveLength(2)
     expect(states.filter((s) => s === 'isolation')).toHaveLength(1)
     expect(states.filter((s) => s === 'closed')).toHaveLength(1)
+    const isolated = board.rooms.flatMap((r) => r.beds).find((b) => b.state === 'isolation')
+    expect(isolated?.status).toMatchObject({ key: 'isolation', label: 'Ізоляція' })
   })
 })
 

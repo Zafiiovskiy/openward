@@ -1,0 +1,60 @@
+import { z } from 'zod'
+import { BED_LOOKS, COMPUTE_FNS, CONDITION_OPS, FIELD_OBJECTS, FIELD_TYPES, STATUS_TONES, type Condition } from '../fields/types'
+
+const scalar = z.union([z.string(), z.number(), z.boolean()])
+const list = z.array(scalar).optional()
+const leaf = z.object({
+  field: z.string().min(1),
+  eq: scalar.optional(), neq: scalar.optional(), in: list, notIn: list,
+  gt: scalar.optional(), gte: scalar.optional(), lt: scalar.optional(), lte: scalar.optional(),
+  empty: z.literal(true).optional(), notEmpty: z.literal(true).optional(),
+}).refine((c) => CONDITION_OPS.filter((op) => c[op] !== undefined).length === 1, 'Умова має один оператор')
+
+export const condition: z.ZodType<Condition> = z.lazy(() => z.union([
+  z.object({ all: z.array(condition).min(1) }),
+  z.object({ any: z.array(condition).min(1) }),
+  z.object({ not: condition }),
+  leaf as unknown as z.ZodType<Condition>,
+]))
+
+export const fieldKey = z.string().regex(/^[a-z][a-z0-9_]{1,39}$/, 'Ключ: латинські малі літери, цифри та _, від 2 символів')
+const label = z.string().trim().min(1, 'Вкажіть назву').max(80, 'Не довше 80 символів')
+
+/** Create a field. `key` and `type` never change afterwards. */
+export const createFieldInput = z.object({
+  object: z.enum(FIELD_OBJECTS),
+  key: fieldKey,
+  label,
+  help: z.string().trim().max(200).nullish().transform((v) => v || null),
+  type: z.enum(FIELD_TYPES),
+  options: z.array(z.object({ value: z.string().trim().min(1).max(60).optional(), label: z.string().trim().min(1).max(80) })).default([]),
+  rules: z.object({
+    min: z.number().optional(), max: z.number().optional(), integer: z.boolean().optional(),
+    unit: z.string().trim().max(12).optional(), maxLength: z.number().int().positive().optional(), notFuture: z.boolean().optional(),
+  }).default({}),
+  required: z.boolean().default(false),
+  requiredWhen: condition.nullable().default(null),
+  visibleWhen: condition.nullable().default(null),
+  compute: z.object({ fn: z.enum(COMPUTE_FNS), from: z.array(fieldKey).min(1).max(2) }).nullable().default(null),
+  section: z.string().trim().min(1, 'Вкажіть розділ').max(60),
+  showInList: z.boolean().default(false),
+  askOnAdmit: z.boolean().default(false),
+  personal: z.boolean().default(false),
+})
+export type CreateFieldInput = z.input<typeof createFieldInput>
+
+export const updateFieldInput = createFieldInput.omit({ object: true, key: true, type: true })
+
+export const statusInput = z.object({
+  key: fieldKey,
+  label,
+  tone: z.enum(STATUS_TONES),
+  look: z.enum(BED_LOOKS),
+  endsStay: z.boolean().default(false),
+  initial: z.boolean().default(false),
+  next: z.array(fieldKey).default([]),
+})
+export const updateStatusInput = statusInput.omit({ key: true })
+
+/** Field values sent with a record; checked against the clinic's definitions on the server. */
+export const fieldValuesInput = z.record(z.string(), z.unknown()).default({})

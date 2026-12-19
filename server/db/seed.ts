@@ -3,6 +3,9 @@ import { localDate } from '#shared/utils/dates'
 import type { Db } from './client'
 import type { RoomKind } from '#shared/types/board'
 import { hashSecret } from '../services/secrets'
+import { SYSTEM } from '../services/audit'
+import { listStatuses } from '../services/statuses'
+import { applyTemplate } from '../services/templates'
 
 /** Demo sign-ins, printed in the README. Only ever used with the invented demo ward. */
 export const DEMO_PASSWORD = 'openward-demo'
@@ -60,6 +63,28 @@ export async function seedDemo(db: Db, now = new Date(), { history: withHistory 
   }
   const birthDate = (n: number) => `${now.getFullYear() - 2 - (n % 15)}-${String(1 + (n % 12)).padStart(2, '0')}-${String(1 + (n % 27)).padStart(2, '0')}`
   const stays: { id: ReturnType<typeof newId<'admission'>>; bedId: BedId; n: number }[] = []
+
+  // The demo ward is a children's oncology ward: its fields and statuses come from that template.
+  await applyTemplate(db, SYSTEM, 'peds_onco')
+  const status = new Map((await listStatuses(db)).map((s) => [s.key, s.id]))
+  const statusId = (key: string) => status.get(key)!
+  const DIAGNOSES = ['all', 'aml', 'all', 'nbl', 'hodgkin', 'all'] as const
+  const stayFields = (n: number, occupant: string) => {
+    const diagnosis = DIAGNOSES[n % DIAGNOSES.length]!
+    const leukemia = diagnosis === 'all' || diagnosis === 'aml'
+    return JSON.stringify({
+      diagnosis,
+      ...(leukemia ? { protocol: diagnosis === 'all' ? 'all_ic_bfm_2009' : 'aml_bfm_2019' } : {}),
+      block: ['Індукція', 'Консолідація', 'Підтримувальна терапія'][n % 3],
+      block_day: 1 + (n % 28),
+      risk_group: ['standard', 'medium', 'high'][n % 3],
+      weight: Math.round((12 + (n % 40)) * 10 + (n % 10)) / 10,
+      height: 85 + (n % 80),
+      central_line: n % 2 === 1,
+      ...(n % 2 === 1 ? { line_date: daysAgo(5 + (n % 9)).slice(0, 10) } : {}),
+      ...(LEAVING_TODAY.has(occupant) ? { planned_discharge: today } : {}),
+    })
+  }
   await db.transaction().execute(async (trx) => {
     const admin: UserId = newId('user')
     const password = await hashSecret(DEMO_PASSWORD)
@@ -92,21 +117,21 @@ export async function seedDemo(db: Db, now = new Date(), { history: withHistory 
         const patientId = newId('patient')
         history += 7
         await trx.insertInto('patients').values({
-          id: patientId, history_no: String(history), last_name: lastName, first_name: firstName,
-          patronymic: PATRONYMIC[occupant] ?? null, birth_date: birthDate(history), fields: '{}', created_at: at,
+          id: patientId, history_no: String(history), last_name: lastName, first_name: firstName, created_at: at,
+          fields: JSON.stringify({ ...(PATRONYMIC[occupant] ? { patronymic: PATRONYMIC[occupant] } : {}), birth_date: birthDate(history), allergies: history % 4 ? 'немає' : 'пеніцилін' }),
         }).execute()
         const admissionId = newId('admission')
         stays.push({ id: admissionId, bedId, n: history })
         await trx.insertInto('admissions').values({
           id: admissionId, patient_id: patientId, bed_id: bedId, admitted_at: withHistory ? daysAgo(1 + (history % 17), 9) : at, discharged_at: null,
-          planned_discharge_on: LEAVING_TODAY.has(occupant) ? today : null, isolation: ISOLATION.has(occupant) ? 1 : 0, fields: '{}',
+          status_id: statusId(ISOLATION.has(occupant) ? 'isolation' : LEAVING_TODAY.has(occupant) ? 'leaving' : 'treatment'), fields: stayFields(history, occupant),
         }).execute()
       }
     }
 
     for (const [name, detail, unit, stock, min, controlled] of DRUGS) {
       const drugId = newId('drug')
-      await trx.insertInto('drugs').values({ id: drugId, name, detail, unit, min_stock: min, controlled: controlled ? 1 : 0, active: 1, fields: '{}' }).execute()
+      await trx.insertInto('drugs').values({ id: drugId, name, unit, min_stock: min, controlled: controlled ? 1 : 0, active: 1, fields: JSON.stringify({ detail }) }).execute()
       await trx.insertInto('stock_movements').values({
         id: newId('movement'), drug_id: drugId, kind: 'receive', quantity: stock, batch: null, expires_on: null,
         source: 'hospital', document: null, administration_id: null, user_id: admin, created_at: withHistory ? daysAgo(20, 8) : at, fields: '{}',
@@ -117,12 +142,12 @@ export async function seedDemo(db: Db, now = new Date(), { history: withHistory 
     for (const [i, [lastName, firstName, ago]] of DISCHARGED.entries()) {
       const patientId = newId('patient')
       await trx.insertInto('patients').values({
-        id: patientId, history_no: String(1300 + i * 23), last_name: lastName, first_name: firstName, patronymic: null,
-        birth_date: birthDate(1300 + i * 23), fields: '{}', created_at: daysAgo(ago + 14),
+        id: patientId, history_no: String(1300 + i * 23), last_name: lastName, first_name: firstName,
+        fields: JSON.stringify({ birth_date: birthDate(1300 + i * 23) }), created_at: daysAgo(ago + 14),
       }).execute()
       await trx.insertInto('admissions').values({
         id: newId('admission'), patient_id: patientId, bed_id: stays[i]!.bedId, admitted_at: daysAgo(ago + 14, 9), discharged_at: daysAgo(ago, 12),
-        planned_discharge_on: null, isolation: 0, fields: '{}',
+        status_id: statusId('discharged'), fields: stayFields(1300 + i * 23, ''),
       }).execute()
     }
 

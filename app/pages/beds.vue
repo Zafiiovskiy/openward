@@ -11,7 +11,8 @@ type View = 'rooms' | 'list'
 interface BedRow { room: BoardRoom; bed: BoardBed }
 
 const auth = useAuth()
-const { discharge } = usePatientActions()
+const { statusItems } = usePatientActions()
+const { nextFor } = useStatuses()
 const view = ref<View>('rooms')
 const search = ref('')
 const selectedBedId = ref<string | null>(null)
@@ -47,22 +48,6 @@ function startTransfer(bed: BoardBed, room: BoardRoom) {
   transferOpen.value = true
 }
 
-async function startDischarge(bed: BoardBed, room: BoardRoom) {
-  const stay = stayOf(bed, room)
-  if (!stay) return
-  problem.value = ''
-  const result = await discharge(stay)
-  if (result.error) problem.value = result.error
-  if (result.done) await refresh()
-}
-
-const rowActions = (bed: BoardBed, room: BoardRoom): MenuItem[] => [
-  ...(bed.patient && auth.can('patients.view') ? [{ label: 'Картка пацієнта', select: () => navigateTo(`/patients/${bed.patient!.id}`) }] : []),
-  ...(auth.can('patients.move') ? [
-    { label: 'Перевести', select: () => startTransfer(bed, room) },
-    { label: 'Виписати', select: () => startDischarge(bed, room) },
-  ] : []),
-]
 const { data: board, error, refresh } = await useFetch('/api/board')
 
 const matches = (bed: BoardBed) => {
@@ -72,8 +57,23 @@ const matches = (bed: BoardBed) => {
 const rooms = computed(() => (board.value?.rooms ?? []).filter((room) => room.beds.some(matches)))
 const rows = computed<BedRow[]>(() => rooms.value.flatMap((room) => room.beds.filter(matches).map((bed) => ({ room, bed }))))
 
+/** What else can be done for the patient on a bed: their card, a transfer, the next statuses. */
+const rowActions = (bed: BoardBed, room: BoardRoom): MenuItem[] => {
+  const stay = stayOf(bed, room)
+  return [
+    ...(bed.patient && auth.can('patients.view') ? [{ label: 'Картка пацієнта', select: () => navigateTo(`/patients/${bed.patient!.id}`) }] : []),
+    ...(stay && auth.can('patients.move') ? [
+      { label: 'Перевести', select: () => startTransfer(bed, room) },
+      ...statusItems(stay, nextFor(bed.status?.key), async (result) => {
+        problem.value = result.error ?? ''
+        if (result.done) await refresh()
+      }),
+    ] : []),
+  ]
+}
+
 const columns = defineColumns<BedRow>([
-  { key: 'bed', label: 'Ліжко', width: '96px', value: ({ room, bed }) => `${room.name.split(' ').pop()}-${bed.number}`, class: 'text-muted' },
+  { key: 'bed', label: 'Ліжко', width: '96px', value: ({ room, bed }) => bedCode(room.name, bed.number), class: 'text-muted' },
   { key: 'patient', label: 'Пацієнт', value: ({ bed }) => bed.patient?.fullName ?? (bed.state === 'free' ? 'Вільне' : 'Закрите'), class: 'font-semibold' },
   { key: 'history', label: 'Історія', width: '110px', value: ({ bed }) => bed.patient?.historyNo },
   { key: 'state', label: 'Стан', width: '200px' },
@@ -117,7 +117,8 @@ const columns = defineColumns<BedRow>([
       min-width="640px"
     >
       <template #cell-state="{ row }">
-        <UiBadge :tone="BED_STATE_TONE[row.bed.state]">{{ BED_STATE_LABEL[row.bed.state] }}</UiBadge>
+        <UiBadge v-if="row.bed.status" :tone="row.bed.status.tone">{{ row.bed.status.label }}</UiBadge>
+        <UiBadge v-else :tone="BED_STATE_TONE[row.bed.state]">{{ BED_STATE_LABEL[row.bed.state] }}</UiBadge>
       </template>
       <template #cell-action="{ row }">
         <span class="flex items-center justify-end gap-1">
@@ -132,10 +133,8 @@ const columns = defineColumns<BedRow>([
       v-model:open="writeOffOpen"
       :bed="writeOffBed?.bed ?? null"
       :room-name="writeOffBed?.room.name ?? ''"
-      :can-move="auth.can('patients.move')"
+      :actions="writeOffBed ? rowActions(writeOffBed.bed, writeOffBed.room) : []"
       @saved="refresh()"
-      @transfer="writeOffBed && startTransfer(writeOffBed.bed, writeOffBed.room)"
-      @discharge="writeOffBed && startDischarge(writeOffBed.bed, writeOffBed.room)"
     />
     <WardAdmit v-model:open="admitOpen" :bed="admitBed" @saved="refresh()" />
     <WardTransfer v-model:open="transferOpen" :stay="transferStay" @saved="refresh()" />

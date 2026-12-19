@@ -8,6 +8,7 @@ import type { Db } from '../db/client'
 import { audit } from './audit'
 import { verifyPin } from './auth'
 import { AppError, notFound } from './errors'
+import { drugDetail, listFieldDefs } from './fields'
 
 /** Current ward stock of every drug: the sum of its ledger. */
 export async function stockByDrug(db: Db): Promise<Map<string, number>> {
@@ -20,16 +21,17 @@ export async function stockByDrug(db: Db): Promise<Map<string, number>> {
 
 /** What the write-off dialog offers: every active drug with its stock, and this stay's recent drugs. */
 export async function writeOffOptions(db: Db, admissionId: string): Promise<WriteOffOptions> {
-  const [drugs, stock, recentRows] = await Promise.all([
-    db.selectFrom('drugs').select(['id', 'name', 'detail', 'unit', 'controlled']).where('active', '=', 1).orderBy('name').execute(),
+  const [drugs, stock, recentRows, defs] = await Promise.all([
+    db.selectFrom('drugs').select(['id', 'name', 'fields', 'unit', 'controlled']).where('active', '=', 1).orderBy('name').execute(),
     stockByDrug(db),
     db.selectFrom('administrations').select('drug_id')
       .select((eb) => eb.fn.max('given_at').as('last'))
       .where('admission_id', '=', admissionId as AdmissionId)
       .groupBy('drug_id').orderBy('last', 'desc').limit(6).execute(),
+    listFieldDefs(db, 'drug'),
   ])
   return {
-    drugs: drugs.map((d) => ({ id: d.id, name: d.name, detail: d.detail, unit: d.unit, controlled: d.controlled === 1, stock: stock.get(d.id) ?? 0 })),
+    drugs: drugs.map((d) => ({ id: d.id, name: d.name, detail: drugDetail(defs, d.fields), unit: d.unit, controlled: d.controlled === 1, stock: stock.get(d.id) ?? 0 })),
     recent: recentRows.map((r) => r.drug_id),
   }
 }
@@ -88,6 +90,7 @@ function dayRange(date: string): [string, string] {
 /** The journal for one day, newest first, in the paper journal's columns. */
 export async function journalForDay(db: Db, date: string): Promise<JournalRow[]> {
   const [from, to] = dayRange(date)
+  const defs = await listFieldDefs(db, 'drug')
   const rows = await db.selectFrom('administrations as a')
     .innerJoin('admissions', 'admissions.id', 'a.admission_id')
     .innerJoin('patients', 'patients.id', 'admissions.patient_id')
@@ -99,7 +102,7 @@ export async function journalForDay(db: Db, date: string): Promise<JournalRow[]>
       'a.id', 'a.given_at', 'a.recorded_at', 'a.quantity', 'a.corrects_id', 'a.reason',
       'patients.last_name', 'patients.first_name', 'patients.history_no',
       'rooms.name as room', 'beds.number as bedNumber',
-      'drugs.name as drug', 'drugs.detail as drugDetail', 'drugs.unit', 'drugs.controlled',
+      'drugs.name as drug', 'drugs.fields as drugFields', 'drugs.unit', 'drugs.controlled',
       'users.name as signer',
     ])
     .where('a.given_at', '>=', from).where('a.given_at', '<', to)
@@ -109,7 +112,7 @@ export async function journalForDay(db: Db, date: string): Promise<JournalRow[]>
     id: r.id, givenAt: r.given_at, recordedAt: r.recorded_at,
     patientName: fullName(r.last_name, r.first_name), patientShort: shortName(r.last_name, r.first_name), historyNo: r.history_no,
     bed: `${r.room.split(' ').pop() ?? r.room}-${r.bedNumber}`,
-    drug: r.drug, drugDetail: r.drugDetail, controlled: r.controlled === 1,
+    drug: r.drug, drugDetail: drugDetail(defs, r.drugFields), controlled: r.controlled === 1,
     quantity: r.quantity, unit: r.unit, signedBy: r.signer, correctsId: r.corrects_id, reason: r.reason,
   }))
 }

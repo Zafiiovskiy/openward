@@ -16,3 +16,10 @@ export class AppError extends Error {
 export const notFound = (what: string) => new AppError(404, 'not_found', `${what} не знайдено.`)
 export const forbidden = () => new AppError(403, 'forbidden', 'У вас немає доступу до цієї дії.')
 export const unauthorized = () => new AppError(401, 'unauthorized', 'Увійдіть, щоб продовжити.')
+
+/** Several field problems at once: { errors: [{ field: 'fields.protocol', code: 'required_when', because: 'Діагноз: ГЛЛ' }] }. */
+export class ValidationError extends AppError {
+  constructor(readonly errors: { field: string | null; code: string; message: string; because?: string }[]) {
+    super(422, 'invalid_input', errors[0]?.message ?? 'Перевірте введені дані.', errors[0]?.field ?? undefined)
+  }
+}

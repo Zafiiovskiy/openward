@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { patientFields, stayInput } from '#shared/schemas/patients'
+import { formatValue, sections } from '#shared/fields/engine'
+import type { FieldDef } from '#shared/fields/types'
 import type { BoardBed } from '#shared/types/board'
 import type { PatientDetail } from '#shared/types/patients'
-import { ageYears, formatDay } from '#shared/utils/dates'
 import { pluralUk } from '#shared/utils/plural'
 import type { StayRef } from '~/composables/usePatientActions'
 
@@ -10,8 +10,8 @@ definePageMeta({ can: 'patients.view' })
 
 const route = useRoute()
 const auth = useAuth()
-const toast = useToast()
-const { discharge } = usePatientActions()
+const fieldDefs = useFieldDefs()
+const { statusItems } = usePatientActions()
 const id = computed(() => String(route.params['id']))
 // Typed explicitly: on a path built at run time Nuxt serializes branded ids into objects.
 const { data: p, error, refresh } = await useFetch<PatientDetail>(() => `/api/patients/${id.value}`)
@@ -19,21 +19,20 @@ useHead({ title: () => (p.value ? `${p.value.lastName} ${p.value.firstName}` : '
 
 const problem = ref('')
 const onWard = computed(() => Boolean(p.value?.stay && !p.value.stay.dischargedAt))
-const fullName = computed(() => (p.value ? [p.value.lastName, p.value.firstName, p.value.patronymic].filter(Boolean).join(' ') : ''))
+/** Surname, first name and, if the clinic records it, the patronymic: the full name lives here. */
+const fullName = computed(() => (p.value ? [p.value.lastName, p.value.firstName, p.value.fields['patronymic']].filter((x) => typeof x === 'string' && x).join(' ') : ''))
 const shortFull = computed(() => (p.value ? `${p.value.lastName} ${p.value.firstName}` : ''))
-const age = computed(() => (p.value?.birthDate ? ageYears(p.value.birthDate) : null))
+const listFields = (defs: FieldDef[], values: Record<string, unknown>) =>
+  defs.filter((d) => d.showInList).map((d) => formatValue(d, values as never)).filter((v) => v !== '—')
+const metaLine = computed(() => (p.value
+  ? [`Історія ${p.value.historyNo}`, ...listFields(fieldDefs.of('patient'), p.value.fields), onWard.value && p.value.stay?.bed?.label].filter(Boolean).join(', ')
+  : ''))
 const stayDays = computed(() => {
   const stay = p.value?.stay
   if (!stay) return null
   const end = stay.dischargedAt ? Date.parse(stay.dischargedAt) : Date.now()
   return Math.max(0, Math.floor((end - Date.parse(stay.admittedAt)) / 86_400_000))
 })
-const metaLine = computed(() => [
-  p.value && `Історія ${p.value.historyNo}`,
-  age.value !== null && `${age.value} ${pluralUk(age.value, ['рік', 'роки', 'років'])}`,
-  onWard.value && p.value?.stay?.bed?.label,
-].filter(Boolean).join(', '))
-const daysText = (n: number) => `${n} ${pluralUk(n, ['день', 'дні', 'днів'])}`
 
 /* ---- actions ---- */
 const writeOffOpen = ref(false)
@@ -44,78 +43,54 @@ const boardBed = computed<BoardBed | null>(() => {
   const stay = p.value?.stay
   if (!p.value || !stay?.bed || !onWard.value) return null
   return {
-    id: stay.bed.id, number: stay.bed.number, state: stay.state === 'out' ? 'occupied' : stay.state, admissionId: stay.id,
+    id: stay.bed.id, number: stay.bed.number, state: stay.status?.look ?? 'occupied', admissionId: stay.id, status: stay.status,
     patient: { id: p.value.id, shortName: `${p.value.lastName} ${p.value.firstName.charAt(0)}.`, fullName: shortFull.value, historyNo: p.value.historyNo },
   }
 })
-
-async function startDischarge() {
-  if (!stayRef.value) return
-  problem.value = ''
-  const result = await discharge(stayRef.value)
-  if (result.error) problem.value = result.error
-  if (result.done) await refresh()
-}
-
-/* ---- the person ---- */
-const editingPerson = ref(false)
-const personInitial = () => ({ lastName: p.value?.lastName ?? '', firstName: p.value?.firstName ?? '', patronymic: p.value?.patronymic ?? '', birthDate: p.value?.birthDate ?? '' })
-const person = useForm(patientFields, personInitial(), async (data) => {
-  const result = await $fetch(`/api/patients/${id.value}`, { method: 'PATCH', body: data })
-  toast.success(result.message)
-  editingPerson.value = false
-  await refresh()
-})
-const personDirty = computed(() => JSON.stringify({ ...person.values }) !== JSON.stringify(personInitial()))
-watch(editingPerson, (on) => { if (on) { Object.assign(person.values, personInitial()); person.errors.value = {}; person.formError.value = '' } })
-
-/* ---- the stay ---- */
-const editingStay = ref(false)
-const stayInitial = () => ({ plannedDischargeOn: p.value?.stay?.plannedDischargeOn ?? '', isolation: p.value?.stay?.isolation ?? false })
-const stay = useForm(stayInput, stayInitial(), async (data) => {
-  if (!p.value?.stay) return
-  const result = await $fetch(`/api/admissions/${p.value.stay.id}`, { method: 'PATCH', body: data })
-  toast.success(result.message)
-  editingStay.value = false
-  await refresh()
-})
-const stayDirty = computed(() => JSON.stringify({ ...stay.values }) !== JSON.stringify(stayInitial()))
-watch(editingStay, (on) => { if (on) { Object.assign(stay.values, stayInitial()); stay.errors.value = {}; stay.formError.value = '' } })
-const isolation = computed({ get: () => stay.values.isolation, set: (value: boolean) => { stay.values.isolation = value } })
-
-const personItems = computed(() => (p.value
-  ? [
-      { label: 'Прізвище', value: p.value.lastName },
-      { label: 'Ім’я', value: p.value.firstName },
-      { label: 'По батькові', value: p.value.patronymic },
-      { label: 'Дата народження', value: p.value.birthDate ? `${formatDay(p.value.birthDate)}, ${age.value} р.` : null },
-      { label: 'Номер історії', value: p.value.historyNo },
-    ]
+const nextStatuses = computed(() => (stayRef.value && p.value?.stay
+  ? statusItems(stayRef.value, p.value.stay.next, async (result) => {
+      problem.value = result.error ?? ''
+      if (result.done) await refresh()
+    })
   : []))
+
+/* ---- sections ---- */
+const patientSections = computed(() => {
+  const list = sections(fieldDefs.of('patient'))
+  return list.some((s) => s.title === 'Основні дані') ? list : [{ title: 'Основні дані', defs: [] }, ...list]
+})
+const staySections = computed(() => {
+  const list = sections(fieldDefs.of('admission'))
+  return list.some((s) => s.title === 'Перебування') ? list : [{ title: 'Перебування', defs: [] }, ...list]
+})
 const stayItems = computed(() => {
   const s = p.value?.stay
   if (!s) return []
   return [
     { label: 'Ліжко', value: s.bed?.label },
-    { label: 'Прийнято', value: formatDate(s.admittedAt), note: stayDays.value !== null ? daysText(stayDays.value) : undefined },
-    s.dischargedAt
-      ? { label: 'Виписано', value: formatDate(s.dischargedAt) }
-      : { label: 'Планова виписка', value: s.plannedDischargeOn ? formatDay(s.plannedDischargeOn) : null },
-    { label: 'Ізоляція', value: s.isolation ? 'так' : 'ні' },
+    { label: 'Прийнято', value: formatDate(s.admittedAt), note: stayDays.value !== null ? `${stayDays.value} ${pluralUk(stayDays.value, ['день', 'дні', 'днів'])}` : undefined },
+    ...(s.dischargedAt ? [{ label: 'Завершено', value: formatDate(s.dischargedAt) }] : []),
+    { label: 'Статус', value: s.status?.label },
   ]
 })
+const hasCustom = computed(() => fieldDefs.of('patient').length + fieldDefs.of('admission').length > 0)
+
+const savePatient = (body: { columns: Record<string, string>; fields: Record<string, unknown> }) =>
+  $fetch<{ message: string }>(`/api/patients/${id.value}`, { method: 'PATCH', body: { ...body.columns, fields: body.fields } }).then(async (r) => { await refresh(); return r })
+const saveStay = (body: { fields: Record<string, unknown> }) =>
+  $fetch<{ message: string }>(`/api/admissions/${p.value!.stay!.id}`, { method: 'PATCH', body: { fields: body.fields } }).then(async (r) => { await refresh(); return r })
 </script>
 
 <template>
   <AppPage :title="fullName || 'Пацієнт'" :back="{ to: '/patients', label: 'Пацієнти' }">
     <template v-if="p" #subtitle>
       <span>{{ metaLine }}</span>
-      <UiBadge v-if="p.stay && p.stay.state !== 'occupied'" :tone="PATIENT_STATE_TONE[p.stay.state]">{{ PATIENT_STATE_LABEL[p.stay.state] }}</UiBadge>
+      <UiBadge v-if="p.stay?.status && !p.stay.status.initial" :tone="p.stay.status.tone">{{ p.stay.status.label }}</UiBadge>
     </template>
     <template v-if="p" #actions>
       <div v-if="onWard" class="flex flex-wrap gap-3">
         <UiButton v-if="auth.can('patients.move')" class="h-12" @click="transferOpen = true">Перевести</UiButton>
-        <UiButton v-if="auth.can('patients.move')" class="h-12" @click="startDischarge">Виписати</UiButton>
+        <UiMenu v-if="auth.can('patients.move') && nextStatuses.length" text="Змінити статус" :label="`Змінити статус: ${shortFull}`" :items="nextStatuses" />
         <UiButton v-if="auth.can('administrations.write')" variant="primary" class="h-12" @click="writeOffOpen = true">Списати препарат</UiButton>
       </div>
       <UiButton v-else-if="auth.can('patients.move')" variant="primary" class="h-12" @click="admitOpen = true">Прийняти знову</UiButton>
@@ -127,57 +102,41 @@ const stayItems = computed(() => {
       <UiAlert v-if="problem">{{ problem }}</UiAlert>
       <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(300px,380px)]">
         <div class="flex min-w-0 flex-col gap-5">
-          <UiEditableSection
-            v-model:editing="editingPerson"
-            title="Основні дані"
+          <FieldsSection
+            v-for="s in patientSections"
+            :key="`p-${s.title}`"
+            :title="s.title"
+            :defs="s.defs"
+            :values="p.fields"
+            :columns="s.title === 'Основні дані' ? [{ key: 'lastName', label: 'Прізвище', value: p.lastName }, { key: 'firstName', label: 'Ім’я', value: p.firstName }] : []"
+            :readonly="s.title === 'Основні дані' ? [{ label: 'Номер історії', value: p.historyNo }] : []"
             :can-edit="auth.can('patients.edit')"
-            :pending="person.pending.value"
-            :error="person.formError.value"
-            :dirty="personDirty"
-            @submit="person.submit"
+            :save="savePatient"
           >
-            <UiDetails :items="personItems" />
-            <template #edit>
-              <div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
-                <UiField v-slot="f" label="Прізвище" :error="person.errors.value['lastName']">
-                  <UiInput :id="f.id" v-model="person.values.lastName" :invalid="f.invalid" :aria-describedby="f.describedBy" />
-                </UiField>
-                <UiField v-slot="f" label="Ім’я" :error="person.errors.value['firstName']">
-                  <UiInput :id="f.id" v-model="person.values.firstName" :invalid="f.invalid" :aria-describedby="f.describedBy" />
-                </UiField>
-                <UiField v-slot="f" label="По батькові" optional :error="person.errors.value['patronymic']">
-                  <UiInput :id="f.id" v-model="person.values.patronymic" :invalid="f.invalid" :aria-describedby="f.describedBy" />
-                </UiField>
-                <UiField v-slot="f" label="Дата народження" optional :error="person.errors.value['birthDate']">
-                  <UiInput :id="f.id" v-model="person.values.birthDate" type="date" :invalid="f.invalid" :aria-describedby="f.describedBy" />
-                </UiField>
-              </div>
-              <p class="text-[13px] leading-[18px] text-muted">Номер історії не змінюється. Ліжко змінюється переведенням.</p>
+            <template v-if="s.title === 'Основні дані'" #note>
+              <p class="text-[13px] leading-[18px] text-muted">Номер історії не змінюється.</p>
             </template>
-          </UiEditableSection>
+          </FieldsSection>
 
-          <UiEditableSection
-            v-if="p.stay"
-            v-model:editing="editingStay"
-            :title="onWard ? 'Перебування' : 'Останнє перебування'"
-            :can-edit="onWard && auth.can('patients.move')"
-            :pending="stay.pending.value"
-            :error="stay.formError.value"
-            :dirty="stayDirty"
-            @submit="stay.submit"
-          >
-            <UiDetails :items="stayItems" />
-            <template #edit>
-              <UiField v-slot="f" label="Планова виписка" optional help="У день виписки ліжко на дошці буде позначене «виписка сьогодні»." :error="stay.errors.value['plannedDischargeOn']">
-                <UiInput :id="f.id" v-model="stay.values.plannedDischargeOn" type="date" class="max-w-56" :invalid="f.invalid" :aria-describedby="f.describedBy" />
-              </UiField>
-              <UiCheckbox v-model="isolation" label="Ізоляція" />
-            </template>
-          </UiEditableSection>
+          <template v-if="p.stay">
+            <FieldsSection
+              v-for="s in staySections"
+              :key="`a-${s.title}`"
+              :title="s.title === 'Перебування' && !onWard ? 'Останнє перебування' : s.title"
+              :defs="s.defs"
+              :values="p.stay.fields"
+              :readonly="s.title === 'Перебування' ? stayItems : []"
+              :can-edit="onWard && auth.can('patients.edit')"
+              :save="saveStay"
+            />
+          </template>
 
-          <section class="rounded-2xl border border-dashed border-line-strong px-5 py-5 sm:px-6">
-            <h2 class="text-xl leading-7 font-semibold">Додаткові поля</h2>
-            <p class="mt-1 max-w-[60ch] text-muted">Діагноз, вага, алергії та інші поля відділення з’являться тут, коли їх налаштують.</p>
+          <section v-if="!hasCustom" class="rounded-2xl border border-dashed border-line-strong px-5 py-5 sm:px-6">
+            <h2 class="text-xl leading-7 font-semibold">Поля відділення</h2>
+            <p class="mt-1 max-w-[60ch] text-muted">
+              Діагноз, вага, алергії та інші поля з’являться тут, коли їх налаштують.
+              <NuxtLink v-if="auth.can('fields.manage')" to="/settings/fields" class="font-medium text-bp">Налаштувати поля</NuxtLink>
+            </p>
           </section>
         </div>
 

@@ -88,14 +88,14 @@ Administration ──1:1── StockMovement (write_off)
 Drug ──< StockMovement (received, write_off, return, correction)
 ```
 
-Columns are kept only for what code depends on: joins, constraints, totals and the journal. Everything else is a custom field.
+Only ids, foreign keys and identifiers are columns (plus the times and quantities the journal and stock are built on). Everything else is a custom field, set up per clinic from a template and changed in Settings › Поля.
 
 | Object | Core columns | Custom field examples |
 |---|---|---|
 | Ward, Room, Bed | id, parent, name, sort order, active, layout | isolation room, oxygen, bed type |
-| Patient | id, history number, name, date of birth | parent's phone, allergies, blood group |
-| Admission | id, patient, bed, admitted at, discharged at | diagnosis, protocol, block day, central line |
-| Drug | id, name, unit, minimum stock, active | form, strength, opioid flag, source |
+| Patient | id, history number, surname, first name | patronymic, date of birth, age (computed), parent's phone, allergies |
+| Admission | id, patient, bed, status, admitted at, discharged at | planned discharge, diagnosis, protocol, block day, weight, central line |
+| Drug | id, name, unit, minimum stock, controlled, active | dosage and form, source |
 | Administration | id, admission, bed (copied), drug, quantity, unit, given at, recorded at, given by, recorded by, corrects | batch, source of the dose, comment |
 | StockMovement | id, drug, quantity, type, administration, user, time | batch, supplier, comment |
 
@@ -117,23 +117,34 @@ Columns are kept only for what code depends on: joins, constraints, totals and t
 Admins and agents add fields to patient, admission, bed, room, drug and stock movement records, without migrations.
 
 ```ts
+// shared/fields/types.ts
 type FieldDef = {
   key: string                    // snake_case, never changes
-  object: 'patient' | 'admission' | 'bed' | 'room' | 'drug' | 'movement'
-  label: { uk: string; en?: string }
-  help?: { uk: string; en?: string }
-  type: 'text' | 'longtext' | 'number' | 'boolean' | 'date' | 'datetime'
-      | 'select' | 'multiselect' | 'reference'
-  options?: { value: string; label: { uk: string; en?: string }; archived?: boolean }[]
-  rules?: { min?: number; max?: number; minLength?: number; maxLength?: number
-            pattern?: string; integer?: boolean }
-  requiredWhen?: Condition | true
-  visibleWhen?: Condition
-  sensitivity: 'normal' | 'personal'
-  indexed?: boolean
-  archivedAt?: string
+  object: 'patient' | 'admission' | 'drug'
+  label: string
+  help: string | null
+  type: 'text' | 'longtext' | 'number' | 'boolean' | 'date' | 'select' | 'multiselect' | 'computed'
+  options: { value: string; label: string; archived?: boolean }[]
+  rules: { min?; max?; integer?; unit?; maxLength?; notFuture? }
+  required: boolean
+  requiredWhen: Condition | null
+  visibleWhen: Condition | null
+  compute: { fn: 'age_years' | 'bsa_m2' | 'days_since'; from: string[] } | null
+  section: string                // block on the record's page
+  showInList: boolean            // column in the patients list, or line under a drug's name
+  askOnAdmit: boolean            // in the admission dialog (required fields always are)
+  personal: boolean              // never sent to AI-tool tokens or written to logs
+  archived: boolean
 }
 ```
+
+### Stay statuses
+
+A stay moves through statuses the clinic configures, like a booking's: each has a label, a colour, how the bed looks on the board (normal, isolation, hatched), the statuses that may follow it, and whether it ends the stay (discharge, transfer out). Exactly one is the starting status. Changing status is checked against the allowed next steps; an ending status closes the stay and frees the bed.
+
+### Templates
+
+A clinic starts from a template (chosen at first setup, or applied later in Settings): fields and statuses for a kind of ward. Applying adds only what is missing, matched by key. Templates are data in `server/services/templates.ts`; a new specialty is a new entry, not new code.
 
 ### Conditions
 
@@ -152,7 +163,8 @@ A small JSON language, never code, evaluated the same way in the browser and on 
 
 ### Storage and changes
 
-- Each table has a `fields` JSON column. No EAV table.
+- Each table has a `fields` JSON column; definitions live in `field_defs`, statuses in `statuses`. No EAV table.
+- A field nobody filled in is stored as null, so a "no" is always someone's answer.
 - Fields marked `indexed` get an expression index on `json_extract(fields, '$.key')`.
 - Keys and types never change. To change a type, create a new field and archive the old one.
 - Options are archived, not deleted.
@@ -247,7 +259,7 @@ The 3-2-1-1-0 rule, scaled to one ward:
 - **`npm run seed`:** a realistic fake ward with rooms, beds, fake patients, drugs and a month of write-offs. No real data in fixtures, ever.
 - **The dev server exposes `/mcp`,** so Claude Code can call the tools it builds.
 - **Playwright** for the flows that must never break: a write-off and the monthly report.
-- **Code rules:** writes go only through `services/`; migrations only add; nothing that is summed or appears in the journal becomes a custom field; `personal` fields never appear in logs.
+- **Code rules:** writes go only through `services/`; migrations only add; only ids, foreign keys and identifiers are columns; `personal` fields never appear in logs.
 
 ## 11. Scope of the first version
 
@@ -272,6 +284,6 @@ Next:
 1. **Can the electronic journal replace the paper one?** The paper journal has a signature on every line, and opioid journals are often legally required on paper. If paper stays, the first version prints the journal in its current format.
 2. **Test data in the online phase.** Proposed: made-up or initials-only patients until the system runs on the hospital server.
 3. **"Flows":** forms and layouts only, or automations too? Automations are left out of the first version.
-4. **Who edits custom fields:** only admins through API and MCP, or also the head nurse in the UI?
+4. **Who edits custom fields:** admins (permission `fields.manage`) in Settings and through the API. Giving it to the head nurse is one extra permission.
 5. **Licence:** MIT or AGPL.
 6. **Labels in Ukrainian and English from the start.** Proposed: yes.

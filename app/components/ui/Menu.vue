@@ -1,16 +1,26 @@
 <script setup lang="ts">
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
-import { Ellipsis } from 'lucide-vue-next'
+import { ChevronDown, Ellipsis } from 'lucide-vue-next'
 
 import type { MenuItem } from '~/utils/menu'
 
-/** A "…" button with actions: the row menu in tables. */
-defineProps<{ label: string; items: MenuItem[] }>()
+/**
+ * A list of actions behind one button: "…" for row menus, or a text button (`text`) such as
+ * "Змінити статус". Destructive items are red and confirmed by the caller with useConfirm.
+ */
+defineProps<{ label: string; items: MenuItem[]; text?: string }>()
 </script>
 
 <template>
   <DropdownMenuRoot>
-    <DropdownMenuTrigger :aria-label="label" class="relative z-10 grid size-10 place-items-center rounded-lg text-muted hover:bg-sheet hover:text-ink">
+    <DropdownMenuTrigger
+      v-if="text"
+      :aria-label="label"
+      class="relative z-10 inline-flex h-12 items-center gap-2 rounded-lg border border-line-strong bg-paper px-4 font-semibold hover:bg-sheet"
+    >
+      {{ text }}<ChevronDown :size="18" :stroke-width="1.75" aria-hidden="true" />
+    </DropdownMenuTrigger>
+    <DropdownMenuTrigger v-else :aria-label="label" class="relative z-10 grid size-10 place-items-center rounded-lg text-muted hover:bg-sheet hover:text-ink">
       <Ellipsis :size="20" :stroke-width="1.75" aria-hidden="true" />
     </DropdownMenuTrigger>
     <DropdownMenuPortal>

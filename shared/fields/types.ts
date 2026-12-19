@@ -1,0 +1,104 @@
+import type { FieldDefId, StatusId } from '../ids'
+
+/**
+ * Custom fields: what a clinic records about patients, stays and drugs, configured
+ * per clinic (Settings › Поля, templates, or the API) rather than written into the code.
+ * Only ids, foreign keys and identifiers are columns; everything else is a field.
+ */
+export const FIELD_OBJECTS = ['patient', 'admission', 'drug'] as const
+export type FieldObject = (typeof FIELD_OBJECTS)[number]
+export const FIELD_OBJECT_LABEL: Record<FieldObject, string> = { patient: 'Пацієнт', admission: 'Перебування', drug: 'Препарат' }
+
+export const FIELD_TYPES = ['text', 'longtext', 'number', 'boolean', 'date', 'select', 'multiselect', 'computed'] as const
+export type FieldType = (typeof FIELD_TYPES)[number]
+export const FIELD_TYPE_LABEL: Record<FieldType, string> = {
+  text: 'Текст', longtext: 'Довгий текст', number: 'Число', boolean: 'Так / ні', date: 'Дата',
+  select: 'Один зі списку', multiselect: 'Кілька зі списку', computed: 'Обчислюється',
+}
+
+/** What can be stored in a field. Dates are YYYY-MM-DD. */
+export type FieldValue = string | number | boolean | string[] | null
+export type FieldValues = Record<string, FieldValue>
+
+export interface FieldOption { value: string; label: string; archived?: boolean }
+
+export interface FieldRules {
+  min?: number
+  max?: number
+  integer?: boolean
+  /** Shown after a number: "кг", "см". */
+  unit?: string
+  maxLength?: number
+  /** For dates: not later than today. */
+  notFuture?: boolean
+}
+
+export const COMPUTE_FNS = ['age_years', 'bsa_m2', 'days_since'] as const
+export type ComputeFn = (typeof COMPUTE_FNS)[number]
+export const COMPUTE_LABEL: Record<ComputeFn, string> = {
+  age_years: 'Вік у роках (з дати)',
+  bsa_m2: 'Площа тіла, м² (з ваги в кг і зросту в см)',
+  days_since: 'Днів від дати',
+}
+export interface Compute { fn: ComputeFn; from: string[] }
+
+/** Operators of the condition language. A leaf has a field and exactly one operator. */
+export const CONDITION_OPS = ['eq', 'neq', 'in', 'notIn', 'gt', 'gte', 'lt', 'lte', 'empty', 'notEmpty'] as const
+export type ConditionOp = (typeof CONDITION_OPS)[number]
+export type ConditionLeaf = { field: string } & { [K in ConditionOp]?: K extends 'empty' | 'notEmpty' ? true : K extends 'in' | 'notIn' ? (string | number | boolean)[] : string | number | boolean }
+export type Condition = ConditionLeaf | { all: Condition[] } | { any: Condition[] } | { not: Condition }
+
+export interface FieldDef {
+  id: FieldDefId
+  object: FieldObject
+  key: string
+  label: string
+  help: string | null
+  type: FieldType
+  options: FieldOption[]
+  rules: FieldRules
+  required: boolean
+  requiredWhen: Condition | null
+  visibleWhen: Condition | null
+  compute: Compute | null
+  /** The block it belongs to on the record's page, e.g. "Лікування". */
+  section: string
+  sort: number
+  showInList: boolean
+  askOnAdmit: boolean
+  /** Personal data: never sent to tokens used with AI tools, never written to logs. */
+  personal: boolean
+  archived: boolean
+}
+
+/** A field problem, for people and agents: which field, what code, why. */
+export interface FieldError { field: string; code: string; message: string; because?: string }
+
+/* ---------- stay statuses ---------- */
+
+/** How a bed looks on the board while its stay has this status. */
+export const BED_LOOKS = ['occupied', 'isolation', 'leaving'] as const
+export type BedLook = (typeof BED_LOOKS)[number]
+export const BED_LOOK_LABEL: Record<BedLook, string> = { occupied: 'Звичайне', isolation: 'Ізоляція (жовта рамка)', leaving: 'Штрихування' }
+
+export const STATUS_TONES = ['neutral', 'ballpoint', 'marigold', 'danger'] as const
+export type StatusTone = (typeof STATUS_TONES)[number]
+export const STATUS_TONE_LABEL: Record<StatusTone, string> = { neutral: 'Сірий', ballpoint: 'Синій', marigold: 'Жовтий', danger: 'Червоний' }
+
+/** A stay's status with the statuses it may move to next, like a booking's. */
+export interface StayStatus {
+  id: StatusId
+  key: string
+  label: string
+  tone: StatusTone
+  look: BedLook
+  /** Moving here ends the stay (discharge, transfer to another hospital…) and frees the bed. */
+  endsStay: boolean
+  /** The status a new stay starts in. Exactly one. */
+  initial: boolean
+  next: string[]
+  sort: number
+  archived: boolean
+}
+
+export type StatusBrief = Pick<StayStatus, 'key' | 'label' | 'tone' | 'look' | 'endsStay' | 'initial'>

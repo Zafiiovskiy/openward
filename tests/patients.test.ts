@@ -1,17 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { localDate } from '#shared/utils/dates'
 import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
 import { login } from '../server/services/auth'
 import { getBoard } from '../server/services/board'
-import { admit, discharge, findByHistory, freeBeds, getPatient, listPatients, transfer, updatePatient, updateStay } from '../server/services/patients'
+import { admit, changeStatus, findByHistory, freeBeds, getPatient, listPatients, transfer, updatePatient, updateStay } from '../server/services/patients'
 import { freshDb } from './helpers'
 
 describe('patients', () => {
   let db: Db
   let nurse: Awaited<ReturnType<typeof login>>['user']
-  const today = localDate()
-  const person = { lastName: 'Вигаданий', firstName: 'Тестовий', patronymic: null, birthDate: '2018-05-01' }
+  const person = { lastName: 'Вигаданий', firstName: 'Тестовий', fields: { birth_date: '2018-05-01' }, stayFields: { diagnosis: 'nbl' } }
 
   beforeEach(async () => {
     db = await freshDb()
@@ -19,53 +17,69 @@ describe('patients', () => {
     nurse = (await login(db, { login: 'petrenko.o', password: DEMO_PASSWORD }, null)).user
   })
 
-  it('admits to a free bed and the board shows it', async () => {
+  it('admits to a free bed in the starting status and the board shows it', async () => {
     const [bed] = await freeBeds(db)
-    const result = await admit(db, nurse, { ...person, bedId: bed!.id, historyNo: 'T-1', isolation: false })
+    const result = await admit(db, nurse, { ...person, bedId: bed!.id, historyNo: 'T-1' })
     expect(result.message).toBe(`Прийнято: Вигаданий Т., ${bed!.label}`)
-    const board = await getBoard(db, today)
-    const shown = board.rooms.flatMap((r) => r.beds).find((b) => b.id === bed!.id)
-    expect(shown?.patient?.historyNo).toBe('T-1')
-    expect((await freeBeds(db)).some((b) => b.id === bed!.id)).toBe(false)
+    const shown = (await getBoard(db)).rooms.flatMap((r) => r.beds).find((b) => b.id === bed!.id)
+    expect(shown).toMatchObject({ state: 'occupied', patient: { historyNo: 'T-1' }, status: { key: 'treatment' } })
+  })
+
+  it('checks the clinic fields on admission, with the reason for conditional ones', async () => {
+    const [bed] = await freeBeds(db)
+    await expect(admit(db, nurse, { ...person, stayFields: {}, bedId: bed!.id, historyNo: 'T-2' })).rejects.toMatchObject({ errors: [{ field: 'stayFields.diagnosis', code: 'required' }] })
+    await expect(admit(db, nurse, { ...person, stayFields: { diagnosis: 'all' }, bedId: bed!.id, historyNo: 'T-2' }))
+      .rejects.toMatchObject({ errors: [{ field: 'stayFields.protocol', code: 'required_when', because: 'Діагноз: ГЛЛ, гострий лімфобластний лейкоз або ГМЛ, гострий мієлоїдний лейкоз' }] })
+    await expect(admit(db, nurse, { ...person, fields: { birth_date: '2999-01-01' }, bedId: bed!.id, historyNo: 'T-2' })).rejects.toMatchObject({ errors: [{ field: 'fields.birth_date', code: 'future' }] })
   })
 
   it('refuses a taken bed and someone already on the ward', async () => {
     const taken = await db.selectFrom('admissions').innerJoin('patients', 'patients.id', 'admissions.patient_id')
       .select(['admissions.bed_id', 'patients.history_no']).where('discharged_at', 'is', null).executeTakeFirstOrThrow()
-    await expect(admit(db, nurse, { ...person, bedId: taken.bed_id, historyNo: 'T-2', isolation: false })).rejects.toMatchObject({ code: 'bed_taken', field: 'bedId' })
+    await expect(admit(db, nurse, { ...person, bedId: taken.bed_id, historyNo: 'T-3' })).rejects.toMatchObject({ code: 'bed_taken', field: 'bedId' })
     const [free] = await freeBeds(db)
-    await expect(admit(db, nurse, { ...person, bedId: free!.id, historyNo: taken.history_no, isolation: false })).rejects.toMatchObject({ code: 'already_admitted', field: 'historyNo' })
+    await expect(admit(db, nurse, { ...person, bedId: free!.id, historyNo: taken.history_no })).rejects.toMatchObject({ code: 'already_admitted', field: 'historyNo' })
   })
 
-  it('transfers, discharges and re-admits by history number, keeping the path', async () => {
+  it('moves through statuses only along allowed steps; an ending status discharges', async () => {
+    const [bed] = await freeBeds(db)
+    const { admissionId, patientId } = await admit(db, nurse, { ...person, bedId: bed!.id, historyNo: 'T-4' })
+    await changeStatus(db, nurse, admissionId, 'leaving')
+    await expect(changeStatus(db, nurse, admissionId, 'isolation')).rejects.toMatchObject({ code: 'transition_not_allowed' })
+    const done = await changeStatus(db, nurse, admissionId, 'discharged')
+    expect(done.message).toBe('Виписано: Вигаданий Т.')
+    expect((await freeBeds(db)).some((b) => b.id === bed!.id)).toBe(true)
+    expect((await listPatients(db, 'out')).find((p) => p.id === patientId)?.status?.key).toBe('discharged')
+    await expect(changeStatus(db, nurse, admissionId, 'treatment')).rejects.toMatchObject({ code: 'not_admitted' })
+  })
+
+  it('transfers and re-admits by history number, keeping the path and the changes', async () => {
     const [a, b] = await freeBeds(db)
-    const { patientId, admissionId } = await admit(db, nurse, { ...person, bedId: a!.id, historyNo: 'T-3', isolation: false })
+    const { patientId, admissionId } = await admit(db, nurse, { ...person, bedId: a!.id, historyNo: 'T-5' })
     await transfer(db, nurse, admissionId, b!.id)
     await expect(transfer(db, nurse, admissionId, b!.id)).rejects.toMatchObject({ code: 'same_bed' })
-    await discharge(db, nurse, admissionId)
-    await expect(discharge(db, nurse, admissionId)).rejects.toMatchObject({ code: 'not_admitted' })
-    expect((await listPatients(db, 'out', today)).map((p) => p.id)).toContain(patientId)
+    await changeStatus(db, nurse, admissionId, 'discharged')
 
-    expect(await findByHistory(db, 'T-3')).toMatchObject({ lastName: 'Вигаданий', bed: null })
-    const again = await admit(db, nurse, { ...person, firstName: 'Змінений', bedId: a!.id, historyNo: 'T-3', isolation: false })
+    expect(await findByHistory(db, 'T-5')).toMatchObject({ lastName: 'Вигаданий', bed: null, fields: { birth_date: '2018-05-01' } })
+    const again = await admit(db, nurse, { ...person, firstName: 'Змінений', bedId: a!.id, historyNo: 'T-5' })
     expect(again.patientId).toBe(patientId)
 
-    const detail = await getPatient(db, patientId, today)
+    const detail = await getPatient(db, patientId)
     expect(detail.firstName).toBe('Змінений')
     expect(detail.events.map((e) => e.text)).toEqual([`Прийнято: ${a!.label}`, `Переведено: ${b!.label}`, 'Виписано', `Прийнято: ${a!.label}`])
     expect(detail.changes.some((c) => c.text === 'Ім’я: Тестовий → Змінений')).toBe(true)
-    await expect(db.deleteFrom('transfers').execute()).rejects.toThrow(/append-only/)
+    expect(detail.stay?.next.map((s) => s.key)).toEqual(['isolation', 'leaving', 'discharged', 'transferred_out'])
   })
 
-  it('records edits to the person and the stay', async () => {
+  it('saves one section of fields at a time and words the changes with field labels', async () => {
     const [bed] = await freeBeds(db)
-    const { patientId, admissionId } = await admit(db, nurse, { ...person, bedId: bed!.id, historyNo: 'T-4', isolation: false })
-    await updatePatient(db, nurse, patientId, { ...person, birthDate: '2018-06-01' })
-    await updateStay(db, nurse, admissionId, { plannedDischargeOn: today, isolation: true })
-    const detail = await getPatient(db, patientId, today)
-    expect(detail.stay).toMatchObject({ isolation: true, plannedDischargeOn: today, state: 'isolation' })
-    expect(detail.changes.map((c) => c.text)).toEqual(expect.arrayContaining(['Дата народження: 01.05.2018 → 01.06.2018', 'Ізоляція: ні → так']))
-    const row = (await listPatients(db, 'in', today)).find((p) => p.id === patientId)
-    expect(row?.state).toBe('isolation')
+    const { patientId, admissionId } = await admit(db, nurse, { ...person, bedId: bed!.id, historyNo: 'T-6' })
+    await updatePatient(db, nurse, patientId, { fields: { birth_date: '2018-06-01' } })
+    await updateStay(db, nurse, admissionId, { fields: { weight: '27,4', central_line: true } })
+    await expect(updateStay(db, nurse, admissionId, { fields: { weight: 900 } })).rejects.toMatchObject({ errors: [{ field: 'fields.weight', code: 'max' }] })
+    const detail = await getPatient(db, patientId)
+    expect(detail.fields['birth_date']).toBe('2018-06-01')
+    expect(detail.stay?.fields).toMatchObject({ diagnosis: 'nbl', weight: 27.4, central_line: true })
+    expect(detail.changes.map((c) => c.text)).toEqual(expect.arrayContaining(['Дата народження: 01.05.2018 → 01.06.2018', 'Вага: — → 27,4 кг', 'Центральний катетер: — → так']))
   })
 })

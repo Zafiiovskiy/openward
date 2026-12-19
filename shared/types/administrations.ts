@@ -1,6 +1,7 @@
 export interface WriteOffDrug {
   id: string
   name: string
+  /** The drug's list fields (e.g. dosage and form), joined. */
   detail: string
   unit: string
   stock: number

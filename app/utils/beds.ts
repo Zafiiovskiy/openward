@@ -19,7 +19,5 @@ export const BED_STATE_TONE: Record<BedState, Tone> = {
   closed: 'neutral',
 }
 
-/** A patient's state: a bed state while on the ward, or gone home. */
-export type PatientState = BedState | 'out'
-export const PATIENT_STATE_LABEL: Record<PatientState, string> = { ...BED_STATE_LABEL, out: 'виписано' }
-export const PATIENT_STATE_TONE: Record<PatientState, Tone> = { ...BED_STATE_TONE, out: 'neutral' }
+/** Text colour for a status's words, by its tone. */
+export const TONE_TEXT: Record<Tone, string> = { neutral: 'text-muted', ballpoint: 'text-bp', marigold: 'text-mari-ink', danger: 'text-danger' }

@@ -1,22 +1,39 @@
 <script setup lang="ts">
+import { validateFields } from '#shared/fields/engine'
+import type { FieldDef } from '#shared/fields/types'
 import { admitInput } from '#shared/schemas/patients'
 import type { BedRef, KnownPatient } from '#shared/types/patients'
 
 /**
  * Admit a patient to a free bed. The history number comes first: if it is already on file,
  * the person's details are filled in from their record and the stay is a re-admission.
+ * Below the name come the clinic's fields asked on admission (and every required one).
  */
 const open = defineModel<boolean>('open', { required: true })
 const { bed = null, historyNo = '' } = defineProps<{ bed?: BedRef | null; historyNo?: string }>()
 const emit = defineEmits<{ saved: [patientId: string] }>()
 const toast = useToast()
+const fieldDefs = useFieldDefs()
+
+const asked = (d: FieldDef) => d.type !== 'computed' && (d.askOnAdmit || d.required || Boolean(d.requiredWhen))
+const patientDefs = computed(() => fieldDefs.of('patient').filter(asked))
+const stayDefs = computed(() => fieldDefs.of('admission').filter(asked))
 
 const beds = ref<BedRef[]>([])
 /** The record found by history number (dates and ids arrive as plain JSON). */
-type Found = Pick<KnownPatient, 'lastName' | 'firstName' | 'patronymic' | 'birthDate'> & { bed: { label: string } | null }
+type Found = Pick<KnownPatient, 'lastName' | 'firstName' | 'fields'> & { bed: { label: string } | null }
 const known = ref<Found | null>(null)
-const blank = () => ({ bedId: '', historyNo: '', lastName: '', firstName: '', patronymic: '', birthDate: '', isolation: false })
-const { values, errors, formError, pending, submit } = useForm(admitInput, blank(), async (data) => {
+const blank = () => ({ bedId: '', historyNo: '', lastName: '', firstName: '', fields: {} as Record<string, unknown>, stayFields: {} as Record<string, unknown> })
+
+// The shared schema plus the clinic's fields, checked by the same engine as the server.
+const schema = admitInput.superRefine((input, ctx) => {
+  const only = (defs: FieldDef[]) => new Set(defs.map((d) => d.key))
+  for (const [path, defs, values] of [['fields', patientDefs.value, input.fields], ['stayFields', stayDefs.value, input.stayFields]] as const) {
+    const all = path === 'fields' ? fieldDefs.of('patient') : fieldDefs.of('admission')
+    for (const e of validateFields(all, values, { path, only: only(defs) }).errors) ctx.addIssue({ code: 'custom', path: e.field.split('.'), message: e.message })
+  }
+})
+const { values, errors, formError, pending, submit } = useForm(schema, blank(), async (data) => {
   const result = await $fetch('/api/admissions', { method: 'POST', body: data })
   toast.success(result.message)
   open.value = false
@@ -34,21 +51,21 @@ watch(open, async (isOpen) => {
   if (historyNo) await lookup()
 })
 
-const isolation = computed({ get: () => values.isolation ?? false, set: (value: boolean) => { values.isolation = value } })
 const bedOptions = computed(() => [{ value: '', label: 'Оберіть ліжко' }, ...beds.value.map((b) => ({ value: b.id as string, label: b.label }))])
+const patientFields = computed({ get: () => values.fields as Record<string, unknown>, set: (v) => { values.fields = v } })
+const stayFields = computed({ get: () => values.stayFields as Record<string, unknown>, set: (v) => { values.stayFields = v } })
 
 async function lookup() {
   const number = String(values.historyNo ?? '').trim()
-  delete errors.value['historyNo']
   if (!number) { known.value = null; return }
   const { patient } = await $fetch(`/api/history-numbers/${encodeURIComponent(number)}`).catch(() => ({ patient: null }))
   known.value = patient
   if (!patient) return
   if (patient.bed) {
-    errors.value['historyNo'] = `${patient.lastName} ${patient.firstName} уже лежить: ${patient.bed.label}.`
+    errors.value = { ...errors.value, historyNo: `${patient.lastName} ${patient.firstName} уже лежить: ${patient.bed.label}.` }
     return
   }
-  Object.assign(values, { lastName: patient.lastName, firstName: patient.firstName, patronymic: patient.patronymic ?? '', birthDate: patient.birthDate ?? '' })
+  Object.assign(values, { lastName: patient.lastName, firstName: patient.firstName, fields: { ...patient.fields } })
 }
 </script>
 
@@ -80,13 +97,11 @@ async function lookup() {
       <UiField v-slot="f" label="Ім’я" :error="errors['firstName']">
         <UiInput :id="f.id" v-model="values.firstName" autocomplete="off" :invalid="f.invalid" :aria-describedby="f.describedBy" />
       </UiField>
-      <UiField v-slot="f" label="По батькові" optional :error="errors['patronymic']">
-        <UiInput :id="f.id" v-model="values.patronymic" autocomplete="off" :invalid="f.invalid" :aria-describedby="f.describedBy" />
-      </UiField>
-      <UiField v-slot="f" label="Дата народження" optional :error="errors['birthDate']">
-        <UiInput :id="f.id" v-model="values.birthDate" type="date" :invalid="f.invalid" :aria-describedby="f.describedBy" />
-      </UiField>
     </div>
-    <UiCheckbox v-model="isolation" label="Ізоляція" help="Ліжко на дошці буде позначене як ізоляція." />
+    <FieldsForm v-model="patientFields" :defs="patientDefs" :errors="errors" path="fields" />
+    <template v-if="stayDefs.length">
+      <h3 class="border-t border-line pt-4 text-[15px] font-semibold">Перебування</h3>
+      <FieldsForm v-model="stayFields" :defs="stayDefs" :errors="errors" path="stayFields" />
+    </template>
   </UiFormDialog>
 </template>

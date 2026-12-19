@@ -1,6 +1,6 @@
 import type { Generated } from 'kysely'
 import type {
-  AdministrationId, AdmissionId, BedId, DrugId, InviteId, MovementId, PatientId, RoomId, TransferId, UserId, WardId,
+  AdministrationId, AdmissionId, BedId, DrugId, FieldDefId, InviteId, MovementId, PatientId, RoomId, StatusId, TransferId, UserId, WardId,
 } from '#shared/ids'
 import type { Role } from '#shared/permissions'
 import type { RoomKind } from '#shared/types/board'
@@ -83,26 +83,63 @@ export interface BedsTable {
   fields: Json
 }
 
+/** `patronymic` and `birth_date` columns still exist (migrations only add) but are unused: they are fields now. */
 export interface PatientsTable {
   id: PatientId
   history_no: string
   last_name: string
   first_name: string
-  patronymic: string | null
-  birth_date: string | null
   fields: Json
   created_at: string
 }
 
+/** `isolation` and `planned_discharge_on` columns are unused: statuses and fields replaced them. */
 export interface AdmissionsTable {
   id: AdmissionId
   patient_id: PatientId
   bed_id: BedId
+  status_id: StatusId
   admitted_at: string
   discharged_at: string | null
-  planned_discharge_on: string | null
-  isolation: Flag
   fields: Json
+}
+
+/** Custom field definitions (see shared/fields). JSON columns hold options, rules and conditions. */
+export interface FieldDefsTable {
+  id: FieldDefId
+  object: string
+  key: string
+  label: string
+  help: string | null
+  type: string
+  options: Json
+  rules: Json
+  required: Flag
+  required_when: Json | null
+  visible_when: Json | null
+  compute: Json | null
+  section: string
+  sort: number
+  show_in_list: Flag
+  ask_on_admit: Flag
+  personal: Flag
+  archived_at: string | null
+  created_at: string
+}
+
+/** Stay statuses and which may follow which. */
+export interface StatusesTable {
+  id: StatusId
+  object: string
+  key: string
+  label: string
+  tone: string
+  look: string
+  ends_stay: Flag
+  initial: Flag
+  next: Json
+  sort: number
+  archived_at: string | null
 }
 
 /** Every move of a stay from one bed to another. Append-only: the stay's path through the ward. */
@@ -115,10 +152,10 @@ export interface TransfersTable {
   user_id: UserId
 }
 
+/** The `detail` column is unused: drug details are fields now. */
 export interface DrugsTable {
   id: DrugId
   name: string
-  detail: string
   unit: string
   min_stock: number
   controlled: Flag
@@ -179,6 +216,8 @@ export interface DB {
   patients: PatientsTable
   admissions: AdmissionsTable
   transfers: TransfersTable
+  field_defs: FieldDefsTable
+  statuses: StatusesTable
   drugs: DrugsTable
   stock_movements: StockMovementsTable
   administrations: AdministrationsTable

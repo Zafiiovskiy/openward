@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PatientStatus } from '#shared/schemas/patients'
 import type { PatientListRow } from '#shared/types/patients'
-import { ageYears } from '#shared/utils/dates'
+import { formatValue } from '#shared/fields/engine'
 import type { Column } from '~/utils/table'
 
 definePageMeta({ can: 'patients.view' })
@@ -24,22 +24,28 @@ const filtered = computed(() => {
 const DAY = 86_400_000
 const days = (iso: string | null) => (iso ? Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / DAY)) : null)
 
+const fieldDefs = useFieldDefs()
+/** The clinic's fields marked "show in list" become columns (age, diagnosis…). */
+const fieldColumns = computed<Column<PatientListRow>[]>(() => [
+  ...fieldDefs.of('patient').filter((d) => d.showInList).map((d) => ({ key: `p.${d.key}`, label: d.label, width: d.type === 'computed' ? '104px' : undefined, value: (r: PatientListRow) => formatValue(d, r.fields), class: 'whitespace-nowrap' })),
+  ...fieldDefs.of('admission').filter((d) => d.showInList).map((d) => ({ key: `a.${d.key}`, label: d.label, value: (r: PatientListRow) => formatValue(d, r.stayFields), class: 'truncate' })),
+])
+
 const all: Record<string, Column<PatientListRow>> = {
-  patient: { key: 'patient', label: 'Пацієнт', value: (r) => r.name, class: 'font-semibold' },
-  age: { key: 'age', label: 'Вік', width: '72px', value: (r) => (r.birthDate ? `${ageYears(r.birthDate)} р.` : '—') },
+  patient: { key: 'patient', label: 'Пацієнт', value: (r) => r.name, class: 'font-semibold whitespace-nowrap' },
   history: { key: 'history', label: 'Історія', width: '96px', value: (r) => r.historyNo },
   bed: { key: 'bed', label: 'Ліжко', width: '84px', value: (r) => r.bed?.code ?? '—' },
   admitted: { key: 'admitted', label: 'Прийнято', width: '116px', value: (r) => (r.admittedAt ? formatDate(r.admittedAt) : '—') },
   days: { key: 'days', label: 'Днів', width: '64px', align: 'right', value: (r) => days(r.admittedAt) },
-  discharged: { key: 'discharged', label: 'Виписано', width: '116px', value: (r) => (r.dischargedAt ? formatDate(r.dischargedAt) : '—') },
-  state: { key: 'state', label: 'Стан', width: '170px' },
-  dose: { key: 'dose', label: 'Остання списана доза', width: '240px' },
+  discharged: { key: 'discharged', label: 'Завершено', width: '116px', value: (r) => (r.dischargedAt ? formatDate(r.dischargedAt) : '—') },
+  status: { key: 'status', label: 'Статус', width: '200px' },
+  dose: { key: 'dose', label: 'Остання списана доза', width: '230px' },
 }
 const columns = computed(() => {
-  const keys = status.value === 'in'
-    ? ['patient', 'age', 'history', 'bed', 'admitted', 'days', 'state', 'dose']
-    : status.value === 'out' ? ['patient', 'age', 'history', 'admitted', 'discharged'] : ['patient', 'age', 'history', 'bed', 'admitted', 'state']
-  return keys.map((k) => all[k]!)
+  const pick = (keys: string[]) => keys.map((k) => all[k]!)
+  if (status.value === 'in') return [...pick(['patient', 'history', 'bed']), ...fieldColumns.value, ...pick(['admitted', 'days', 'status', 'dose'])]
+  if (status.value === 'out') return [...pick(['patient', 'history']), ...fieldColumns.value, ...pick(['admitted', 'discharged', 'status'])]
+  return [...pick(['patient', 'history', 'bed']), ...fieldColumns.value, ...pick(['admitted', 'status'])]
 })
 </script>
 
@@ -63,11 +69,11 @@ const columns = computed(() => {
       :rows="filtered"
       :row-key="(r) => r.id"
       :row-to="(r) => `/patients/${r.id}`"
-      :min-width="status === 'in' ? '1040px' : '720px'"
+      :min-width="status === 'in' ? '1280px' : '960px'"
       :empty-text="search ? 'Нікого не знайдено. Перевірте прізвище або номер історії.' : status === 'out' ? 'Виписаних пацієнтів ще немає' : 'На лікуванні нікого немає'"
     >
-      <template #cell-state="{ row }">
-        <UiBadge :tone="PATIENT_STATE_TONE[row.state]">{{ PATIENT_STATE_LABEL[row.state] }}</UiBadge>
+      <template #cell-status="{ row }">
+        <UiBadge v-if="row.status" :tone="row.status.tone">{{ row.status.label }}</UiBadge>
       </template>
       <template #cell-dose="{ row }">
         <span v-if="row.lastDose" class="flex min-w-0 flex-col">

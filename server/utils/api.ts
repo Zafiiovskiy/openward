@@ -4,7 +4,7 @@ import type { Permission } from '#shared/permissions'
 import type { CurrentUser } from '#shared/types/auth'
 import type { Db } from '../db/client'
 import { userForSession } from '../services/auth'
-import { AppError, forbidden, unauthorized } from '../services/errors'
+import { AppError, ValidationError, forbidden, unauthorized } from '../services/errors'
 
 /**
  * Every API route goes through `defineApi` (signed-in only) or `definePublicApi`.
@@ -80,8 +80,4 @@ function parse<S extends z.ZodType>(schema: S, input: unknown): z.infer<S> {
   throw new ValidationError(result.error.issues.map((issue) => ({ field: issue.path.join('.') || null, code: issue.code, message: issue.message })))
 }
 
-class ValidationError extends AppError {
-  constructor(readonly errors: { field: string | null; code: string; message: string }[]) {
-    super(422, 'invalid_input', errors[0]?.message ?? 'Перевірте введені дані.', errors[0]?.field ?? undefined)
-  }
-}
+

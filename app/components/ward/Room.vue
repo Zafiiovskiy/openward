@@ -5,9 +5,11 @@ import type { BoardBed, BoardRoom } from '#shared/types/board'
 const { room, selectedBedId = null } = defineProps<{ room: BoardRoom; selectedBedId?: string | null }>()
 const emit = defineEmits<{ select: [bed: BoardBed] }>()
 
+/** The stay's status in words, unless it is the plain starting one. */
+const note = (bed: BoardBed) => (bed.status && !bed.status.initial ? bed.status : null)
 const label = (bed: BoardBed) => {
   const who = bed.patient ? `${bed.patient.shortName}, історія ${bed.patient.historyNo}` : BED_STATE_LABEL[bed.state]
-  const extra = bed.patient && bed.state !== 'occupied' ? `, ${BED_STATE_LABEL[bed.state]}` : ''
+  const extra = note(bed) ? `, ${note(bed)!.label.toLowerCase()}` : ''
   return `${room.name}, ліжко ${bed.number}, ${who}${extra}`
 }
 </script>
@@ -38,7 +40,8 @@ const label = (bed: BoardBed) => {
         <span class="flex w-full min-w-0 flex-col">
           <span class="truncate text-sm leading-[18px] font-semibold" :title="bed.patient?.fullName" :class="!bed.patient && 'text-muted'">{{ bed.patient?.shortName ?? (bed.state === 'free' ? 'Вільне' : 'Закрите') }}</span>
           <span v-if="bed.patient" class="text-[13px] leading-[18px] text-muted">{{ bed.patient.historyNo }}</span>
-          <span v-if="bed.state === 'isolation' || bed.state === 'leaving' || bed.state === 'closed'" class="line-clamp-2 text-[13px] leading-[18px] font-medium" :class="bed.state === 'isolation' ? 'text-mari-ink' : bed.state === 'leaving' ? 'text-bp' : 'text-muted'">{{ BED_STATE_LABEL[bed.state] }}</span>
+          <span v-if="note(bed)" class="line-clamp-2 text-[13px] leading-[18px] font-medium" :class="TONE_TEXT[note(bed)!.tone]" :title="note(bed)!.label">{{ note(bed)!.label }}</span>
+          <span v-else-if="bed.state === 'closed'" class="line-clamp-2 text-[13px] leading-[18px] font-medium text-muted">{{ BED_STATE_LABEL.closed }}</span>
         </span>
       </button>
     </div>

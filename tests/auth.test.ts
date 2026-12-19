@@ -37,9 +37,9 @@ describe('permissions', () => {
 describe('first setup', () => {
   it('creates the first admin once, then refuses', async () => {
     expect(await needsSetup(db)).toBe(true)
-    const { token } = await setupFirstAdmin(db, { name: 'Адмін Тест', login: 'boss', password: 'long-enough' }, null)
+    const { token } = await setupFirstAdmin(db, { name: 'Адмін Тест', login: 'boss', password: 'long-enough', template: 'base' }, null)
     expect((await userForSession(db, token))?.role).toBe('admin')
-    await expect(setupFirstAdmin(db, { name: 'Ще один', login: 'other', password: 'long-enough' }, null)).rejects.toMatchObject({ code: 'already_set_up' })
+    await expect(setupFirstAdmin(db, { name: 'Ще один', login: 'other', password: 'long-enough', template: 'base' }, null)).rejects.toMatchObject({ code: 'already_set_up' })
   })
 })
 

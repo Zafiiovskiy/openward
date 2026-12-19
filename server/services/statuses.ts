@@ -1,0 +1,100 @@
+import { newId, type StatusId } from '#shared/ids'
+import type { Actor } from './audit'
+import type { BedLook, StatusBrief, StatusTone, StayStatus } from '#shared/fields/types'
+import type { z } from 'zod'
+import type { statusInput, updateStatusInput } from '#shared/schemas/fields'
+import type { Db } from '../db/client'
+import type { StatusesTable } from '../db/schema'
+import { audit } from './audit'
+import { AppError, notFound } from './errors'
+
+export function toStatus(row: StatusesTable): StayStatus {
+  return {
+    id: row.id, key: row.key, label: row.label, tone: row.tone as StatusTone, look: row.look as BedLook,
+    endsStay: row.ends_stay === 1, initial: row.initial === 1, next: JSON.parse(row.next) as string[], sort: row.sort, archived: row.archived_at !== null,
+  }
+}
+
+export const brief = (s: StayStatus): StatusBrief => ({ key: s.key, label: s.label, tone: s.tone, look: s.look, endsStay: s.endsStay, initial: s.initial })
+
+/** All stay statuses in order, archived ones included (old stays still show theirs). */
+export async function listStatuses(db: Db): Promise<StayStatus[]> {
+  return (await db.selectFrom('statuses').selectAll().where('object', '=', 'admission').orderBy('sort').execute()).map(toStatus)
+}
+
+export async function statusMap(db: Db): Promise<Map<string, StayStatus>> {
+  return new Map((await listStatuses(db)).map((s) => [s.id, s]))
+}
+
+export async function initialStatus(db: Db): Promise<StayStatus> {
+  const s = (await listStatuses(db)).find((x) => x.initial && !x.archived)
+  if (!s) throw new AppError(409, 'no_initial_status', 'Не налаштовано початковий статус перебування. Попросіть адміністратора відкрити Налаштування › Статуси.')
+  return s
+}
+
+/** The first status that ends a stay: what "Виписати" moves to when no other is named. */
+export async function dischargeStatus(db: Db): Promise<StayStatus> {
+  const s = (await listStatuses(db)).find((x) => x.endsStay && !x.archived)
+  if (!s) throw new AppError(409, 'no_end_status', 'Не налаштовано статус, що завершує перебування.')
+  return s
+}
+
+type Input = z.output<typeof statusInput>
+type UpdateInput = z.output<typeof updateStatusInput>
+
+async function checkNext(db: Db, next: string[], self: string) {
+  const keys = new Set((await listStatuses(db)).filter((s) => !s.archived).map((s) => s.key))
+  const unknown = next.filter((k) => k !== self && !keys.has(k))
+  if (unknown.length) throw new AppError(422, 'unknown_status', `Невідомі статуси: ${unknown.join(', ')}.`, 'next')
+  return next.filter((k) => k !== self)
+}
+
+export async function createStatus(db: Db, user: Actor, input: Input): Promise<StayStatus> {
+  const all = await listStatuses(db)
+  if (all.some((s) => s.key === input.key)) throw new AppError(409, 'key_taken', 'Статус з таким ключем уже є.', 'key')
+  const next = await checkNext(db, input.next, input.key)
+  const id = newId('status')
+  await db.transaction().execute(async (trx) => {
+    if (input.initial) await trx.updateTable('statuses').set({ initial: 0 }).where('object', '=', 'admission').execute()
+    await trx.insertInto('statuses').values({
+      id, object: 'admission', key: input.key, label: input.label, tone: input.tone, look: input.look, ends_stay: input.endsStay ? 1 : 0,
+      initial: input.initial && !input.endsStay ? 1 : 0, next: JSON.stringify(input.endsStay ? [] : next), sort: Math.max(0, ...all.map((s) => s.sort)) + 10, archived_at: null,
+    }).execute()
+  })
+  await audit(db, { userId: user.id, action: 'create', object: 'status', objectId: id, data: { key: input.key } })
+  return toStatus(await db.selectFrom('statuses').selectAll().where('id', '=', id).executeTakeFirstOrThrow())
+}
+
+export async function updateStatus(db: Db, user: Actor, id: string, input: UpdateInput): Promise<StayStatus> {
+  const row = await db.selectFrom('statuses').selectAll().where('id', '=', id as StatusId).executeTakeFirst()
+  if (!row) throw notFound('Статус')
+  const current = toStatus(row)
+  if (current.initial && !input.initial) throw new AppError(422, 'initial_required', 'Один статус має бути початковим. Зробіть початковим інший статус.', 'initial')
+  if (input.endsStay !== current.endsStay) {
+    const open = await db.selectFrom('admissions').select('id').where('status_id', '=', current.id).where('discharged_at', 'is', null).executeTakeFirst()
+    if (open) throw new AppError(409, 'status_in_use', 'Цей статус зараз мають пацієнти на лікуванні. Спершу змініть їхній статус.', 'endsStay')
+  }
+  const next = await checkNext(db, input.next, current.key)
+  await db.transaction().execute(async (trx) => {
+    if (input.initial && !current.initial) await trx.updateTable('statuses').set({ initial: 0 }).where('object', '=', 'admission').execute()
+    await trx.updateTable('statuses').set({
+      label: input.label, tone: input.tone, look: input.look, ends_stay: input.endsStay ? 1 : 0,
+      initial: input.initial && !input.endsStay ? 1 : 0, next: JSON.stringify(input.endsStay ? [] : next),
+    }).where('id', '=', current.id).execute()
+  })
+  await audit(db, { userId: user.id, action: 'update', object: 'status', objectId: current.id, data: { key: current.key } })
+  return toStatus(await db.selectFrom('statuses').selectAll().where('id', '=', current.id).executeTakeFirstOrThrow())
+}
+
+export async function setStatusArchived(db: Db, user: Actor, id: string, archived: boolean) {
+  const row = await db.selectFrom('statuses').selectAll().where('id', '=', id as StatusId).executeTakeFirst()
+  if (!row) throw notFound('Статус')
+  const s = toStatus(row)
+  if (archived) {
+    if (s.initial) throw new AppError(409, 'status_initial', 'Початковий статус не можна архівувати. Спершу зробіть початковим інший.')
+    const open = await db.selectFrom('admissions').select('id').where('status_id', '=', s.id).where('discharged_at', 'is', null).executeTakeFirst()
+    if (open) throw new AppError(409, 'status_in_use', 'Цей статус зараз мають пацієнти на лікуванні. Спершу змініть їхній статус.')
+  }
+  await db.updateTable('statuses').set({ archived_at: archived ? new Date().toISOString() : null }).where('id', '=', s.id).execute()
+  await audit(db, { userId: user.id, action: archived ? 'archive' : 'restore', object: 'status', objectId: s.id, data: { key: s.key } })
+}

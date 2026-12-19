@@ -1,3 +1,6 @@
+import type { StatusBrief } from '#shared/fields/types'
+import type { MenuItem } from '~/utils/menu'
+
 /**
  * Actions on a patient's stay that several screens offer (bed board, list, patient page),
  * so they ask and answer the same way everywhere.
@@ -8,16 +11,18 @@ export function usePatientActions() {
   const { confirm } = useConfirm()
   const toast = useToast()
 
-  /** Asks, then discharges. A failure comes back as words for the page's alert, never a toast. */
-  async function discharge(stay: StayRef): Promise<{ done: boolean; error?: string }> {
-    const ok = await confirm({
-      title: 'Виписати пацієнта?',
-      text: `${stay.name} буде виписано зараз, ${stay.bedLabel.toLowerCase()} звільниться. Записи в журналі залишаться. Якщо помилилися, прийміть знову за тим самим номером історії.`,
-      confirmLabel: 'Виписати',
-    })
-    if (!ok) return { done: false }
+  /**
+   * Move the stay to another status. One that ends the stay asks first. A failure comes
+   * back as words for the page's alert, never a toast.
+   */
+  async function changeStatus(stay: StayRef, to: StatusBrief): Promise<{ done: boolean; error?: string }> {
+    if (to.endsStay && !(await confirm({
+      title: `${to.label}?`,
+      text: `Перебування ${stay.name} завершиться зараз, ${stay.bedLabel.toLowerCase()} звільниться. Записи в журналі залишаться. Якщо помилилися, прийміть знову за тим самим номером історії.`,
+      confirmLabel: 'Завершити перебування',
+    }))) return { done: false }
     try {
-      const result = await $fetch(`/api/admissions/${stay.admissionId}/discharge`, { method: 'POST' })
+      const result = await $fetch<{ message: string }>(`/api/admissions/${stay.admissionId}/status`, { method: 'POST', body: { status: to.key } })
       toast.success(result.message)
       return { done: true }
     } catch (error) {
@@ -25,5 +30,9 @@ export function usePatientActions() {
     }
   }
 
-  return { discharge }
+  /** Menu items for the statuses a stay may move to, for UiMenu. */
+  const statusItems = (stay: StayRef, next: StatusBrief[], after: (result: { done: boolean; error?: string }) => void): MenuItem[] =>
+    next.map((s) => ({ label: s.label, select: async () => after(await changeStatus(stay, s)) }))
+
+  return { changeStatus, statusItems }
 }

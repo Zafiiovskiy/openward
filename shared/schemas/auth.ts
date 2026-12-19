@@ -15,7 +15,8 @@ export const role = z.enum(ROLES)
 export const permission = z.enum(PERMISSIONS)
 
 export const loginInput = z.object({ login: loginName, password: z.string().min(1, 'Введіть пароль') })
-export const setupInput = z.object({ name: personName, login: loginName, password })
+/** First run: the administrator, and the template the clinic starts from (fields and statuses). */
+export const setupInput = z.object({ name: personName, login: loginName, password, template: z.string().min(1, 'Оберіть шаблон').default('base') })
 export const switchInput = z.object({ userId: z.string(), pin: z.string().min(1, 'Введіть PIN') })
 export const firstLoginInput = z.object({ password, pin })
 export const changePinInput = z.object({ pin })

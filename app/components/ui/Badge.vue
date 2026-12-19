@@ -11,5 +11,5 @@ const TONE: Record<Tone, string> = {
 </script>
 
 <template>
-  <span class="inline-block rounded-md px-2 text-sm leading-6 font-medium" :class="TONE[tone]"><slot /></span>
+  <span class="inline-block rounded-md px-2 text-sm leading-6 font-medium whitespace-nowrap" :class="TONE[tone]"><slot /></span>
 </template>

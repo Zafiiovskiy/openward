@@ -1,0 +1,137 @@
+import { newId, type FieldDefId } from '#shared/ids'
+import type { Actor } from './audit'
+import { activeDefs, formatValue, validateFields, type ValidateOptions } from '#shared/fields/engine'
+import type { Condition, FieldDef, FieldObject, FieldOption, FieldValues } from '#shared/fields/types'
+import type { z } from 'zod'
+import type { createFieldInput, updateFieldInput } from '#shared/schemas/fields'
+import type { Db } from '../db/client'
+import type { FieldDefsTable } from '../db/schema'
+import { audit } from './audit'
+import { AppError, ValidationError, notFound } from './errors'
+
+const json = <T>(text: string | null, fallback: T): T => (text ? (JSON.parse(text) as T) : fallback)
+
+export function toDef(row: FieldDefsTable): FieldDef {
+  return {
+    id: row.id, object: row.object as FieldObject, key: row.key, label: row.label, help: row.help, type: row.type as FieldDef['type'],
+    options: json<FieldOption[]>(row.options, []), rules: json(row.rules, {}), required: row.required === 1,
+    requiredWhen: json<Condition | null>(row.required_when, null), visibleWhen: json<Condition | null>(row.visible_when, null),
+    compute: json(row.compute, null), section: row.section, sort: row.sort, showInList: row.show_in_list === 1,
+    askOnAdmit: row.ask_on_admit === 1, personal: row.personal === 1, archived: row.archived_at !== null,
+  }
+}
+
+/** Every field definition, archived ones included (their values are kept and still shown in history). */
+export async function listFieldDefs(db: Db, object?: FieldObject): Promise<FieldDef[]> {
+  let q = db.selectFrom('field_defs').selectAll().orderBy('object').orderBy('sort')
+  if (object) q = q.where('object', '=', object)
+  return (await q.execute()).map(toDef)
+}
+
+/** Parse a record's stored `fields` column. */
+export const readFields = (text: string): FieldValues => json<FieldValues>(text, {})
+
+/**
+ * Validate incoming field values for one record against the clinic's definitions, merged with
+ * what is stored. Throws one ValidationError with every problem; returns the JSON to store.
+ */
+export async function checkFields(db: Db, object: FieldObject, incoming: Record<string, unknown>, stored: FieldValues = {}, opts: ValidateOptions = {}): Promise<string> {
+  const defs = await listFieldDefs(db, object)
+  const { values, errors } = validateFields(defs, { ...stored, ...incoming }, { previous: stored, ...opts })
+  if (errors.length) throw new ValidationError(errors)
+  return JSON.stringify(values)
+}
+
+const slug = (label: string, taken: Set<string>) => {
+  const base = label.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '').slice(0, 40) || 'option'
+  let value = base
+  for (let i = 2; taken.has(value); i++) value = `${base}_${i}`
+  taken.add(value)
+  return value
+}
+
+/** Options keep their values forever; a removed option is archived so stored values still read. */
+function mergeOptions(previous: FieldOption[], incoming: { value?: string; label: string }[]): FieldOption[] {
+  const taken = new Set(previous.map((o) => o.value))
+  const next: FieldOption[] = incoming.map((o) => {
+    const known = previous.find((p) => p.value === o.value) ?? previous.find((p) => p.label === o.label)
+    return known ? { value: known.value, label: o.label } : { value: o.value && !taken.has(o.value) ? (taken.add(o.value), o.value) : slug(o.label, taken), label: o.label }
+  })
+  for (const p of previous) if (!next.some((n) => n.value === p.value)) next.push({ ...p, archived: true })
+  return next
+}
+
+function checkDefinition(input: { type: FieldDef['type']; options: unknown[]; compute: FieldDef['compute']; key?: string }, siblings: FieldDef[]) {
+  if ((input.type === 'select' || input.type === 'multiselect') && input.options.length === 0) throw new AppError(422, 'options_required', 'Додайте хоча б один варіант.', 'options')
+  if (input.type === 'computed') {
+    if (!input.compute) throw new AppError(422, 'compute_required', 'Оберіть, як обчислювати.', 'compute')
+    const need = input.compute.fn === 'bsa_m2' ? 2 : 1
+    if (input.compute.from.length !== need) throw new AppError(422, 'compute_from', need === 2 ? 'Оберіть поле ваги і поле зросту.' : 'Оберіть поле з датою.', 'compute')
+    for (const key of input.compute.from) if (!siblings.some((s) => s.key === key && !s.archived)) throw new AppError(422, 'compute_from', 'Обране поле не знайдено.', 'compute')
+  }
+}
+
+type CreateInput = z.output<typeof createFieldInput>
+type UpdateInput = z.output<typeof updateFieldInput>
+
+export async function createField(db: Db, user: Actor, input: CreateInput): Promise<FieldDef> {
+  const siblings = await listFieldDefs(db, input.object)
+  if (siblings.some((d) => d.key === input.key)) throw new AppError(409, 'key_taken', 'Поле з таким ключем уже є. Ключі не повторюються, навіть в архіві.', 'key')
+  checkDefinition(input, siblings)
+  const id = newId('field')
+  await db.insertInto('field_defs').values({
+    id, object: input.object, key: input.key, label: input.label, help: input.help, type: input.type,
+    options: JSON.stringify(mergeOptions([], input.options)), rules: JSON.stringify(input.rules), required: input.required ? 1 : 0,
+    required_when: input.requiredWhen ? JSON.stringify(input.requiredWhen) : null, visible_when: input.visibleWhen ? JSON.stringify(input.visibleWhen) : null,
+    compute: input.compute ? JSON.stringify(input.compute) : null, section: input.section,
+    sort: Math.max(0, ...siblings.map((s) => s.sort)) + 10, show_in_list: input.showInList ? 1 : 0, ask_on_admit: input.askOnAdmit ? 1 : 0,
+    personal: input.personal ? 1 : 0, archived_at: null, created_at: new Date().toISOString(),
+  }).execute()
+  await audit(db, { userId: user.id, action: 'create', object: 'field', objectId: id, data: { object: input.object, key: input.key } })
+  return toDef(await db.selectFrom('field_defs').selectAll().where('id', '=', id).executeTakeFirstOrThrow())
+}
+
+/** Change a field. Key and type stay; options removed here are archived, not deleted. */
+export async function updateField(db: Db, user: Actor, id: string, input: UpdateInput): Promise<FieldDef> {
+  const row = await db.selectFrom('field_defs').selectAll().where('id', '=', id as FieldDefId).executeTakeFirst()
+  if (!row) throw notFound('Поле')
+  const def = toDef(row)
+  checkDefinition({ ...input, type: def.type }, (await listFieldDefs(db, def.object)).filter((d) => d.id !== def.id))
+  await db.updateTable('field_defs').set({
+    label: input.label, help: input.help, options: JSON.stringify(mergeOptions(def.options, input.options)), rules: JSON.stringify(input.rules),
+    required: input.required ? 1 : 0, required_when: input.requiredWhen ? JSON.stringify(input.requiredWhen) : null,
+    visible_when: input.visibleWhen ? JSON.stringify(input.visibleWhen) : null, compute: input.compute ? JSON.stringify(input.compute) : null,
+    section: input.section, show_in_list: input.showInList ? 1 : 0, ask_on_admit: input.askOnAdmit ? 1 : 0, personal: input.personal ? 1 : 0,
+  }).where('id', '=', def.id).execute()
+  await audit(db, { userId: user.id, action: 'update', object: 'field', objectId: def.id, data: { key: def.key } })
+  return toDef(await db.selectFrom('field_defs').selectAll().where('id', '=', def.id).executeTakeFirstOrThrow())
+}
+
+/** Archive or bring back a field. Archived fields keep their values and can't be filled in. */
+export async function setFieldArchived(db: Db, user: Actor, id: string, archived: boolean) {
+  const row = await db.selectFrom('field_defs').select(['id', 'object', 'key']).where('id', '=', id as FieldDefId).executeTakeFirst()
+  if (!row) throw notFound('Поле')
+  if (archived) {
+    const users = (await listFieldDefs(db, row.object as FieldObject)).filter((d) => !d.archived && d.compute?.from.includes(row.key))
+    if (users.length) throw new AppError(409, 'field_in_use', `Поле використовується для обчислення: ${users.map((u) => u.label).join(', ')}. Спершу змініть або архівуйте їх.`)
+  }
+  await db.updateTable('field_defs').set({ archived_at: archived ? new Date().toISOString() : null }).where('id', '=', row.id).execute()
+  await audit(db, { userId: user.id, action: archived ? 'archive' : 'restore', object: 'field', objectId: row.id, data: { key: row.key } })
+}
+
+/** Change the order of one object's fields. */
+export async function reorderFields(db: Db, user: Actor, object: FieldObject, ids: string[]) {
+  await db.transaction().execute(async (trx) => {
+    for (const [i, id] of ids.entries()) await trx.updateTable('field_defs').set({ sort: (i + 1) * 10 }).where('id', '=', id as FieldDefId).where('object', '=', object).execute()
+  })
+  await audit(db, { userId: user.id, action: 'reorder', object: 'field', objectId: object })
+}
+
+export { activeDefs }
+
+/** A drug's list fields as one line ("8 мг/4 мл, ампула"), for cards and the journal. */
+export function drugDetail(defs: FieldDef[], fieldsJson: string): string {
+  const values = readFields(fieldsJson)
+  return activeDefs(defs, 'drug').filter((d) => d.showInList).map((d) => (values[d.key] === null || values[d.key] === undefined || values[d.key] === '' ? '' : formatValue(d, values)))
+    .filter(Boolean).join(', ')
+}

@@ -2,6 +2,7 @@
 import { ArrowLeft } from 'lucide-vue-next'
 import type { BoardBed } from '#shared/types/board'
 import type { WriteOffDrug, WriteOffOptions } from '#shared/types/administrations'
+import type { MenuItem } from '~/utils/menu'
 import { quantityText } from '#shared/utils/plural'
 
 /**
@@ -10,8 +11,8 @@ import { quantityText } from '#shared/utils/plural'
  * 2. sign with your PIN (UiPinStep), which saves the journal line and the stock movement.
  */
 const open = defineModel<boolean>('open', { required: true })
-const { bed, roomName, canMove = false } = defineProps<{ bed: BoardBed | null; roomName: string; canMove?: boolean }>()
-const emit = defineEmits<{ saved: []; transfer: []; discharge: [] }>()
+const { bed, roomName, actions = [] } = defineProps<{ bed: BoardBed | null; roomName: string; actions?: MenuItem[] }>()
+const emit = defineEmits<{ saved: [] }>()
 
 const auth = useAuth()
 const toast = useToast()
@@ -30,14 +31,8 @@ const formError = ref('')
 const pending = ref(false)
 const pinStep = ref<{ focus: () => void }>()
 
-/** The other things you can do for this patient, so the dialog is also the way into them. */
-const otherActions = computed(() => [
-  ...(bed?.patient ? [{ label: 'Картка пацієнта', select: () => { open.value = false; navigateTo(`/patients/${bed.patient!.id}`) } }] : []),
-  ...(canMove ? [
-    { label: 'Перевести', select: () => { open.value = false; emit('transfer') } },
-    { label: 'Виписати', select: () => { open.value = false; emit('discharge') } },
-  ] : []),
-])
+/** The other things you can do for this patient (from the caller), so the dialog is also the way into them. */
+const otherActions = computed<MenuItem[]>(() => actions.map((item) => ({ ...item, select: () => { open.value = false; item.select() } })))
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const clock = (d = new Date()) => `${pad(d.getHours())}:${pad(d.getMinutes())}`

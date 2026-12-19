@@ -17,6 +17,7 @@ const PREFIX = {
   audit: 'aud',
   invite: 'inv',
   transfer: 'trf',
+  status: 'sts',
 } as const
 
 export type Entity = keyof typeof PREFIX
@@ -35,6 +36,8 @@ export type MovementId = Id<'movement'>
 export type AdministrationId = Id<'administration'>
 export type InviteId = Id<'invite'>
 export type TransferId = Id<'transfer'>
+export type FieldDefId = Id<'field'>
+export type StatusId = Id<'status'>
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
 

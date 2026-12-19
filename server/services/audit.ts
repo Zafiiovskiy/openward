@@ -1,5 +1,9 @@
 import type { Db } from '../db/client'
 
+/** Who is acting: a signed-in person, or `system` for setup and seeding. */
+export interface Actor { id: string }
+export const SYSTEM: Actor = { id: 'system' }
+
 /** Who did what to which record. Written for every sign-in and every change to accounts. */
 export async function audit(db: Db, entry: { userId: string | null; action: string; object: string; objectId: string; data?: Record<string, unknown> }) {
   await db.insertInto('audit_log').values({
