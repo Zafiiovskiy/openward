@@ -247,7 +247,7 @@ The 3-2-1-1-0 rule, scaled to one ward:
 - **`npm run seed`:** a realistic fake ward with rooms, beds, fake patients, drugs and a month of write-offs. No real data in fixtures, ever.
 - **The dev server exposes `/mcp`,** so Claude Code can call the tools it builds.
 - **Playwright** for the flows that must never break: a write-off and the monthly report.
-- **CLAUDE.md rules:** writes go only through `services/`; migrations only add; nothing that is summed or appears in the journal becomes a custom field; `personal` fields never appear in logs.
+- **Code rules:** writes go only through `services/`; migrations only add; nothing that is summed or appears in the journal becomes a custom field; `personal` fields never appear in logs.
 
 ## 11. Scope of the first version
 

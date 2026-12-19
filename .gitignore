@@ -13,3 +13,6 @@ coverage/
 .DS_Store
 *.log
 .claude/
+
+# Local notes for coding agents (not published)
+CLAUDE.md
