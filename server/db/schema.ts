@@ -57,6 +57,7 @@ export interface InvitesTable {
 export interface WardsTable {
   id: WardId
   name: string
+  /** FloorPlan: the floor's size in cm. */
   floor_plan: Json | null
   fields: Json
 }
@@ -67,8 +68,10 @@ export interface RoomsTable {
   name: string
   kind: RoomKind
   sort: number
+  /** RoomShape (shared/types/ward.ts) in cm, or null until placed on the plan. */
   shape: Json | null
   fields: Json
+  archived_at: string | null
 }
 
 export interface BedsTable {
@@ -77,10 +80,12 @@ export interface BedsTable {
   number: number
   sort: number
   in_use: Flag
+  /** Position inside the room in cm (top-left of the footprint), or null until placed. */
   x: number | null
   y: number | null
   rotation: number | null
   fields: Json
+  archived_at: string | null
 }
 
 /** `patronymic` and `birth_date` columns still exist (migrations only add) but are unused: they are fields now. */

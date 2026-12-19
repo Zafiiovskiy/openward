@@ -62,3 +62,7 @@ Never commit real patient data: not in seeds, tests, screenshots or issues. Ever
 ## Licence
 
 MIT. Anyone can use, change and build on OpenWard. See `LICENSE`.
+
+## API
+
+Everything the app does goes through a JSON API, listed in [docs/API.md](docs/API.md) (generated from the code). MCP tools for agents are next.

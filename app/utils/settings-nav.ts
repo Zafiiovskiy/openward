@@ -13,8 +13,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     { id: 'api', label: 'Ключі доступу (API)', can: 'settings.manage' },
   ] },
   { id: 'ward', label: 'Відділення', items: [
-    { id: 'rooms', label: 'Палати та ліжка', can: 'settings.manage' },
-    { id: 'floor-plan', label: 'План поверху', can: 'settings.manage' },
+    { id: 'rooms', label: 'Палати та ліжка', can: 'settings.manage', ready: true },
+    { id: 'floor-plan', label: 'План поверху', can: 'settings.manage', ready: true },
   ] },
   { id: 'data', label: 'Дані', items: [
     { id: 'fields', label: 'Поля', can: 'fields.manage', ready: true },

@@ -7,11 +7,13 @@ import type { MenuItem } from '~/utils/menu'
 
 useHead({ title: 'Ліжка' })
 
-type View = 'rooms' | 'list'
+type View = 'rooms' | 'plan' | 'list'
 interface BedRow { room: BoardRoom; bed: BoardBed }
 
 const auth = useAuth()
 const { statusItems } = usePatientActions()
+const { confirm } = useConfirm()
+const toast = useToast()
 const { nextFor } = useStatuses()
 const view = ref<View>('rooms')
 const search = ref('')
@@ -40,6 +42,24 @@ function select(bed: BoardBed, room: BoardRoom) {
   } else if (bed.state === 'free' && auth.can('patients.move')) {
     admitBed.value = refOf(bed, room)
     admitOpen.value = true
+  } else if (bed.state === 'closed' && auth.can('patients.move')) {
+    void reopen(bed, room)
+  }
+}
+
+/** A closed bed (repair, cleaning) opens again from the board, after asking. */
+async function reopen(bed: BoardBed, room: BoardRoom) {
+  if (!(await confirm({ title: 'Відкрити ліжко?', text: `${bedLabel(room.name, bed.number)} знову прийматиме пацієнтів.`, confirmLabel: 'Відкрити ліжко' }))) return
+  await setInUse(bed, true)
+}
+async function setInUse(bed: BoardBed, inUse: boolean) {
+  problem.value = ''
+  try {
+    const result = await $fetch<{ message: string }>(`/api/beds/${bed.id}`, { method: 'PATCH', body: { inUse } })
+    toast.success(result.message)
+    await refresh()
+  } catch (error) {
+    problem.value = apiErrors(error)[0]?.message ?? GENERIC_ERROR
   }
 }
 
@@ -87,7 +107,7 @@ const columns = defineColumns<BedRow>([
       <UiSegmented
         v-model="view"
         label="Вигляд"
-        :options="[{ value: 'rooms', label: 'Палати' }, { value: 'list', label: 'Список' }]"
+        :options="[{ value: 'rooms', label: 'Палати' }, { value: 'plan', label: 'План' }, { value: 'list', label: 'Список' }]"
       />
       <UiSearchInput v-model="search" label="Пошук пацієнта" placeholder="Прізвище або номер історії" class="w-full sm:w-72" />
     </template>
@@ -101,11 +121,13 @@ const columns = defineColumns<BedRow>([
         :key="room.id"
         :room="room"
         :selected-bed-id="selectedBedId"
+        :can-open-closed="auth.can('patients.move')"
         @select="(bed) => select(bed, room)"
       />
       <UiEmptyState v-if="!rooms.length" title="Нікого не знайдено" text="Перевірте прізвище або номер історії." />
     </div>
 
+    <WardPlan v-else-if="!error && view === 'plan' && board" :board="board" :selected-bed-id="selectedBedId" :matches="matches" @select="select" />
     <UiDataTable
       v-else-if="!error"
       caption="Ліжка відділення"
@@ -124,6 +146,8 @@ const columns = defineColumns<BedRow>([
         <span class="flex items-center justify-end gap-1">
           <UiButton v-if="row.bed.patient && auth.can('administrations.write')" size="sm" :aria-label="`Списати препарат: ${row.bed.patient.fullName}`" @click="select(row.bed, row.room)">Списати</UiButton>
           <UiButton v-else-if="row.bed.state === 'free' && auth.can('patients.move')" size="sm" :aria-label="`Прийняти пацієнта: ${bedLabel(row.room.name, row.bed.number)}`" @click="select(row.bed, row.room)">Прийняти</UiButton>
+          <UiButton v-else-if="row.bed.state === 'closed' && auth.can('patients.move')" size="sm" variant="quiet" :aria-label="`Відкрити ліжко: ${bedLabel(row.room.name, row.bed.number)}`" @click="reopen(row.bed, row.room)">Відкрити</UiButton>
+          <UiMenu v-if="row.bed.state === 'free' && auth.can('patients.move')" :label="`Інші дії: ${bedLabel(row.room.name, row.bed.number)}`" :items="[{ label: 'Закрити ліжко', select: () => setInUse(row.bed, false) }]" />
           <UiMenu v-if="row.bed.patient && rowActions(row.bed, row.room).length" :label="`Інші дії: ${row.bed.patient.fullName}`" :items="rowActions(row.bed, row.room)" />
         </span>
       </template>

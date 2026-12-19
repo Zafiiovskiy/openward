@@ -2,7 +2,7 @@
 import type { BoardBed, BoardRoom } from '#shared/types/board'
 
 /** A room drawn as a small floor plan: walls, a window, a door, and its beds in order. */
-const { room, selectedBedId = null } = defineProps<{ room: BoardRoom; selectedBedId?: string | null }>()
+const { room, selectedBedId = null, canOpenClosed = false } = defineProps<{ room: BoardRoom; selectedBedId?: string | null; canOpenClosed?: boolean }>()
 const emit = defineEmits<{ select: [bed: BoardBed] }>()
 
 /** The stay's status in words, unless it is the plain starting one. */
@@ -33,7 +33,7 @@ const label = (bed: BoardBed) => {
         class="group flex w-20 min-w-0 flex-col items-center gap-1.5 text-center disabled:cursor-default sm:w-24"
         :aria-label="label(bed)"
         :aria-pressed="bed.id === selectedBedId"
-        :disabled="bed.state === 'closed'"
+        :disabled="bed.state === 'closed' && !canOpenClosed"
         @click="emit('select', bed)"
       >
         <WardBed :state="bed.state" :number="bed.number" :selected="bed.id === selectedBedId" />

@@ -1,6 +1,7 @@
 import { createInviteInput } from '#shared/schemas/auth'
 import { createInvite } from '../../services/accounts'
 
+/** Make an invite link for a role. */
 export default defineApi({
   can: 'accounts.manage',
   body: createInviteInput,

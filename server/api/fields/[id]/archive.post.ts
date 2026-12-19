@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { setFieldArchived } from '../../../services/fields'
 
+/** Archive a field (values are kept) or bring it back. */
 export default defineApi({
   can: 'fields.manage',
   params: z.object({ id: z.string() }),

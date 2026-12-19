@@ -1,6 +1,7 @@
 import { createAccountInput } from '#shared/schemas/auth'
 import { createAccount } from '../../services/accounts'
 
+/** Create an account with a temporary password. */
 export default defineApi({
   can: 'accounts.manage',
   body: createAccountInput,

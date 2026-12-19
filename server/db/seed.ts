@@ -6,6 +6,7 @@ import { hashSecret } from '../services/secrets'
 import { SYSTEM } from '../services/audit'
 import { listStatuses } from '../services/statuses'
 import { applyTemplate } from '../services/templates'
+import { saveLayout, suggestLayout } from '../services/ward'
 
 /** Demo sign-ins, printed in the README. Only ever used with the invented demo ward. */
 export const DEMO_PASSWORD = 'openward-demo'
@@ -106,11 +107,11 @@ export async function seedDemo(db: Db, now = new Date(), { history: withHistory 
     let history = 1480
     for (const [ri, room] of ROOMS.entries()) {
       const roomId = newId('room')
-      await trx.insertInto('rooms').values({ id: roomId, ward_id: ward, name: room.name, kind: room.kind, sort: ri, shape: null, fields: '{}' }).execute()
+      await trx.insertInto('rooms').values({ id: roomId, ward_id: ward, name: room.name, kind: room.kind, sort: ri, shape: null, fields: '{}', archived_at: null }).execute()
       for (const [bi, occupant] of room.beds.entries()) {
         const bedId: BedId = newId('bed')
         await trx.insertInto('beds').values({
-          id: bedId, room_id: roomId, number: bi + 1, sort: bi, in_use: occupant === 'closed' ? 0 : 1, x: null, y: null, rotation: null, fields: '{}',
+          id: bedId, room_id: roomId, number: bi + 1, sort: bi, in_use: occupant === 'closed' ? 0 : 1, x: null, y: null, rotation: null, fields: '{}', archived_at: null,
         }).execute()
         if (!occupant || occupant === 'closed') continue
         const [lastName = '', firstName = ''] = occupant.split(' ')
@@ -173,4 +174,6 @@ export async function seedDemo(db: Db, now = new Date(), { history: withHistory 
       }
     }
   })
+  // A first floor plan, so the plan view works on the demo ward straight away.
+  await saveLayout(db, SYSTEM, await suggestLayout(db))
 }

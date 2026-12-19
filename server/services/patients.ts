@@ -19,10 +19,10 @@ import { brief, initialStatus, listStatuses } from './statuses'
 /** Every bed with its room, so ids can become "Палата 506, ліжко 1" without another query. */
 async function bedRefs(db: Db): Promise<Map<string, BedRef & { inUse: boolean }>> {
   const rows = await db.selectFrom('beds').innerJoin('rooms', 'rooms.id', 'beds.room_id')
-    .select(['beds.id', 'beds.number', 'beds.in_use', 'rooms.name as roomName'])
+    .select(['beds.id', 'beds.number', 'beds.in_use', 'beds.archived_at', 'rooms.name as roomName'])
     .orderBy('rooms.sort').orderBy('beds.sort').execute()
   return new Map(rows.map((r) => [r.id, {
-    id: r.id, roomName: r.roomName, number: r.number, code: bedCode(r.roomName, r.number), label: bedLabel(r.roomName, r.number), inUse: r.in_use === 1,
+    id: r.id, roomName: r.roomName, number: r.number, code: bedCode(r.roomName, r.number), label: bedLabel(r.roomName, r.number), inUse: r.in_use === 1 && r.archived_at === null,
   }]))
 }
 

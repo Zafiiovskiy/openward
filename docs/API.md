@@ -1,0 +1,118 @@
+# OpenWard API
+
+Generated from `server/api` by `npm run api:docs`. Do not edit by hand.
+
+Every screen in OpenWard uses this API, so anything a nurse or an administrator can do in the app, a script or an agent can do too (MCP tools are built on the same services). Requests and responses are JSON. Input is checked with the same zod schemas the app uses (`shared/schemas`); problems come back as `{ "errors": [{ "field": "fields.protocol", "code": "required_when", "message": "…", "because": "Діагноз: ГЛЛ" }] }` with status 4xx.
+
+Sign in with `POST /api/auth/login` (a session cookie). API keys for scripts and MCP come next.
+
+## Відділення: палати, ліжка, план
+
+| Method | Path | Permission | Input | What it does |
+|---|---|---|---|---|
+| PATCH | `/api/beds/:id` | patients.move | body: `bedUseInput` | Close a bed for a while or open it again: a day-to-day step for whoever moves patients. |
+| POST | `/api/beds/:id/archive` | settings.manage | body: `archiveInput` | Remove a bed from the board and plan (or bring it back). Its history stays. |
+| GET | `/api/beds/free` | patients.move | — | Beds a patient can be put in now. |
+| POST | `/api/rooms` | settings.manage | body: `createRoomInput` | Add a room with its beds. |
+| PATCH | `/api/rooms/:id` | settings.manage | body: `updateRoomInput` | Rename a room or change its kind. |
+| POST | `/api/rooms/:id/archive` | settings.manage | body: `archiveInput` | Remove a room and its beds from the board and plan (or bring them back). History stays. |
+| POST | `/api/rooms/:id/beds` | settings.manage | body: `addBedsInput` | Add beds to a room, numbered after the last one. |
+| POST | `/api/rooms/order` | settings.manage | body: `orderInput` | Change the order of rooms. |
+| GET | `/api/ward` | beds.view | — | The ward: rooms, beds and the floor plan, archived ones included. |
+| PATCH | `/api/ward` | settings.manage | body: `wardInput` | Rename the ward. |
+| PUT | `/api/ward/layout` | settings.manage | body: `layoutInput` | Save the floor plan: floor size, room shapes, bed places. Overlaps come back as warnings. |
+| GET | `/api/ward/layout-suggestion` | settings.manage | — | A first layout (rooms along a corridor) for the current rooms and beds. Not saved. |
+
+## Пацієнти і перебування
+
+| Method | Path | Permission | Input | What it does |
+|---|---|---|---|---|
+| POST | `/api/admissions` | patients.move | body: `admitInput` | Admit a patient to a free bed. A known history number re-admits that patient. |
+| PATCH | `/api/admissions/:id` | patients.edit | body: `updateStayInput` | Save some of a stay's fields (checked against the clinic's field definitions). |
+| POST | `/api/admissions/:id/status` | patients.move | body: `changeStatusInput` | Move a stay to a next status; one that ends the stay discharges the patient. |
+| POST | `/api/admissions/:id/transfer` | patients.move | body: `transferInput` | Move a stay to another free bed. |
+| GET | `/api/history-numbers/:number` | patients.move | — | Used while admitting: is this history number already on file, and is that patient on the ward? |
+| GET | `/api/patients` | patients.view | query: `patientsQuery` | Patients on the ward, discharged, or all (?status=in|out|all), with their list fields. |
+| GET | `/api/patients/:id` | patients.view | — | One patient: details, fields, current or last stay, its history, doses and changes. |
+| PATCH | `/api/patients/:id` | patients.edit | body: `updatePatientInput` | Save some of a patient's details and fields. |
+
+## Списання і журнал
+
+| Method | Path | Permission | Input | What it does |
+|---|---|---|---|---|
+| POST | `/api/administrations` | administrations.write | body: `writeOffInput` | Write off a drug for a patient on a bed, signed with a PIN. Lowers the stock. |
+| POST | `/api/administrations/:id/correct` | administrations.write | body: `correctInput` | Correct a journal line: the right quantity and a reason, signed with a PIN. The original stays. |
+| GET | `/api/administrations/options` | administrations.write | query: `z` | Drugs to offer in the write-off for a stay: every active drug with stock, recent ones first. |
+| GET | `/api/journal` | journal.view | query: `journalQuery` | The write-off journal for one day (?date=YYYY-MM-DD), corrections next to the lines they correct. |
+
+## Склад і препарати
+
+| Method | Path | Permission | Input | What it does |
+|---|---|---|---|---|
+| POST | `/api/drugs` | drugs.manage | body: `drugInput` | Add a drug. |
+| GET | `/api/drugs/:id` | stock.view | query: `drugQuery` | One drug: stock, batches on the shelf, the month's movements (?month=YYYY-MM). |
+| PATCH | `/api/drugs/:id` | drugs.manage | body: `drugInput` | Change a drug: name, unit, minimum, controlled, and the clinic's drug fields. |
+| GET | `/api/stock` | stock.view | — | Every active drug with stock, minimum, week's use, days left and nearest expiry. |
+| POST | `/api/stock/adjust` | administrations.correct | body: `adjustInput` | Correcting the count is a head nurse's step, like correcting someone else's journal line. |
+| POST | `/api/stock/receive` | stock.receive | body: `receiveInput` | Receive a delivery (batch, expiry, source), signed with a PIN. |
+
+## Звіти
+
+| Method | Path | Permission | Input | What it does |
+|---|---|---|---|---|
+| GET | `/api/reports` | reports.run | — | Built-in and saved reports. |
+| POST | `/api/reports` | reports.run | body: `saveReportInput` | Save a report definition. |
+| PATCH | `/api/reports/:id` | reports.run | body: `saveReportInput` | Change a saved report. |
+| POST | `/api/reports/:id/archive` | reports.run | — | Remove a saved report from the list. |
+| GET | `/api/reports/catalog` | reports.run | — | What reports can show: each source with its columns, including the clinic's fields. |
+| POST | `/api/reports/excel` | reports.run | body: `runReportInput` | The same report as an Excel file. |
+| POST | `/api/reports/run` | reports.run | body: `runReportInput` | Run a report for a period: rows, totals and a summary. |
+
+## Поля, статуси, шаблони
+
+| Method | Path | Permission | Input | What it does |
+|---|---|---|---|---|
+| GET | `/api/fields` | будь-хто, хто ввійшов | — | Every field definition, for forms and pages. Anyone signed in may read them. |
+| POST | `/api/fields` | fields.manage | body: `createFieldInput` | Add a custom field to patients, stays or drugs. |
+| DELETE | `/api/fields/:id` | config.delete | body: `z` | Permanent deletion: administrators only, archived fields only, the name typed when values exist. |
+| PATCH | `/api/fields/:id` | fields.manage | body: `updateFieldInput` | Change a field. Key and type never change; removed options are archived. |
+| POST | `/api/fields/:id/archive` | fields.manage | body: `z` | Archive a field (values are kept) or bring it back. |
+| GET | `/api/fields/:id/usage` | fields.manage | — | How many records hold a value for a field, and what depends on it. |
+| POST | `/api/fields/order` | fields.manage | body: `z` | Change the order of one object's fields. |
+| GET | `/api/statuses` | будь-хто, хто ввійшов | — | Every stay status with the statuses allowed after it. |
+| POST | `/api/statuses` | fields.manage | body: `statusInput` | Add a stay status. |
+| DELETE | `/api/statuses/:id` | config.delete | — | Permanent deletion: administrators only, archived statuses that no stay ever had. |
+| PATCH | `/api/statuses/:id` | fields.manage | body: `updateStatusInput` | Change a stay status: words, colour, bed look, next steps. |
+| POST | `/api/statuses/:id/archive` | fields.manage | body: `z` | Archive a stay status or bring it back. |
+| GET | `/api/statuses/:id/usage` | fields.manage | — | How many stays had a status, how many have it now, and which statuses lead to it. |
+| GET | `/api/templates` | без входу | — | Clinic templates that can be applied. |
+| POST | `/api/templates/apply` | fields.manage | body: `z` | Apply a clinic template: adds the fields and statuses that are missing. |
+
+## Облікові записи і вхід
+
+| Method | Path | Permission | Input | What it does |
+|---|---|---|---|---|
+| GET | `/api/accounts` | accounts.manage | — | Everyone with an account: role, permissions, whether they have a PIN. |
+| POST | `/api/accounts` | accounts.manage | body: `createAccountInput` | Create an account with a temporary password. |
+| PATCH | `/api/accounts/:id` | accounts.manage | body: `updateAccountInput` | Change a person's role, extra permissions, or turn the account off or on. |
+| POST | `/api/accounts/:id/reset-password` | accounts.manage | — | Give a person a temporary password; they choose a new one at next sign-in. |
+| POST | `/api/auth/first-login` | будь-хто, хто ввійшов | body: `firstLoginInput` | First sign-in with a temporary password: set a new password and a PIN. |
+| POST | `/api/auth/login` | без входу | body: `loginInput` | Sign in with login and password; sets the session cookie. |
+| POST | `/api/auth/logout` | без входу | — | Sign out of this browser. |
+| GET | `/api/auth/me` | без входу | — | Who is signed in, with their permissions. |
+| POST | `/api/auth/pin` | будь-хто, хто ввійшов | body: `changePinInput` | Set or change one's own PIN. |
+| GET | `/api/auth/station-users` | будь-хто, хто ввійшов | — | People who can switch to this shared computer with their PIN. |
+| POST | `/api/auth/switch` | будь-хто, хто ввійшов | body: `switchInput` | Hand the shared station to another person: their PIN starts a new session, the old one ends. |
+| GET | `/api/invites` | accounts.manage | — | Invite links that are still open. |
+| POST | `/api/invites` | accounts.manage | body: `createInviteInput` | Make an invite link for a role. |
+| DELETE | `/api/invites/:id` | accounts.manage | — | Cancel an invite link. |
+| POST | `/api/invites/accept` | без входу | body: `acceptInviteInput` | Create an account from an invite link. |
+| GET | `/api/invites/check` | без входу | query: `z` | What an invite link is for, before someone fills it in. |
+| POST | `/api/setup` | без входу | body: `setupInput` | Creates the first administrator on a fresh install; refused afterwards. |
+
+## Інше
+
+| Method | Path | Permission | Input | What it does |
+|---|---|---|---|---|
+| GET | `/api/board` | beds.view | — | The bed board: every room and bed with its patient, stay status and place on the plan. |
+| GET | `/api/health` | без входу | — | Is the server up and is the database reachable. |

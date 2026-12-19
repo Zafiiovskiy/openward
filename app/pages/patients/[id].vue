@@ -43,7 +43,7 @@ const boardBed = computed<BoardBed | null>(() => {
   const stay = p.value?.stay
   if (!p.value || !stay?.bed || !onWard.value) return null
   return {
-    id: stay.bed.id, number: stay.bed.number, state: stay.status?.look ?? 'occupied', admissionId: stay.id, status: stay.status,
+    id: stay.bed.id, number: stay.bed.number, state: stay.status?.look ?? 'occupied', admissionId: stay.id, status: stay.status, place: null,
     patient: { id: p.value.id, shortName: `${p.value.lastName} ${p.value.firstName.charAt(0)}.`, fullName: shortFull.value, historyNo: p.value.historyNo },
   }
 })
