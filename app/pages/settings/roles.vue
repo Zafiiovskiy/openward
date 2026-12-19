@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NOT_FOR_KEYS, PATIENT_DATA, PERMISSIONS, PERMISSION_LABEL, ROLE_LABEL, ROLE_ONLY, ROLE_PERMISSIONS, ROLE_SUMMARY, ROLES, type Permission } from '#shared/permissions'
 
-definePageMeta({ layout: 'settings', can: 'accounts.manage' })
+definePageMeta({ can: 'accounts.manage' })
 useHead({ title: 'Ролі та доступ' })
 
 /**

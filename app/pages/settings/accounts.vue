@@ -3,7 +3,7 @@ import { createAccountInput } from '#shared/schemas/auth'
 import { PERMISSIONS, PERMISSION_LABEL, ROLE_LABEL, ROLE_ONLY, ROLE_PERMISSIONS, ROLE_SUMMARY, ROLES, type Permission, type Role } from '#shared/permissions'
 import type { AccountRow } from '#shared/types/auth'
 
-definePageMeta({ layout: 'settings', can: 'accounts.manage' })
+definePageMeta({ can: 'accounts.manage' })
 useHead({ title: 'Облікові записи' })
 
 const auth = useAuth()

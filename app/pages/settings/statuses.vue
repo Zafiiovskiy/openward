@@ -4,7 +4,7 @@ import type { Usage, StayStatus } from '#shared/fields/types'
 import { pluralUk } from '#shared/utils/plural'
 import type { MenuItem } from '~/utils/menu'
 
-definePageMeta({ layout: 'settings', can: 'fields.manage' })
+definePageMeta({ can: 'fields.manage' })
 useHead({ title: 'Статуси перебування' })
 
 /** Settings › Статуси: the steps a stay goes through, like a booking's statuses. */

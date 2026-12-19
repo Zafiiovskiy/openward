@@ -1,5 +1,4 @@
 <script setup lang="ts">
-definePageMeta({ layout: 'settings' })
 const route = useRoute()
 const item = computed(() => findSettingsItem(String(route.params['section'] ?? '')))
 useHead({ title: () => item.value?.label ?? 'Налаштування' })

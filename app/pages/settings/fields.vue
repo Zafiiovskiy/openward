@@ -5,7 +5,7 @@ import type { Usage, FieldDef, FieldObject } from '#shared/fields/types'
 import { pluralUk } from '#shared/utils/plural'
 import type { MenuItem } from '~/utils/menu'
 
-definePageMeta({ layout: 'settings', can: 'fields.manage' })
+definePageMeta({ can: 'fields.manage' })
 useHead({ title: 'Поля' })
 
 /** Settings › Поля: what the clinic records about patients, stays and drugs. */

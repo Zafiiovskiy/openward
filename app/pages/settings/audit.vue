@@ -5,7 +5,7 @@ import type { AccountRow } from '#shared/types/auth'
 import { localDate } from '#shared/utils/dates'
 import { pluralUk } from '#shared/utils/plural'
 
-definePageMeta({ layout: 'settings', can: 'settings.manage' })
+definePageMeta({ can: 'settings.manage' })
 useHead({ title: 'Журнал дій' })
 
 /**

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { wardInput } from '#shared/schemas/ward'
 
-definePageMeta({ layout: 'settings', can: 'settings.manage' })
+definePageMeta({ can: 'settings.manage' })
 useHead({ title: 'Відділення' })
 
 /** Settings › Відділення: the ward's and hospital's names, as printed on the journal and reports. */

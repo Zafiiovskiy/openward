@@ -3,7 +3,7 @@ import { PERMISSION_LABEL } from '#shared/permissions'
 import type { ApiKeyRow } from '#shared/types/auth'
 import type { MenuItem } from '~/utils/menu'
 
-definePageMeta({ layout: 'settings', can: 'settings.manage' })
+definePageMeta({ can: 'settings.manage' })
 useHead({ title: 'Ключі доступу' })
 
 /**

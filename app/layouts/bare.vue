@@ -1,5 +1,5 @@
 <template>
-  <div class="flex min-h-screen items-start justify-center px-4 py-16">
+  <div class="flex min-h-dvh items-center justify-center px-4 py-8">
     <main class="w-full max-w-[460px] rounded-2xl border border-line bg-paper px-8 pt-8 pb-9">
       <div class="mb-6 flex items-center gap-2.5">
         <AppLogo />

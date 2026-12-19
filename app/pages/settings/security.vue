@@ -2,7 +2,7 @@
 import { DEFAULT_SECURITY, securityInput } from '#shared/schemas/settings'
 import type { SecurityOverview } from '#shared/types/settings'
 
-definePageMeta({ layout: 'settings', can: 'settings.manage' })
+definePageMeta({ can: 'settings.manage' })
 useHead({ title: 'Безпека' })
 
 /**

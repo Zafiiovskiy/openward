@@ -2,7 +2,7 @@
 import type { BackupStatus, RestoreCheck } from '#shared/types/backups'
 import { pluralUk } from '#shared/utils/plural'
 
-definePageMeta({ layout: 'settings', can: 'settings.manage' })
+definePageMeta({ can: 'settings.manage' })
 useHead({ title: 'Резервні копії' })
 
 /**

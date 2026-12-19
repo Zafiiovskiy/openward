@@ -3,7 +3,7 @@ import { ROOM_KIND_LABEL } from '#shared/schemas/ward'
 import type { WardBedSetup, WardRoomSetup, WardSetup } from '#shared/types/ward'
 import type { MenuItem } from '~/utils/menu'
 
-definePageMeta({ layout: 'settings', can: 'settings.manage' })
+definePageMeta({ can: 'settings.manage' })
 useHead({ title: 'Палати та ліжка' })
 
 /** Settings › Палати та ліжка: the ward's rooms and beds. The plan is drawn in Settings › План поверху. */
