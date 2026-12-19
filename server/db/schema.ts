@@ -1,6 +1,6 @@
 import type { Generated } from 'kysely'
 import type {
-  AdministrationId, AdmissionId, BedId, DrugId, FieldDefId, InviteId, MovementId, PatientId, ReportId, RoomId, StatusId, TransferId, UserId, WardId,
+  AdministrationId, AdmissionId, BedId, ApiKeyId, DrugId, FieldDefId, InviteId, MovementId, PatientId, ReportId, RoomId, StatusId, TransferId, UserId, WardId,
 } from '#shared/ids'
 import type { Role } from '#shared/permissions'
 import type { RoomKind } from '#shared/types/board'
@@ -212,6 +212,21 @@ export interface ReportsTable {
   archived_at: string | null
 }
 
+/** API keys for scripts and MCP. Only the SHA-256 of the key is stored; it is shown once. */
+export interface ApiKeysTable {
+  id: ApiKeyId
+  name: string
+  token_hash: string
+  prefix: string
+  owner_id: UserId
+  permissions: Json
+  patient_data: Flag
+  created_at: string
+  last_used_at: string | null
+  expires_at: string | null
+  revoked_at: string | null
+}
+
 export interface AuditLogTable {
   id: Generated<number>
   at: string
@@ -235,6 +250,7 @@ export interface DB {
   field_defs: FieldDefsTable
   statuses: StatusesTable
   reports: ReportsTable
+  api_keys: ApiKeysTable
   drugs: DrugsTable
   stock_movements: StockMovementsTable
   administrations: AdministrationsTable

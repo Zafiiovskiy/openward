@@ -3,6 +3,7 @@ import { createInvite } from '../../services/accounts'
 
 /** Make an invite link for a role. */
 export default defineApi({
+  person: true,
   can: 'accounts.manage',
   body: createInviteInput,
   handler: async ({ event, db, user, body }) => {

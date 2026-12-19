@@ -70,6 +70,18 @@ export function isPermission(value: unknown): value is Permission {
   return typeof value === 'string' && (PERMISSIONS as readonly string[]).includes(value)
 }
 
+/**
+ * Permissions that show or change patients' data. An API key with any of them must be marked
+ * "може бачити дані пацієнтів": whatever a key reads may leave the hospital (an AI tool, a
+ * cloud service), so keys for such tools get settings and stock only.
+ */
+export const PATIENT_DATA: readonly Permission[] = [
+  'beds.view', 'patients.view', 'patients.edit', 'patients.move', 'administrations.write', 'administrations.correct', 'journal.view', 'reports.run',
+]
+
+/** Permissions an API key can never have: they mean a PIN signature or managing people. */
+export const NOT_FOR_KEYS: readonly Permission[] = ['accounts.manage', 'administrations.write', 'administrations.correct', 'stock.receive']
+
 /** Permissions that come only with a role and can't be given as extras: destroying data is for administrators. */
 export const ROLE_ONLY: readonly Permission[] = ['config.delete']
 

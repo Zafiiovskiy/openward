@@ -10,7 +10,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     { id: 'roles', label: 'Ролі та доступ', can: 'accounts.manage' },
     { id: 'ward', label: 'Відділення', can: 'settings.manage' },
     { id: 'backups', label: 'Резервні копії', can: 'settings.manage' },
-    { id: 'api', label: 'Ключі доступу (API)', can: 'settings.manage' },
+    { id: 'api', label: 'Ключі доступу (API, MCP)', can: 'settings.manage', ready: true },
   ] },
   { id: 'ward', label: 'Відділення', items: [
     { id: 'rooms', label: 'Палати та ліжка', can: 'settings.manage', ready: true },

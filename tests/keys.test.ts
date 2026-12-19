@@ -1,0 +1,52 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { Db } from '../server/db/client'
+import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
+import { login } from '../server/services/auth'
+import { requestContext } from '../server/services/context'
+import { createKey, listKeys, revokeKey, userForKey } from '../server/services/keys'
+import { createRoom } from '../server/services/ward'
+import { createKeyInput } from '#shared/schemas/keys'
+import { freshDb } from './helpers'
+
+describe('API keys', () => {
+  let db: Db
+  let admin: Awaited<ReturnType<typeof login>>['user']
+  let nurse: Awaited<ReturnType<typeof login>>['user']
+  beforeEach(async () => {
+    db = await freshDb()
+    await seedDemo(db)
+    admin = (await login(db, { login: 'admin', password: DEMO_PASSWORD }, null)).user
+    nurse = (await login(db, { login: 'petrenko.o', password: DEMO_PASSWORD }, null)).user
+  })
+
+  it('acts as its owner with only the key’s permissions, and stops when revoked', async () => {
+    const { id, token } = await createKey(db, admin, { name: 'Налаштування', permissions: ['settings.manage', 'fields.manage', 'stock.view'], patientData: false, expiresInDays: 90 })
+    expect(token).toMatch(/^ow_/)
+    const user = await userForKey(db, token)
+    expect(user).toMatchObject({ id: admin.id, via: { keyName: 'Налаштування', patientData: false } })
+    expect(user!.permissions.sort()).toEqual(['fields.manage', 'settings.manage', 'stock.view'])
+    expect((await listKeys(db))[0]).toMatchObject({ name: 'Налаштування', prefix: token.slice(0, 10), revoked: false })
+    expect(JSON.stringify(await db.selectFrom('api_keys').selectAll().execute())).not.toContain(token)
+    await revokeKey(db, admin, id)
+    expect(await userForKey(db, token)).toBeNull()
+    expect(await userForKey(db, 'ow_wrong')).toBeNull()
+  })
+
+  it('never gives a key more than its owner has, nor patients’ data unless marked', async () => {
+    await expect(createKey(db, nurse, { name: 'x', permissions: ['settings.manage'], patientData: false, expiresInDays: 30 })).rejects.toMatchObject({ code: 'forbidden' })
+    expect(createKeyInput.safeParse({ name: 'x', permissions: ['patients.view'], patientData: false }).success).toBe(false)
+    expect(createKeyInput.safeParse({ name: 'x', permissions: ['config.delete'], patientData: false }).success).toBe(false)
+    expect(createKeyInput.safeParse({ name: 'x', permissions: ['stock.receive'], patientData: false }).success).toBe(false)
+    const { token } = await createKey(db, admin, { name: 'DHIS', permissions: ['patients.view', 'reports.run'], patientData: true, expiresInDays: null })
+    expect((await userForKey(db, token))!.permissions.sort()).toEqual(['patients.view', 'reports.run'])
+  })
+
+  it('records in the audit log which key made a change', async () => {
+    const { token } = await createKey(db, admin, { name: 'Агент', permissions: ['settings.manage'], patientData: false, expiresInDays: 30 })
+    const user = (await userForKey(db, token))!
+    await requestContext.run({ keyId: user.via!.keyId, keyName: user.via!.keyName }, () => createRoom(db, user, { name: 'Палата 520', kind: 'ward_room', beds: 1 }))
+    const entry = await db.selectFrom('audit_log').select(['user_id', 'data']).where('object', '=', 'room').orderBy('id', 'desc').executeTakeFirstOrThrow()
+    expect(entry.user_id).toBe(admin.id)
+    expect(JSON.parse(entry.data)).toMatchObject({ viaKeyName: 'Агент' })
+  })
+})

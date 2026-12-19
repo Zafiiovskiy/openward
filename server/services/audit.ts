@@ -1,4 +1,5 @@
 import type { Db } from '../db/client'
+import { currentContext } from './context'
 
 /** Who is acting: a signed-in person, or `system` for setup and seeding. */
 export interface Actor { id: string }
@@ -12,6 +13,6 @@ export async function audit(db: Db, entry: { userId: string | null; action: stri
     action: entry.action,
     object: entry.object,
     object_id: entry.objectId,
-    data: JSON.stringify(entry.data ?? {}),
+    data: JSON.stringify({ ...(entry.data ?? {}), ...(currentContext().keyId ? { viaKey: currentContext().keyId, viaKeyName: currentContext().keyName } : {}) }),
   }).execute()
 }

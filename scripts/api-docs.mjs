@@ -44,7 +44,7 @@ export function render() {
     '',
     'Every screen in OpenWard uses this API, so anything a nurse or an administrator can do in the app, a script or an agent can do too (MCP tools are built on the same services). Requests and responses are JSON. Input is checked with the same zod schemas the app uses (`shared/schemas`); problems come back as `{ "errors": [{ "field": "fields.protocol", "code": "required_when", "message": "…", "because": "Діагноз: ГЛЛ" }] }` with status 4xx.',
     '',
-    'Sign in with `POST /api/auth/login` (a session cookie). API keys for scripts and MCP come next.',
+    'Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Authorization: Bearer ow_…` (Settings › Ключі доступу). AI agents can use the same through MCP: see [MCP.md](MCP.md).',
     '',
   ]
   for (const [title, re] of GROUPS) {

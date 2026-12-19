@@ -1,0 +1,93 @@
+import { z } from 'zod'
+import type { Permission } from '#shared/permissions'
+import type { CurrentUser } from '#shared/types/auth'
+import { FIELD_OBJECTS } from '#shared/fields/types'
+import { createFieldInput, statusInput, updateFieldInput, updateStatusInput } from '#shared/schemas/fields'
+import { admitInput, changeStatusInput, patientsQuery, updatePatientInput, updateStayInput } from '#shared/schemas/patients'
+import { runReportInput, saveReportInput } from '#shared/schemas/reports'
+import { drugInput } from '#shared/schemas/stock'
+import { addBedsInput, createRoomInput, layoutInput, orderInput, updateRoomInput } from '#shared/schemas/ward'
+import type { Db } from '../db/client'
+import { journalForDay } from '../services/administrations'
+import { getBoard } from '../services/board'
+import { createField, fieldUsage, listFieldDefs, reorderFields, setFieldArchived, updateField } from '../services/fields'
+import { admit, changeStatus, findByHistory, freeBeds, getPatient, listPatients, transfer, updatePatient, updateStay } from '../services/patients'
+import { listReports, reportCatalog, runReport, saveReport } from '../services/reports'
+import { createStatus, listStatuses, setStatusArchived, statusUsage, updateStatus } from '../services/statuses'
+import { createDrug, getDrug, listStock, updateDrug } from '../services/stock'
+import { applyTemplate, templateSummaries } from '../services/templates'
+import { addBeds, createRoom, getWard, renameWard, reorderRooms, saveLayout, setBedArchived, setBedInUse, setRoomArchived, suggestLayout, updateRoom } from '../services/ward'
+
+/**
+ * OpenWard's MCP tools: the same services, schemas and permissions as the REST API, so an
+ * agent can set a ward up and work with its data exactly as far as its key allows. Not here,
+ * on purpose: anything signed with a nurse's PIN (write-offs, deliveries, corrections),
+ * accounts and keys, and permanent deletion. Those need a person in the app.
+ */
+export interface Tool {
+  name: string
+  title: string
+  description: string
+  can?: Permission
+  input: z.ZodType
+  /** Only reads; changes nothing. */
+  readOnly?: boolean
+  run: (ctx: { db: Db; user: CurrentUser }, args: never) => Promise<unknown>
+}
+
+const id = z.object({ id: z.string().describe('The record’s id, e.g. pat_…, rom_…, bed_…') })
+const none = z.object({})
+const tool = <S extends z.ZodType>(t: Omit<Tool, 'input' | 'run'> & { input: S; run: (ctx: { db: Db; user: CurrentUser }, args: z.output<S>) => Promise<unknown> }): Tool => t as unknown as Tool
+
+export const TOOLS: Tool[] = [
+  /* ---- the ward ---- */
+  tool({ name: 'get_ward', title: 'Ward setup', can: 'settings.manage', readOnly: true, input: none, description: 'Rooms and beds with their floor-plan geometry (centimetres), archived ones included.', run: ({ db }) => getWard(db) }),
+  tool({ name: 'get_board', title: 'Bed board', can: 'beds.view', readOnly: true, input: none, description: 'Every room and bed now: who lies where, the stay status, free and closed beds.', run: ({ db }) => getBoard(db) }),
+  tool({ name: 'list_free_beds', title: 'Free beds', can: 'patients.move', readOnly: true, input: none, description: 'Beds a patient can be admitted or transferred to now.', run: ({ db }) => freeBeds(db) }),
+  tool({ name: 'rename_ward', title: 'Rename the ward', can: 'settings.manage', input: z.object({ name: z.string() }), description: 'Rename the ward.', run: ({ db, user }, a) => renameWard(db, user, a.name) }),
+  tool({ name: 'create_room', title: 'Add a room', can: 'settings.manage', input: createRoomInput, description: 'Add a room (ward_room or box) with N beds numbered from 1.', run: ({ db, user }, a) => createRoom(db, user, a) }),
+  tool({ name: 'update_room', title: 'Change a room', can: 'settings.manage', input: id.extend(updateRoomInput.shape), description: 'Rename a room or change its kind.', run: ({ db, user }, { id: roomId, ...a }) => updateRoom(db, user, roomId, a) }),
+  tool({ name: 'archive_room', title: 'Archive a room', can: 'settings.manage', input: id.extend({ archived: z.boolean() }), description: 'Remove a room and its beds from the board (archived: true) or bring them back. Refused while a patient lies there. History stays.', run: ({ db, user }, a) => setRoomArchived(db, user, a.id, a.archived) }),
+  tool({ name: 'reorder_rooms', title: 'Order rooms', can: 'settings.manage', input: orderInput, description: 'Set the order of rooms by their ids.', run: ({ db, user }, a) => reorderRooms(db, user, a.ids) }),
+  tool({ name: 'add_beds', title: 'Add beds', can: 'settings.manage', input: z.object({ roomId: z.string() }).extend(addBedsInput.shape), description: 'Add beds to a room, numbered after the last one.', run: ({ db, user }, a) => addBeds(db, user, a.roomId, a.count) }),
+  tool({ name: 'set_bed_in_use', title: 'Close or open a bed', can: 'patients.move', input: id.extend({ inUse: z.boolean(), reason: z.string().nullish() }), description: 'Close a bed for a while (inUse: false, e.g. repair) or open it again. Refused for a bed with a patient.', run: ({ db, user }, a) => setBedInUse(db, user, a.id, a.inUse, a.reason ?? null) }),
+  tool({ name: 'archive_bed', title: 'Archive a bed', can: 'settings.manage', input: id.extend({ archived: z.boolean() }), description: 'Remove a bed from the board and plan, or bring it back. History stays.', run: ({ db, user }, a) => setBedArchived(db, user, a.id, a.archived) }),
+  tool({ name: 'suggest_layout', title: 'Suggest a floor plan', can: 'settings.manage', readOnly: true, input: none, description: 'A first layout (rooms along a corridor, beds by the walls) in the shape save_layout takes. Not saved.', run: ({ db }) => suggestLayout(db) }),
+  tool({ name: 'save_layout', title: 'Save the floor plan', can: 'settings.manage', input: layoutInput, description: 'Save floor size, room rectangles with doors/windows, and bed places (cm, bed 90×200, rotation 0/90/180/270). Beds through walls are refused; overlaps come back as warnings.', run: ({ db, user }, a) => saveLayout(db, user, a) }),
+
+  /* ---- fields, statuses, templates ---- */
+  tool({ name: 'list_fields', title: 'Custom fields', readOnly: true, input: z.object({ object: z.enum(FIELD_OBJECTS).optional() }), description: 'The clinic’s custom fields (patient, admission, drug): types, options, rules, conditions, sections.', run: ({ db }, a) => listFieldDefs(db, a.object) }),
+  tool({ name: 'get_field_usage', title: 'Field usage', can: 'fields.manage', readOnly: true, input: id, description: 'How many records hold a value for a field, and which fields depend on it.', run: ({ db }, a) => fieldUsage(db, a.id) }),
+  tool({ name: 'create_field', title: 'Add a field', can: 'fields.manage', input: createFieldInput, description: 'Add a custom field. Key (snake_case) and type never change afterwards. Conditions: { field, eq|neq|in|notIn|gt|gte|lt|lte|empty|notEmpty } combined with all/any/not.', run: ({ db, user }, a) => createField(db, user, a) }),
+  tool({ name: 'update_field', title: 'Change a field', can: 'fields.manage', input: id.extend(updateFieldInput.shape), description: 'Change a field’s label, options, rules, conditions or section. Removed options are archived.', run: ({ db, user }, { id: fieldId, ...a }) => updateField(db, user, fieldId, a) }),
+  tool({ name: 'archive_field', title: 'Archive a field', can: 'fields.manage', input: id.extend({ archived: z.boolean() }), description: 'Hide a field from forms (values are kept) or bring it back. Check get_field_usage first.', run: ({ db, user }, a) => setFieldArchived(db, user, a.id, a.archived) }),
+  tool({ name: 'reorder_fields', title: 'Order fields', can: 'fields.manage', input: z.object({ object: z.enum(FIELD_OBJECTS) }).extend(orderInput.shape), description: 'Set the order of one object’s fields by their ids.', run: ({ db, user }, a) => reorderFields(db, user, a.object, a.ids) }),
+  tool({ name: 'list_statuses', title: 'Stay statuses', readOnly: true, input: none, description: 'Stay statuses with the statuses allowed after each, which one starts a stay and which end it.', run: ({ db }) => listStatuses(db) }),
+  tool({ name: 'get_status_usage', title: 'Status usage', can: 'fields.manage', readOnly: true, input: id, description: 'How many stays had a status, how many have it now, which statuses lead to it.', run: ({ db }, a) => statusUsage(db, a.id) }),
+  tool({ name: 'create_status', title: 'Add a status', can: 'fields.manage', input: statusInput, description: 'Add a stay status: label, tone, bed look, whether it ends the stay, which statuses may follow.', run: ({ db, user }, a) => createStatus(db, user, a) }),
+  tool({ name: 'update_status', title: 'Change a status', can: 'fields.manage', input: id.extend(updateStatusInput.shape), description: 'Change a stay status.', run: ({ db, user }, { id: statusId, ...a }) => updateStatus(db, user, statusId, a) }),
+  tool({ name: 'archive_status', title: 'Archive a status', can: 'fields.manage', input: id.extend({ archived: z.boolean() }), description: 'Archive a stay status or bring it back. Refused while stays are in it.', run: ({ db, user }, a) => setStatusArchived(db, user, a.id, a.archived) }),
+  tool({ name: 'list_templates', title: 'Clinic templates', readOnly: true, input: none, description: 'Ready-made sets of fields and statuses for kinds of ward.', run: async () => templateSummaries() }),
+  tool({ name: 'apply_template', title: 'Apply a template', can: 'fields.manage', input: z.object({ template: z.string() }), description: 'Add a template’s missing fields and statuses. Safe to apply twice.', run: ({ db, user }, a) => applyTemplate(db, user, a.template) }),
+
+  /* ---- patients and stays ---- */
+  tool({ name: 'list_patients', title: 'Patients', can: 'patients.view', readOnly: true, input: patientsQuery, description: 'Patients on the ward (status "in"), discharged ("out") or all, with their field values.', run: ({ db }, a) => listPatients(db, a.status) }),
+  tool({ name: 'get_patient', title: 'A patient', can: 'patients.view', readOnly: true, input: id, description: 'One patient: details, fields, current or last stay, its history, recent doses, changes.', run: ({ db }, a) => getPatient(db, a.id) }),
+  tool({ name: 'find_patient_by_history', title: 'Find by history number', can: 'patients.move', readOnly: true, input: z.object({ historyNo: z.string() }), description: 'Is this history number on file, and is that patient on the ward now?', run: ({ db }, a) => findByHistory(db, a.historyNo) }),
+  tool({ name: 'admit_patient', title: 'Admit a patient', can: 'patients.move', input: admitInput, description: 'Admit to a free bed in the starting status. fields: patient fields; stayFields: admission fields (see list_fields). A known history number re-admits that patient.', run: ({ db, user }, a) => admit(db, user, a) }),
+  tool({ name: 'transfer_patient', title: 'Transfer a patient', can: 'patients.move', input: z.object({ admissionId: z.string(), bedId: z.string() }), description: 'Move a stay to another free bed.', run: ({ db, user }, a) => transfer(db, user, a.admissionId, a.bedId) }),
+  tool({ name: 'change_stay_status', title: 'Change a stay’s status', can: 'patients.move', input: z.object({ admissionId: z.string() }).extend(changeStatusInput.shape), description: 'Move a stay to an allowed next status (see list_statuses); one that ends the stay discharges the patient.', run: ({ db, user }, a) => changeStatus(db, user, a.admissionId, a.status) }),
+  tool({ name: 'update_patient', title: 'Change a patient', can: 'patients.edit', input: id.extend(updatePatientInput.shape), description: 'Change surname, first name and/or some patient fields.', run: ({ db, user }, { id: patientId, ...a }) => updatePatient(db, user, patientId, a) }),
+  tool({ name: 'update_stay', title: 'Change a stay', can: 'patients.edit', input: z.object({ admissionId: z.string() }).extend(updateStayInput.shape), description: 'Change some of an open stay’s fields.', run: ({ db, user }, a) => updateStay(db, user, a.admissionId, { fields: a.fields }) }),
+
+  /* ---- journal, stock, reports ---- */
+  tool({ name: 'get_journal', title: 'Write-off journal', can: 'journal.view', readOnly: true, input: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }), description: 'The write-off journal for one day, corrections included.', run: ({ db }, a) => journalForDay(db, a.date) }),
+  tool({ name: 'list_stock', title: 'Stock', can: 'stock.view', readOnly: true, input: none, description: 'Every active drug: stock, minimum, week’s use, days left, nearest expiry.', run: ({ db }) => listStock(db) }),
+  tool({ name: 'get_drug', title: 'A drug', can: 'stock.view', readOnly: true, input: id.extend({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() }), description: 'One drug: stock, batches on the shelf, a month’s movements.', run: ({ db }, a) => getDrug(db, a.id, a.month) }),
+  tool({ name: 'create_drug', title: 'Add a drug', can: 'drugs.manage', input: drugInput, description: 'Add a drug: name, unit (амп., фл., табл., капс., шпр., пак.), minimum stock, controlled, drug fields.', run: ({ db, user }, a) => createDrug(db, user, a) }),
+  tool({ name: 'update_drug', title: 'Change a drug', can: 'drugs.manage', input: id.extend(drugInput.shape), description: 'Change a drug.', run: ({ db, user }, { id: drugId, ...a }) => updateDrug(db, user, drugId, a) }),
+  tool({ name: 'report_catalog', title: 'Report columns', can: 'reports.run', readOnly: true, input: none, description: 'What reports can show: sources (administrations, stock, stays) and their columns.', run: ({ db }) => reportCatalog(db) }),
+  tool({ name: 'list_reports', title: 'Saved reports', can: 'reports.run', readOnly: true, input: none, description: 'Built-in and saved report definitions.', run: ({ db }) => listReports(db) }),
+  tool({ name: 'run_report', title: 'Run a report', can: 'reports.run', readOnly: true, input: runReportInput, description: 'Run a report definition for a period (from/to YYYY-MM-DD): rows, totals, summary.', run: ({ db }, a) => runReport(db, a) }),
+  tool({ name: 'save_report', title: 'Save a report', can: 'reports.run', input: saveReportInput.extend({ id: z.string().optional() }), description: 'Save a report definition (give id to change a saved one).', run: ({ db, user }, { id: reportId, ...a }) => saveReport(db, user, a, reportId) }),
+]

@@ -1,0 +1,69 @@
+import { newId, type ApiKeyId, type UserId } from '#shared/ids'
+import { NOT_FOR_KEYS, PATIENT_DATA, type Permission } from '#shared/permissions'
+import type { ApiKeyRow, CurrentUser } from '#shared/types/auth'
+import type { Db } from '../db/client'
+import { audit } from './audit'
+import { toCurrentUser } from './auth'
+import { AppError, notFound } from './errors'
+import { randomToken, sha256 } from './secrets'
+
+/**
+ * API keys let scripts and AI agents (through MCP) use OpenWard with a person's rights, cut
+ * down to what the key allows. Only the hash is stored; the key is shown once. A key acts as
+ * its owner: if the owner loses a permission or is turned off, so does the key.
+ */
+export const KEY_PREFIX = 'ow_'
+
+export async function createKey(db: Db, owner: CurrentUser, input: { name: string; permissions: Permission[]; patientData: boolean; expiresInDays: 30 | 90 | 365 | null }) {
+  const missing = input.permissions.filter((p) => !owner.permissions.includes(p))
+  if (missing.length) throw new AppError(403, 'forbidden', 'Ключ не може мати доступів, яких немає у вас.', 'permissions')
+  if (!input.patientData && input.permissions.some((p) => PATIENT_DATA.includes(p))) throw new AppError(422, 'patient_data', 'Обрані доступи показують дані пацієнтів.', 'patientData')
+  const token = `${KEY_PREFIX}${randomToken(32)}`
+  const id = newId('apiKey')
+  const now = new Date()
+  await db.insertInto('api_keys').values({
+    id, name: input.name, token_hash: sha256(token), prefix: token.slice(0, 10), owner_id: owner.id as UserId,
+    permissions: JSON.stringify(input.permissions), patient_data: input.patientData ? 1 : 0, created_at: now.toISOString(),
+    last_used_at: null, expires_at: input.expiresInDays ? new Date(now.getTime() + input.expiresInDays * 86_400_000).toISOString() : null, revoked_at: null,
+  }).execute()
+  await audit(db, { userId: owner.id, action: 'create', object: 'api_key', objectId: id, data: { name: input.name, permissions: input.permissions, patientData: input.patientData } })
+  return { id: id as string, token, message: `Ключ створено: ${input.name}` }
+}
+
+export async function listKeys(db: Db): Promise<ApiKeyRow[]> {
+  const rows = await db.selectFrom('api_keys').innerJoin('users', 'users.id', 'api_keys.owner_id')
+    .selectAll('api_keys').select('users.name as owner').orderBy('api_keys.created_at', 'desc').execute()
+  return rows.map((r) => ({
+    id: r.id, name: r.name, prefix: r.prefix, owner: r.owner, permissions: JSON.parse(r.permissions) as Permission[], patientData: r.patient_data === 1,
+    createdAt: r.created_at, lastUsedAt: r.last_used_at, expiresAt: r.expires_at, revoked: r.revoked_at !== null,
+  }))
+}
+
+export async function revokeKey(db: Db, user: CurrentUser, id: string) {
+  const row = await db.selectFrom('api_keys').select(['id', 'name']).where('id', '=', id as ApiKeyId).where('revoked_at', 'is', null).executeTakeFirst()
+  if (!row) throw notFound('Ключ')
+  await db.updateTable('api_keys').set({ revoked_at: new Date().toISOString() }).where('id', '=', row.id).execute()
+  await audit(db, { userId: user.id, action: 'revoke', object: 'api_key', objectId: row.id, data: { name: row.name } })
+  return { message: `Ключ відкликано: ${row.name}` }
+}
+
+/** The person a key acts for, with the key's permissions; null for an unknown, revoked or expired key. */
+export async function userForKey(db: Db, token: string, now = new Date()): Promise<CurrentUser | null> {
+  if (!token.startsWith(KEY_PREFIX)) return null
+  const row = await db.selectFrom('api_keys').innerJoin('users', 'users.id', 'api_keys.owner_id')
+    .selectAll('users')
+    .select(['api_keys.id as keyId', 'api_keys.name as keyName', 'api_keys.permissions as keyPermissions', 'api_keys.patient_data as patientData',
+      'api_keys.expires_at as expiresAt', 'api_keys.revoked_at as revokedAt', 'api_keys.last_used_at as lastUsedAt'])
+    .where('api_keys.token_hash', '=', sha256(token)).executeTakeFirst()
+  if (!row || row.revokedAt || row.active !== 1 || (row.expiresAt && row.expiresAt <= now.toISOString())) return null
+  if (!row.lastUsedAt || now.getTime() - Date.parse(row.lastUsedAt) > 60_000) {
+    await db.updateTable('api_keys').set({ last_used_at: now.toISOString() }).where('id', '=', row.keyId).execute()
+  }
+  const person = toCurrentUser(row)
+  const allowed = JSON.parse(row.keyPermissions) as Permission[]
+  return {
+    ...person,
+    permissions: person.permissions.filter((p) => allowed.includes(p) && !NOT_FOR_KEYS.includes(p) && (row.patientData === 1 || !PATIENT_DATA.includes(p))),
+    via: { keyId: row.keyId, keyName: row.keyName, patientData: row.patientData === 1 },
+  }
+}

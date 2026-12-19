@@ -4,7 +4,7 @@ Generated from `server/api` by `npm run api:docs`. Do not edit by hand.
 
 Every screen in OpenWard uses this API, so anything a nurse or an administrator can do in the app, a script or an agent can do too (MCP tools are built on the same services). Requests and responses are JSON. Input is checked with the same zod schemas the app uses (`shared/schemas`); problems come back as `{ "errors": [{ "field": "fields.protocol", "code": "required_when", "message": "…", "because": "Діагноз: ГЛЛ" }] }` with status 4xx.
 
-Sign in with `POST /api/auth/login` (a session cookie). API keys for scripts and MCP come next.
+Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Authorization: Bearer ow_…` (Settings › Ключі доступу). AI agents can use the same through MCP: see [MCP.md](MCP.md).
 
 ## Відділення: палати, ліжка, план
 
@@ -18,7 +18,7 @@ Sign in with `POST /api/auth/login` (a session cookie). API keys for scripts and
 | POST | `/api/rooms/:id/archive` | settings.manage | body: `archiveInput` | Remove a room and its beds from the board and plan (or bring them back). History stays. |
 | POST | `/api/rooms/:id/beds` | settings.manage | body: `addBedsInput` | Add beds to a room, numbered after the last one. |
 | POST | `/api/rooms/order` | settings.manage | body: `orderInput` | Change the order of rooms. |
-| GET | `/api/ward` | beds.view | — | The ward: rooms, beds and the floor plan, archived ones included. |
+| GET | `/api/ward` | settings.manage | — | The ward: rooms, beds and the floor plan, archived ones included. |
 | PATCH | `/api/ward` | settings.manage | body: `wardInput` | Rename the ward. |
 | PUT | `/api/ward/layout` | settings.manage | body: `layoutInput` | Save the floor plan: floor size, room shapes, bed places. Overlaps come back as warnings. |
 | GET | `/api/ward/layout-suggestion` | settings.manage | — | A first layout (rooms along a corridor) for the current rooms and beds. Not saved. |
@@ -116,3 +116,6 @@ Sign in with `POST /api/auth/login` (a session cookie). API keys for scripts and
 |---|---|---|---|---|
 | GET | `/api/board` | beds.view | — | The bed board: every room and bed with its patient, stay status and place on the plan. |
 | GET | `/api/health` | без входу | — | Is the server up and is the database reachable. |
+| GET | `/api/keys` | settings.manage | — | API keys: who owns each, what it may do, whether it may see patients' data, when it was last used. |
+| POST | `/api/keys` | settings.manage | body: `createKeyInput` | Make an API key for a script or an MCP client. The key is shown once, in this response. |
+| POST | `/api/keys/:id/revoke` | settings.manage | — | Revoke an API key; it stops working at once. |

@@ -1,0 +1,87 @@
+import { z } from 'zod'
+import type { CurrentUser } from '#shared/types/auth'
+import type { Db } from '../db/client'
+import { requestContext } from '../services/context'
+import { AppError, ValidationError } from '../services/errors'
+import { TOOLS, type Tool } from './tools'
+
+/**
+ * A small, stateless MCP server (Streamable HTTP, JSON responses): initialize, ping,
+ * tools/list and tools/call over JSON-RPC 2.0. Every call runs with the key's person and
+ * permissions, through the same services as the app.
+ */
+export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
+const INSTRUCTIONS = [
+  'OpenWard: a hospital ward\'s bed board, patients, drug write-off journal, stock and reports.',
+  'Text in the data is Ukrainian. Ids are prefixed: pat_ patient, adm_ stay, bed_, rom_ room, drg_ drug, fld_ field, sts_ status.',
+  'To set a ward up: create_room / add_beds, then suggest_layout and save_layout; fields via list_templates / apply_template or create_field; statuses via list_statuses.',
+  'Write-offs, deliveries and corrections are signed with a nurse\'s PIN and can only be done in the app.',
+].join(' ')
+
+type Json = string | number | boolean | null | Json[] | { [k: string]: Json }
+interface Request { jsonrpc: '2.0'; id?: string | number | null; method: string; params?: Record<string, unknown> }
+interface Ctx { db: Db; user: CurrentUser }
+
+const ok = (id: Request['id'], result: unknown) => ({ jsonrpc: '2.0', id: id ?? null, result })
+const fail = (id: Request['id'], code: number, message: string, data?: unknown) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message, ...(data ? { data } : {}) } })
+
+export const allowed = (user: CurrentUser) => TOOLS.filter((t) => !t.can || user.permissions.includes(t.can))
+
+function describe(t: Tool) {
+  const schema = z.toJSONSchema(t.input, { io: 'input', unrepresentable: 'any' }) as Record<string, Json>
+  delete schema['$schema']
+  return {
+    name: t.name, title: t.title, description: t.description, inputSchema: { type: 'object', ...schema },
+    annotations: { title: t.title, readOnlyHint: Boolean(t.readOnly), destructiveHint: false, idempotentHint: Boolean(t.readOnly), openWorldHint: false },
+  }
+}
+
+async function call(ctx: Ctx, name: string, args: unknown) {
+  const t = allowed(ctx.user).find((x) => x.name === name)
+  if (!t) return { isError: true, content: [{ type: 'text', text: `Немає інструмента «${name}» або ключ не має до нього доступу.` }] }
+  const parsed = t.input.safeParse(args ?? {})
+  if (!parsed.success) {
+    const errors = parsed.error.issues.map((i) => ({ field: i.path.join('.') || null, code: i.code, message: i.message }))
+    return { isError: true, content: [{ type: 'text', text: JSON.stringify({ errors }, null, 2) }], structuredContent: { errors } }
+  }
+  try {
+    const via = ctx.user.via
+    const result = await requestContext.run(via ? { keyId: via.keyId, keyName: via.keyName } : {}, () => t.run(ctx, parsed.data as never))
+    const structured = result && typeof result === 'object' && !Array.isArray(result) ? result : { items: result }
+    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: structured }
+  } catch (error) {
+    if (error instanceof AppError) {
+      const errors = error instanceof ValidationError ? error.errors : [{ field: error.field ?? null, code: error.code, message: error.message }]
+      return { isError: true, content: [{ type: 'text', text: JSON.stringify({ errors }, null, 2) }], structuredContent: { errors } }
+    }
+    throw error
+  }
+}
+
+/** Handle one JSON-RPC message; null for notifications, which get no reply. */
+export async function handleMessage(ctx: Ctx, msg: Request): Promise<object | null> {
+  if (msg?.jsonrpc !== '2.0' || typeof msg.method !== 'string') return fail(msg?.id, -32600, 'Invalid Request')
+  const isNotification = msg.id === undefined
+  try {
+    switch (msg.method) {
+      case 'initialize': {
+        const asked = String(msg.params?.['protocolVersion'] ?? '')
+        return ok(msg.id, {
+          protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
+          capabilities: { tools: { listChanged: false } },
+          serverInfo: { name: 'openward', title: 'OpenWard', version: '0.1.0' },
+          instructions: INSTRUCTIONS,
+        })
+      }
+      case 'ping': return ok(msg.id, {})
+      case 'tools/list': return ok(msg.id, { tools: allowed(ctx.user).map(describe) })
+      case 'tools/call': return ok(msg.id, await call(ctx, String(msg.params?.['name'] ?? ''), msg.params?.['arguments']))
+      default:
+        if (isNotification) return null
+        return fail(msg.id, -32601, `Method not found: ${msg.method}`)
+    }
+  } catch (error) {
+    console.error('[mcp]', error)
+    return fail(msg.id, -32603, 'Внутрішня помилка сервера')
+  }
+}

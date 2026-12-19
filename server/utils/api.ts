@@ -5,6 +5,9 @@ import type { CurrentUser } from '#shared/types/auth'
 import type { Db } from '../db/client'
 import { userForSession } from '../services/auth'
 import { AppError, ValidationError, forbidden, unauthorized } from '../services/errors'
+import { requestContext } from '../services/context'
+import { userForKey } from '../services/keys'
+import { AttemptLimiter } from '../services/limiter'
 
 /**
  * Every API route goes through `defineApi` (signed-in only) or `definePublicApi`.
@@ -31,12 +34,38 @@ interface Options<U, Q extends z.ZodType | undefined, B extends z.ZodType | unde
   handler: (ctx: Context<U, Infer<Q>, Infer<B>, Infer<P>>) => R | Promise<R>
 }
 
+/** Wrong API keys from one address are slowed down like wrong passwords. */
+const keyFailures = new AttemptLimiter()
+
+/**
+ * The person behind a request: a signed-in browser (session cookie) or an API key
+ * (`Authorization: Bearer ow_…`), which acts as its owner with the key's permissions.
+ */
+export async function requestUser(event: H3Event, db: Db): Promise<CurrentUser | null> {
+  const header = getRequestHeader(event, 'authorization')
+  if (header?.startsWith('Bearer ')) {
+    const ip = getRequestIP(event, { xForwardedFor: true }) ?? 'unknown'
+    const wait = keyFailures.retryAfter(ip)
+    if (wait) throw new AppError(429, 'too_many_attempts', `Забагато спроб з неправильним ключем. Спробуйте через ${Math.ceil(wait / 60)} хв.`)
+    const user = await userForKey(db, header.slice(7).trim())
+    if (!user) { keyFailures.fail(ip); throw new AppError(401, 'invalid_key', 'Ключ доступу неправильний, відкликаний або прострочений.') }
+    keyFailures.reset(ip)
+    return user
+  }
+  return userForSession(db, readSessionToken(event))
+}
+
 export function defineApi<R, Q extends z.ZodType | undefined = undefined, B extends z.ZodType | undefined = undefined, P extends z.ZodType | undefined = undefined>(
-  options: Options<CurrentUser, Q, B, P, R> & { can?: Permission },
+  options: Options<CurrentUser, Q, B, P, R> & {
+    can?: Permission
+    /** Only a person in the app, never an API key: PIN signatures and accounts. */
+    person?: true
+  },
 ) {
   return build(options, async (event, db) => {
-    const user = await userForSession(db, readSessionToken(event))
+    const user = await requestUser(event, db)
     if (!user) throw unauthorized()
+    if (options.person && user.via) throw new AppError(403, 'person_only', 'Це може зробити лише людина в застосунку (підпис PIN або облікові записи), не ключ доступу.')
     if (options.can && !user.permissions.includes(options.can)) throw forbidden()
     return user
   })
@@ -56,10 +85,13 @@ function build<U, R>(
     const db = useDb()
     try {
       const user = await resolveUser(event, db)
-      const params = options.params ? parse(options.params, getRouterParams(event)) : undefined
-      const query = options.query ? parse(options.query, getQuery(event)) : undefined
-      const body = options.body ? parse(options.body, await readBody(event)) : undefined
-      return await options.handler({ event, db, user, query, body, params } as Context<U, never, never, never>)
+      const via = (user as CurrentUser | null)?.via
+      return await requestContext.run(via ? { keyId: via.keyId, keyName: via.keyName } : {}, async () => {
+        const params = options.params ? parse(options.params, getRouterParams(event)) : undefined
+        const query = options.query ? parse(options.query, getQuery(event)) : undefined
+        const body = options.body ? parse(options.body, await readBody(event)) : undefined
+        return await options.handler({ event, db, user, query, body, params } as Context<U, never, never, never>)
+      })
     } catch (error) {
       if (error instanceof AppError) {
         throw createError({
