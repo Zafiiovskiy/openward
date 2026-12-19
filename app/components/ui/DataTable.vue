@@ -32,7 +32,7 @@ const groups = computed(() => {
 </script>
 
 <template>
-  <div class="overflow-x-auto print:overflow-visible">
+  <div class="relative overflow-x-auto print:overflow-visible">
     <table class="w-full border-separate print:!min-w-0 print:text-[11px] print:leading-4 border-spacing-0 rounded-xl border border-line text-[15px] leading-[22px] tabular-nums" :style="{ minWidth }">
       <caption class="sr-only">{{ caption }}</caption>
       <colgroup>
@@ -64,7 +64,7 @@ const groups = computed(() => {
             class="border-b border-line px-4 py-2.5 align-middle"
             :class="[column.align === 'right' ? 'text-right' : 'text-left', column.class]"
           >
-            <NuxtLink v-if="index === 0 && rowTo?.(row)" :to="rowTo(row)" class="text-ink no-underline after:absolute after:inset-0">
+            <NuxtLink v-if="index === 0 && rowTo?.(row)" :to="rowTo(row)" class="text-ink no-underline after:absolute after:inset-0" data-ripple-host="tr">
               <slot :name="`cell-${column.key}`" :row="row">{{ column.value?.(row) }}</slot>
             </NuxtLink>
             <slot v-else :name="`cell-${column.key}`" :row="row">{{ column.value?.(row) }}</slot>

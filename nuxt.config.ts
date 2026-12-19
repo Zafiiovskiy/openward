@@ -29,6 +29,10 @@ export default defineNuxtConfig({
     demo: '',
   },
   app: {
+    // A new page fades up inside the page card; signing in and out swaps the whole frame the
+    // same way. The styles (.page-*, .layout-*) are in main.css.
+    pageTransition: { name: 'page' },
+    layoutTransition: { name: 'layout', mode: 'out-in' },
     head: {
       title: 'OpenWard',
       htmlAttrs: { lang: 'uk' },

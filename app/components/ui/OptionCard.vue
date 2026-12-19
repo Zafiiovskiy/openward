@@ -10,8 +10,8 @@ const { title, subtitle, avatar, selected = false } = defineProps<{ title: strin
   <button
     type="button"
     :title="subtitle ? `${title}, ${subtitle}` : title"
-    class="flex h-full min-h-16 w-full min-w-0 items-center gap-3 rounded-xl px-3.5 py-3 text-left"
-    :class="selected ? 'border-2 border-bp bg-bp-soft' : 'border border-line-strong bg-paper hover:border-bp hover:bg-bp-soft'"
+    class="flex h-full min-h-16 w-full min-w-0 items-center gap-3 rounded-xl border px-3.5 py-3 text-left select-motion"
+    :class="selected ? 'selected-edge bg-bp-soft' : 'border-line-strong bg-paper hover:border-bp hover:bg-bp-soft'"
   >
     <span v-if="avatar" aria-hidden="true" class="grid size-10 shrink-0 place-items-center rounded-full bg-bp-soft text-sm font-semibold text-bp">{{ avatar }}</span>
     <span class="flex min-w-0 flex-1 flex-col">

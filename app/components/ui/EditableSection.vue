@@ -32,7 +32,7 @@ async function cancel() {
 </script>
 
 <template>
-  <section :aria-labelledby="headingId" class="rounded-2xl border bg-paper" :class="editing ? 'border-2 border-bp' : 'border-line'">
+  <section :aria-labelledby="headingId" class="rounded-2xl border bg-paper" :class="editing ? 'selected-edge' : 'border-line'">
     <header class="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 px-5 pt-4 sm:px-6">
       <h2 :id="headingId" class="text-xl leading-7 font-semibold">{{ title }}</h2>
       <span v-if="tag" class="text-[13px] text-muted">{{ tag }}</span>

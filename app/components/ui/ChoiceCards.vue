@@ -16,8 +16,8 @@ const { min = '240px' } = defineProps<{ label: string; options: { value: T; labe
       role="radio"
       :aria-checked="model === option.value"
       :title="option.description ? `${option.label}: ${option.description}` : option.label"
-      class="flex h-full min-h-16 min-w-0 flex-col justify-center rounded-xl px-3.5 py-2.5 text-left"
-      :class="model === option.value ? 'border-2 border-bp bg-bp-soft' : 'border border-line-strong bg-paper hover:border-ink'"
+      class="flex h-full min-h-16 min-w-0 flex-col justify-center rounded-xl border px-3.5 py-2.5 text-left select-motion"
+      :class="model === option.value ? 'selected-edge bg-bp-soft' : 'border-line-strong bg-paper hover:border-ink'"
       @click="model = option.value"
     >
       <span class="truncate text-base font-semibold">{{ option.label }}</span>
