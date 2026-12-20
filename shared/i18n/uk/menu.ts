@@ -26,6 +26,7 @@ export const menu = {
       ward: 'Відділення',
       localization: 'Мова',
       security: 'Безпека',
+      stations: 'Пости',
       audit: 'Журнал дій',
       backups: 'Резервні копії',
       api: 'Ключі доступу (API, MCP)',

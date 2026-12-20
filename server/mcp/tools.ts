@@ -15,6 +15,7 @@ import { drugInput, openingInput } from '#shared/schemas/stock'
 import { addBedsInput, createRoomInput, layoutInput, orderInput, updateRoomInput, wardInput } from '#shared/schemas/ward'
 import type { Db } from '../db/client'
 import { addStaff, listStaff } from '../services/accounts'
+import { listStations, revokeStation } from '../services/stations'
 import { journalForDay } from '../services/administrations'
 import { listAudit } from '../services/audit'
 import { AppError, notFound } from '../services/errors'
@@ -104,6 +105,8 @@ export const TOOLS: Tool[] = [
   tool({ name: 'list_staff', title: 'Staff', can: 'settings.manage', readOnly: true, input: none, description: 'Everyone with an account: name, login, role, and whether they can sign in yet (hasPassword, hasPin).', run: ({ db }) => listStaff(db) }),
   tool({ name: 'add_staff', title: 'Add staff', can: 'settings.manage', input: addStaffInput, description: 'Add nurses, head nurses and doctors (roles nurse, head_nurse, doctor) by name; logins are made from names unless given. They get no password: tell the user an administrator gives each one a temporary password in Settings › Accounts. Names already on staff are skipped, so it is safe to repeat.', run: ({ db, user }, a) => addStaff(db, user, a) }),
   tool({ name: 'get_security', title: 'Security settings', can: 'settings.manage', readOnly: true, input: none, description: 'Minutes before an idle station locks (0: never) and PIN length (4 or 6), and how many people still have a PIN of the other length.', run: ({ db }) => securityOverview(db) }),
+  tool({ name: 'list_stations', title: 'Station computers', can: 'settings.manage', readOnly: true, input: none, description: 'The ward computers that open straight to "Хто працює?" (sign in by PIN, no password): name, who added it, last used, revoked. A computer is made a station in its own browser, in Settings › Пости.', run: ({ db }) => listStations(db) }),
+  tool({ name: 'revoke_station', title: 'Revoke a station', can: 'settings.manage', input: id, description: 'Make a station computer sign in with a password again (stn_… id from list_stations).', run: ({ db, user }, a) => revokeStation(db, user, a.id) }),
   tool({ name: 'set_security', title: 'Change security settings', can: 'settings.manage', input: securityInput, description: 'Set lockAfterMinutes (0–240, 0: never) and pinLength (4 or 6). A new length applies to new PINs; people are asked to choose a new one and keep the old meanwhile.', run: ({ db, user }, a) => setSecurity(db, user, a) }),
   tool({ name: 'get_localization', title: 'Default language', can: 'settings.manage', readOnly: true, input: none, description: 'The ward\'s default interface language (uk or en), used by everyone who has not chosen their own and on the sign-in page.', run: ({ db }) => getLocalization(db) }),
   tool({ name: 'set_localization', title: 'Change the default language', can: 'settings.manage', input: localizationInput, description: 'Set defaultLocale to uk or en. People who chose their own language keep it.', run: ({ db, user }, a) => setLocalization(db, user, a) }),

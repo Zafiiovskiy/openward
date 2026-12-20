@@ -20,6 +20,7 @@ const PREFIX = {
   status: 'sts',
   report: 'rpt',
   apiKey: 'key',
+  station: 'stn',
 } as const
 
 export type Entity = keyof typeof PREFIX
@@ -42,6 +43,7 @@ export type FieldDefId = Id<'field'>
 export type StatusId = Id<'status'>
 export type ReportId = Id<'report'>
 export type ApiKeyId = Id<'apiKey'>
+export type StationId = Id<'station'>
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
 

@@ -13,6 +13,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     { id: 'ward', label: 'menu.settingsMenu.items.ward', can: 'settings.manage', ready: true },
     { id: 'localization', label: 'menu.settingsMenu.items.localization', can: 'settings.manage', ready: true },
     { id: 'security', label: 'menu.settingsMenu.items.security', can: 'settings.manage', ready: true },
+    { id: 'stations', label: 'menu.settingsMenu.items.stations', can: 'settings.manage', ready: true },
     { id: 'audit', label: 'menu.settingsMenu.items.audit', can: 'settings.manage', ready: true },
     { id: 'backups', label: 'menu.settingsMenu.items.backups', can: 'settings.manage', ready: true },
     { id: 'api', label: 'menu.settingsMenu.items.api', can: 'settings.manage', ready: true },

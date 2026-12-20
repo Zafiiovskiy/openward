@@ -7,6 +7,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 /** Pulls `{ errors: [...] }` out of a failed $fetch, whatever shape the failure took. */
 export function apiErrors(error: unknown): ApiErrorItem[] {
+  // No answer at all (not an error from the server): the connection dropped, so nothing was saved.
+  if (isRecord(error) && error['name'] === 'FetchError' && !error['response']) return [{ field: null, code: 'offline', message: t('connection.failed') }]
   const body = isRecord(error) && isRecord(error['data']) ? error['data'] : null
   const data = body && isRecord(body['data']) ? body['data'] : null
   const errors = data?.['errors']

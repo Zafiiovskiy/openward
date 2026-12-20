@@ -9,6 +9,8 @@ import { reports } from './reports'
 import { menu } from './menu'
 import { localization } from './localization'
 import { account } from './account'
+import { station } from './station'
+import { connection } from './connection'
 
 /** Ukrainian: the source of every message. */
-export const uk = { common, app, admin, plan, fields, ward, stock, reports, menu, localization, account }
+export const uk = { common, app, admin, plan, fields, ward, stock, reports, menu, localization, account, station, connection }

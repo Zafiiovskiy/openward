@@ -4,6 +4,7 @@ import type { AuditRow } from '#shared/types/audit'
 import { fullName } from '#shared/utils/names'
 import type { Db } from '../db/client'
 import { currentContext } from './context'
+import { publish } from './events'
 
 /** Who is acting: a signed-in person, or `system` for setup and seeding. */
 export interface Actor { id: string }
@@ -19,12 +20,14 @@ export async function audit(db: Db, entry: { userId: string | null; action: stri
     object_id: entry.objectId,
     data: JSON.stringify({ ...(entry.data ?? {}), ...(currentContext().keyId ? { viaKey: currentContext().keyId, viaKeyName: currentContext().keyName } : {}) }),
   }).execute()
+  // Every change passes here, so this is where open screens hear about it (live updates).
+  publish({ object: entry.object, action: entry.action })
 }
 
 const KIND_OF: Record<string, AuditKind> = {
   patient: 'patients', administration: 'patients',
   drug: 'stock',
-  user: 'people', invite: 'people', api_key: 'people',
+  user: 'people', invite: 'people', api_key: 'people', station: 'people',
 }
 const kindOf = (object: string): AuditKind => KIND_OF[object] ?? 'settings'
 
@@ -46,7 +49,7 @@ async function targets(db: Db, rows: { object: string; object_id: string }[]) {
   const out = new Map<string, { name: string; link: string | null }>()
   const put = (object: string, id: string, name: string, link: string | null = null) => out.set(`${object}:${id}`, { name, link })
   const q = async <T>(list: string[], run: (list: string[]) => Promise<T[]>) => (list.length ? run(list) : [])
-  const [patients, doses, drugs, users, rooms, beds, fields, statuses, reports, keys] = await Promise.all([
+  const [patients, doses, drugs, users, rooms, beds, fields, statuses, reports, keys, stations] = await Promise.all([
     q(ids('patient'), (l) => db.selectFrom('patients').select(['id', 'last_name', 'first_name']).where('id', 'in', l as never[]).execute()),
     q(ids('administration'), (l) => db.selectFrom('administrations as a').innerJoin('admissions', 'admissions.id', 'a.admission_id').innerJoin('patients', 'patients.id', 'admissions.patient_id')
       .innerJoin('drugs', 'drugs.id', 'a.drug_id').select(['a.id', 'patients.id as patientId', 'patients.last_name', 'patients.first_name', 'drugs.name as drug']).where('a.id', 'in', l as never[]).execute()),
@@ -58,6 +61,7 @@ async function targets(db: Db, rows: { object: string; object_id: string }[]) {
     q(ids('status'), (l) => db.selectFrom('statuses').select(['id', 'label']).where('id', 'in', l as never[]).execute()),
     q(ids('report'), (l) => db.selectFrom('reports').select(['id', 'name']).where('id', 'in', l as never[]).execute()),
     q(ids('api_key'), (l) => db.selectFrom('api_keys').select(['id', 'name']).where('id', 'in', l as never[]).execute()),
+    q(ids('station'), (l) => db.selectFrom('stations').select(['id', 'name']).where('id', 'in', l as never[]).execute()),
   ])
   for (const p of patients) put('patient', p.id, fullName(p.last_name, p.first_name), `/patients/${p.id}`)
   for (const a of doses) put('administration', a.id, `${a.drug}, ${fullName(a.last_name, a.first_name)}`, `/patients/${a.patientId}`)
@@ -69,6 +73,7 @@ async function targets(db: Db, rows: { object: string; object_id: string }[]) {
   for (const s of statuses) put('status', s.id, s.label)
   for (const r of reports) put('report', r.id, r.name, `/reports/${r.id}`)
   for (const k of keys) put('api_key', k.id, k.name)
+  for (const s of stations) put('station', s.id, s.name, '/settings/stations')
   return out
 }
 

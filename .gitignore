@@ -16,3 +16,6 @@ coverage/
 
 # Local notes for coding agents (not published)
 CLAUDE.md
+
+# Caddy's certificate authority and settings on the ward server (docker-compose.yml)
+caddy/

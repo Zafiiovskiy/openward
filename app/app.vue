@@ -11,4 +11,6 @@
     <NuxtPage />
   </NuxtLayout>
   <AppStationGuard />
+  <AppConnection />
+  <AppLive />
 </template>

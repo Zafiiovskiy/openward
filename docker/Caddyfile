@@ -1,0 +1,33 @@
+# HTTPS for OpenWard on the hospital network. See docs/INSTALL.md, "HTTPS on the ward".
+#
+# The hospital network has no way to a public certificate authority, so Caddy runs its own
+# (`local_certs`): it makes a root certificate once, keeps it in ./caddy/data, and renews the
+# server's certificate by itself. Each ward computer trusts that root once; after that the
+# browser shows a padlock and allows what only HTTPS gets (the app kept for offline, secure
+# cookies).
+{
+	local_certs
+}
+
+# The name the ward's computers use, e.g. openward.lan (set OPENWARD_HOST in .env).
+{$OPENWARD_HOST:openward.lan} {
+	encode gzip
+	reverse_proxy openward:3000 {
+		# Live updates are a stream: pass each event on at once.
+		flush_interval -1
+	}
+}
+
+# Plain HTTP only hands out the root certificate (to trust it before HTTPS works) and sends
+# everything else to HTTPS.
+http://{$OPENWARD_HOST:openward.lan} {
+	handle /openward-root.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		file_server
+	}
+	handle {
+		redir https://{host}{uri} permanent
+	}
+}

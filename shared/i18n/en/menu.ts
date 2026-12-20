@@ -28,6 +28,7 @@ export const menu: Translation<typeof uk> = {
       ward: 'Ward',
       localization: 'Language',
       security: 'Security',
+      stations: 'Stations',
       audit: 'Action log',
       backups: 'Backups',
       api: 'Access keys (API, MCP)',

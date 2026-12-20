@@ -52,8 +52,10 @@ Only the tools a key's permissions allow are listed to it.
 | `suggest_layout` | settings.manage | читає | A first layout (rooms along a corridor, beds by the walls) in the shape save_layout takes. Not saved. |
 | `save_layout` | settings.manage | змінює | Save floor size, room rectangles with doors/windows, and bed places (cm, bed 90×200, rotation 0/90/180/270). Refused: rooms or beds that overlap, beds through walls. A door may set flip to swing the other way. |
 | `list_staff` | settings.manage | читає | Everyone with an account: name, login, role, and whether they can sign in yet (hasPassword, hasPin). |
-| `add_staff` | settings.manage | змінює | Add nurses, head nurses and doctors (roles nurse, head_nurse, doctor) by name; logins are made from names unless given. They get no password: tell the user an administrator gives each one a temporary password in Settings › Облікові записи. Names already on staff are skipped, so it is safe to repeat. |
+| `add_staff` | settings.manage | змінює | Add nurses, head nurses and doctors (roles nurse, head_nurse, doctor) by name; logins are made from names unless given. They get no password: tell the user an administrator gives each one a temporary password in Settings › Accounts. Names already on staff are skipped, so it is safe to repeat. |
 | `get_security` | settings.manage | читає | Minutes before an idle station locks (0: never) and PIN length (4 or 6), and how many people still have a PIN of the other length. |
+| `list_stations` | settings.manage | читає | The ward computers that open straight to "Хто працює?" (sign in by PIN, no password): name, who added it, last used, revoked. A computer is made a station in its own browser, in Settings › Пости. |
+| `revoke_station` | settings.manage | змінює | Make a station computer sign in with a password again (stn_… id from list_stations). |
 | `set_security` | settings.manage | змінює | Set lockAfterMinutes (0–240, 0: never) and pinLength (4 or 6). A new length applies to new PINs; people are asked to choose a new one and keep the old meanwhile. |
 | `get_localization` | settings.manage | читає | The ward's default interface language (uk or en), used by everyone who has not chosen their own and on the sign-in page. |
 | `set_localization` | settings.manage | змінює | Set defaultLocale to uk or en. People who chose their own language keep it. |

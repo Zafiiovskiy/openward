@@ -1,15 +1,35 @@
 # OpenWard on the ward's server. See docs/INSTALL.md.
+#
+# Two containers: OpenWard itself, and Caddy in front of it for HTTPS on the hospital network.
+# Settings go in a .env file next to this one (copy docker/server.env.example): at least OPENWARD_HOST.
 services:
   openward:
     build: .
     image: openward:local
     restart: unless-stopped
+    # Only Caddy talks to OpenWard; 127.0.0.1:3000 is for checks on the server itself.
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./data:/data                 # the database lives here
       - /mnt/openward-backup:/backup # the Synology share for backups (see INSTALL.md)
     environment:
       # Every change is copied here at once; on a new server the database is restored from it.
-      LITESTREAM_REPLICA_URL: file:///backup/openward
+      LITESTREAM_REPLICA_URL: ${LITESTREAM_REPLICA_URL:-file:///backup/openward}
       TZ: Europe/Kyiv
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [openward]
+    ports:
+      - "${OPENWARD_HTTP_PORT:-80}:80"
+      - "${OPENWARD_HTTPS_PORT:-443}:443"
+    environment:
+      OPENWARD_HOST: ${OPENWARD_HOST:-openward.lan}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Caddy's own certificate authority. Keep it: every ward computer trusts this root.
+      # It is copied to the backup with the database (see INSTALL.md).
+      - ./caddy/data:/data
+      - ./caddy/config:/config

@@ -1,6 +1,6 @@
 import type { ColumnType, Generated } from 'kysely'
 import type {
-  AdministrationId, AdmissionId, BedId, ApiKeyId, DrugId, FieldDefId, InviteId, MovementId, PatientId, ReportId, RoomId, StatusId, TransferId, UserId, WardId,
+  AdministrationId, AdmissionId, BedId, ApiKeyId, DrugId, FieldDefId, InviteId, MovementId, PatientId, ReportId, RoomId, StationId, StatusId, TransferId, UserId, WardId,
 } from '#shared/ids'
 import type { Role } from '#shared/permissions'
 import type { RoomKind } from '#shared/types/board'
@@ -232,6 +232,17 @@ export interface ApiKeysTable {
   revoked_at: string | null
 }
 
+/** A ward computer that opens straight to "Хто працює?". Only the hash of its browser's key is stored. */
+export interface StationsTable {
+  id: StationId
+  name: string
+  token_hash: string
+  created_by: UserId
+  created_at: string
+  last_seen_at: string | null
+  revoked_at: string | null
+}
+
 /** Ward-wide settings, one JSON value per key (e.g. `security`). */
 export interface SettingsTable {
   key: string
@@ -282,6 +293,7 @@ export interface DB {
   administrations: AdministrationsTable
   audit_log: AuditLogTable
   settings: SettingsTable
+  stations: StationsTable
   user_preferences: UserPreferencesTable
   user_avatars: UserAvatarsTable
 }

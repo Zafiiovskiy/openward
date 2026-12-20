@@ -127,6 +127,7 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 | GET | `/api/backups` | settings.manage | — | Backup state: where copies go, when the copy last caught up, the database's size and counts. |
 | POST | `/api/backups/check` | settings.manage | — | Restore the backup into a temporary file and check it is whole and up to date. The live data is not touched. |
 | GET | `/api/board` | beds.view | — | The bed board: every room and bed with its patient, stay status and place on the plan. |
+| GET | `/api/events` | будь-хто, хто ввійшов | — | Live updates (Server-Sent Events): `change` with the kind of record and the action, whenever anyone changes something. |
 | GET | `/api/health` | без входу | — | Is the server up and is the database reachable. |
 | GET | `/api/keys` | settings.manage | — | API keys: who owns each, what it may do, whether it may see patients' data, when it was last used. |
 | POST | `/api/keys` | settings.manage | body: `createKeyInput` | Make an API key for a script or an MCP client. The key is shown once, in this response. |
@@ -139,3 +140,9 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 | PUT | `/api/settings/security` | settings.manage | body: `securityInput` | Set how long the station may stay idle before it locks (0: never) and how many digits new PINs have. |
 | GET | `/api/staff` | settings.manage | — | The ward's people: names, logins, roles and whether they can sign in yet. No passwords or PINs. |
 | POST | `/api/staff` | settings.manage | body: `addStaffInput` | Add nurses, head nurses and doctors in bulk, without passwords: an administrator gives each one a temporary password. |
+| GET | `/api/station` | без входу | — | Is this browser a station? Its name if so; asked before anyone signs in. |
+| GET | `/api/station/people` | без входу | — | At a station, before anyone signs in: the people who can sign in with a PIN (names and roles only). |
+| POST | `/api/station/sign-in` | без входу | body: `switchInput` | Sign in at a station with a PIN, no password. Wrong PINs count towards the same lock as switching user. |
+| GET | `/api/stations` | settings.manage | — | The ward's station computers: name, who added it, when it was last used, revoked or not. |
+| POST | `/api/stations` | settings.manage | body: `registerStationInput` | Make the browser that sends this a station: it opens to "Хто працює?" and people sign in with their PIN. |
+| POST | `/api/stations/:id/revoke` | settings.manage | — | Revoke a station: its computer signs in with a password again. |
