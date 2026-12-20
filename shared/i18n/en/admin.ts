@@ -13,12 +13,14 @@ export const admin: Translation<typeof uk> = {
     nurse: 'Nurse',
     head_nurse: 'Senior nurse',
     doctor: 'Doctor',
+    head_of_ward: 'Head of the ward',
     admin: 'Administrator',
   },
   roleSummary: {
     nurse: 'Beds, admission and discharge, write-offs, stock',
     head_nurse: 'Everything a nurse does, plus corrections, reports, stock',
     doctor: 'Patients and their fields, viewing the journal',
+    head_of_ward: 'Everything a doctor does, plus the ward’s drugs and fields',
     admin: 'Everything, including settings and accounts',
   },
   permissions: {

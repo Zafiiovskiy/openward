@@ -117,7 +117,7 @@ export const app: Translation<typeof uk> = {
     passwordRequired: 'Enter your password',
     templateRequired: 'Choose a template',
     pinRequired: 'Enter your PIN',
-    staffRole: 'Role: nurse, head_nurse or doctor',
+    staffRole: 'Role: nurse, head_nurse, doctor or head_of_ward',
     staffRequired: 'Add at least one person',
     adminOnly: 'Only an administrator has this access',
   },

@@ -35,6 +35,8 @@ export default defineNuxtConfig({
     demo: '',
     demoPassword: '',
     demoAdminPassword: '',
+    // NUXT_DEMO_HEAD_OF_WARD: the clinic demo's head of the ward by name (a secret, so it isn't in the code).
+    demoHeadOfWard: '',
     public: {
       // NUXT_PUBLIC_DEMO_NOTICE=1: every page says it's a demo and not for real patients' data.
       demoNotice: '',

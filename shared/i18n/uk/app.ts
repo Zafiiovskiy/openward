@@ -119,7 +119,7 @@ export const app = {
     passwordRequired: 'Введіть пароль',
     templateRequired: 'Оберіть шаблон',
     pinRequired: 'Введіть PIN',
-    staffRole: 'Роль: nurse, head_nurse або doctor',
+    staffRole: 'Роль: nurse, head_nurse, doctor або head_of_ward',
     staffRequired: 'Додайте хоча б одну людину',
     adminOnly: 'Цей доступ має лише адміністратор',
   },

@@ -32,7 +32,7 @@ export const createAccountInput = z.object({ name: personName, login: loginName,
  * Staff added in bulk by a manager or an agent (API, MCP): name, role and, optionally, a login
  * (made from the name otherwise). Never administrators, and never with a password.
  */
-export const STAFF_ROLES = ['nurse', 'head_nurse', 'doctor'] as const
+export const STAFF_ROLES = ['nurse', 'head_nurse', 'doctor', 'head_of_ward'] as const
 export const addStaffInput = z.object({
   people: z.array(z.object({
     name: personName,

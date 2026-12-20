@@ -112,7 +112,7 @@ export const TEMPLATES: ClinicTemplate[] = [
         { value: 'all_ic_bfm_2009', label: 'fields.templates.fields.protocol.options.all_ic_bfm_2009' }, { value: 'aml_bfm_2019', label: 'fields.templates.fields.protocol.options.aml_bfm_2019' },
         { value: 'other', label: 'fields.templates.fields.protocol.options.other' },
       ] },
-      { object: 'admission', key: 'attending_doctor', label: 'fields.templates.fields.attending_doctor.label', type: 'staff', section: TREATMENT, rules: { roles: ['doctor'] }, askOnAdmit: true },
+      { object: 'admission', key: 'attending_doctor', label: 'fields.templates.fields.attending_doctor.label', type: 'staff', section: TREATMENT, rules: { roles: ['doctor', 'head_of_ward'] }, askOnAdmit: true },
       { object: 'admission', key: 'block', label: 'fields.templates.fields.block.label', type: 'text', section: TREATMENT, help: 'fields.templates.fields.block.help' },
       { object: 'admission', key: 'block_day', label: 'fields.templates.fields.block_day.label', type: 'number', section: TREATMENT, rules: { integer: true, min: 1, max: 365 } },
       { object: 'admission', key: 'risk_group', label: 'fields.templates.fields.risk_group.label', type: 'select', section: TREATMENT, options: [

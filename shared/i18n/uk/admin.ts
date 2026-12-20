@@ -14,12 +14,14 @@ export const admin = {
     nurse: 'Медсестра',
     head_nurse: 'Старша медсестра',
     doctor: 'Лікар',
+    head_of_ward: 'Завідувач відділення',
     admin: 'Адміністратор',
   },
   roleSummary: {
     nurse: 'Ліжка, прийняття й виписка, списання, склад',
     head_nurse: 'Усе медсестри, плюс виправлення, звіти, склад',
     doctor: 'Пацієнти та їхні поля, перегляд журналу',
+    head_of_ward: 'Усе лікаря, плюс препарати й поля відділення',
     admin: 'Усе, включно з налаштуваннями та обліковими записами',
   },
   /** One per permission, as `admin.permissions.<permission>`; lower case, they are listed after commas. */

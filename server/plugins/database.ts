@@ -20,7 +20,7 @@ export default defineNitroPlugin(async () => {
   if (newer.length) console.warn(`[openward] The database is newer than this version (${newer.join(', ')}): running on it as it is, after a rollback.`)
   if (config.demo === 'clinic' && await isEmpty(db)) {
     if (!config.demoPassword || !config.demoAdminPassword) throw new Error('[openward] NUXT_DEMO=clinic needs NUXT_DEMO_PASSWORD and NUXT_DEMO_ADMIN_PASSWORD.')
-    await seedClinicDemo(db, { people: config.demoPassword, admin: config.demoAdminPassword })
+    await seedClinicDemo(db, { people: config.demoPassword, admin: config.demoAdminPassword }, new Date(), config.demoHeadOfWard || undefined)
     console.info('[openward] Filled an empty database with the clinic demo.')
   } else if (config.demo && config.demo !== 'clinic' && await isEmpty(db)) {
     await seedDemo(db)

@@ -24,7 +24,7 @@ export const PERMISSIONS = [
 ] as const
 export type Permission = (typeof PERMISSIONS)[number]
 
-export const ROLES = ['nurse', 'head_nurse', 'doctor', 'admin'] as const
+export const ROLES = ['nurse', 'head_nurse', 'doctor', 'head_of_ward', 'admin'] as const
 export type Role = (typeof ROLES)[number]
 
 /** Each role's name, as a message key: show it with `t(ROLE_LABEL[role])`. */
@@ -32,6 +32,7 @@ export const ROLE_LABEL: Record<Role, MessageKey> = {
   nurse: 'admin.roles.nurse',
   head_nurse: 'admin.roles.head_nurse',
   doctor: 'admin.roles.doctor',
+  head_of_ward: 'admin.roles.head_of_ward',
   admin: 'admin.roles.admin',
 }
 
@@ -40,6 +41,7 @@ export const ROLE_SUMMARY: Record<Role, MessageKey> = {
   nurse: 'admin.roleSummary.nurse',
   head_nurse: 'admin.roleSummary.head_nurse',
   doctor: 'admin.roleSummary.doctor',
+  head_of_ward: 'admin.roleSummary.head_of_ward',
   admin: 'admin.roleSummary.admin',
 }
 
@@ -62,12 +64,15 @@ export const PERMISSION_LABEL: Record<Permission, MessageKey> = {
   'settings.manage': 'admin.permissions.settings.manage',
 }
 
+const DOCTOR: Permission[] = ['beds.view', 'patients.view', 'patients.edit', 'patients.move', 'journal.view', 'stock.view', 'reports.run']
 const NURSE: Permission[] = ['beds.view', 'patients.view', 'patients.move', 'administrations.write', 'journal.view', 'stock.view', 'stock.receive']
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   nurse: NURSE,
   head_nurse: [...NURSE, 'administrations.correct', 'patients.edit', 'drugs.manage', 'reports.run'],
-  doctor: ['beds.view', 'patients.view', 'patients.edit', 'patients.move', 'journal.view', 'stock.view', 'reports.run'],
+  doctor: DOCTOR,
+  /** Завідувач відділення: a doctor who also decides what the ward records and which drugs it keeps. */
+  head_of_ward: [...DOCTOR, 'drugs.manage', 'fields.manage'],
   admin: PERMISSIONS,
 }
 

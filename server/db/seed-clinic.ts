@@ -14,9 +14,10 @@ import { createRoom, renameWard, saveLayout, suggestLayout } from '../services/w
 /**
  * A lean demo for a children's oncology ward in Ukraine, to show a clinic how OpenWard would
  * work for them before it is installed on their own server: six rooms, seven patients, the
- * supportive-care drugs nurses write off every day, a few days of journal, and two people to
- * sign in as (a head nurse and a doctor) plus an administrator (PIN 1111). Every name and number is made
- * up. Passwords come from the environment, never from the code: this one runs on the internet.
+ * supportive-care drugs nurses write off every day, a few days of journal, and three people: the
+ * head of the ward (the attending doctor), a head nurse and an administrator. Every name here is
+ * made up; the clinic's own head of the ward can be named through the environment, like the
+ * passwords, so no real person's name is in the code. This one runs on the internet.
  */
 const ROOMS: { name: string; kind: RoomKind; beds: number }[] = [
   { name: 'Палата 501', kind: 'ward_room', beds: 3 },
@@ -52,7 +53,7 @@ const PATIENTS: [string, string, string, string, number, number, number, string,
   ['Гнатюк', 'Ярослава', 'Петрівна', '2010-02-11', 2, 5, 3, 'other', 46, 158],
 ]
 
-export async function seedClinicDemo(db: Db, passwords: { people: string; admin: string }, now = new Date()): Promise<void> {
+export async function seedClinicDemo(db: Db, passwords: { people: string; admin: string }, now = new Date(), headOfWard = 'Гончар Віра Степанівна'): Promise<void> {
   const daysAgo = (days: number, hour = 9, minute = 0) => {
     const d = new Date(now)
     d.setDate(d.getDate() - days)
@@ -61,7 +62,7 @@ export async function seedClinicDemo(db: Db, passwords: { people: string; admin:
   }
   const at = now.toISOString()
 
-  // People: an administrator (for whoever runs the demo) and two to sign in as.
+  // People: the head of the ward, a head nurse, and an administrator (for whoever runs the demo).
   const shared = await hashSecret(passwords.people)
   const person = async (name: string, login: string, role: Role, pin: string | null, password = shared) => {
     const id: UserId = newId('user')
@@ -74,7 +75,7 @@ export async function seedClinicDemo(db: Db, passwords: { people: string; admin:
   // The administrator signs too (receiving stock, recounts), so it has a PIN like everyone else.
   const admin = await person('Адміністратор демо', 'admin', 'admin', '1111', await hashSecret(passwords.admin))
   const head = await person('Коваль Наталія Іванівна', 'starsha', 'head_nurse', '1111')
-  const doctor = await person('Гончар Віра Степанівна', 'likar', 'doctor', '2222')
+  const doctor = await person(headOfWard, 'zaviduvach', 'head_of_ward', '2222')
 
   // The ward: a children's oncology template, six rooms along a corridor.
   await db.insertInto('wards').values({ id: newId('ward'), name: 'Відділення', floor_plan: null, fields: '{}' }).execute()
