@@ -17,7 +17,7 @@ const INSTRUCTIONS = [
   'Names people typed (rooms, fields, statuses, drugs, patients) are in the ward\'s language, as written; messages follow the language of the key\'s person (get_preferences). Ids are prefixed: pat_ patient, adm_ stay, bed_, rom_ room, drg_ drug, fld_ field, sts_ status, rpt_ report.',
   'To set a ward up: create_room / add_beds (rooms with 0 beds for posts, treatment rooms and the like), then save_layout (from a drawing: measure it; suggest_layout for a first guess); fields via list_templates / apply_template or create_field; statuses via list_statuses.',
   'Reports (report_catalog, run_report) answer most questions in one call: a month of write-offs, stock per drug, stays with their fields, grouped with counts and sums. Save recurring ones (create_report) and run them by id.',
-  'Write-offs, deliveries and corrections are signed with a nurse\'s PIN and can only be done in the app.',
+  'Doses given to patients and their corrections are signed with a nurse\'s PIN and can only be done in the app. Deliveries and counts (receive_delivery, recount_stock) can be sent by a key allowed to: match every drug name with find_drugs first, so one drug is never added twice under another spelling.',
 ].join(' ')
 
 type Json = string | number | boolean | null | Json[] | { [k: string]: Json }

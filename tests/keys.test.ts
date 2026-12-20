@@ -36,7 +36,9 @@ describe('API keys', () => {
     await expect(createKey(db, nurse, { name: 'x', permissions: ['settings.manage'], patientData: false, expiresInDays: 30 })).rejects.toMatchObject({ code: 'forbidden' })
     expect(createKeyInput.safeParse({ name: 'x', permissions: ['patients.view'], patientData: false }).success).toBe(false)
     expect(createKeyInput.safeParse({ name: 'x', permissions: ['config.delete'], patientData: false }).success).toBe(false)
-    expect(createKeyInput.safeParse({ name: 'x', permissions: ['stock.receive'], patientData: false }).success).toBe(false)
+    expect(createKeyInput.safeParse({ name: 'x', permissions: ['administrations.write'], patientData: false }).success).toBe(false)
+    // Deliveries and counts may come from a key, when its person ticks them: signed by the key, no PIN.
+    expect(createKeyInput.safeParse({ name: 'x', permissions: ['stock.receive', 'stock.recount'], patientData: false }).success).toBe(true)
     const { token } = await createKey(db, admin, { name: 'DHIS', permissions: ['patients.view', 'reports.run'], patientData: true, expiresInDays: null })
     expect((await userForKey(db, token))!.permissions.sort()).toEqual(['patients.view', 'reports.run'])
   })

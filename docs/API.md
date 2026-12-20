@@ -53,10 +53,14 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 | POST | `/api/drugs` | drugs.manage | body: `drugInput` | Add a drug. |
 | GET | `/api/drugs/:id` | stock.view | query: `drugQuery` | One drug: stock, batches on the shelf, the month's movements (?month=YYYY-MM). |
 | PATCH | `/api/drugs/:id` | drugs.manage | body: `drugPatch` | Change a drug (name, unit, minimum, the clinic's drug fields): send only what changes. |
+| POST | `/api/drugs/:id/archive` | drugs.manage | body: `archiveInput` | Take a drug off the list (archived: true) or bring it back. Refused while any is on the shelf. |
+| GET | `/api/drugs/match` | stock.view | query: `z` | The ward's drugs a typed or dictated name may mean (?name=…&detail=…), best first: same, other_strength or similar. |
 | GET | `/api/stock` | stock.view | — | Every active drug with stock, minimum, week's use, days left and nearest expiry. |
-| POST | `/api/stock/adjust` | administrations.correct | body: `adjustInput` | Correcting the count is a head nurse's step, like correcting someone else's journal line. |
+| POST | `/api/stock/adjust` | stock.recount | body: `adjustInput` | Recounting the shelf is a head nurse's step: it changes the count without a delivery or a dose. |
+| POST | `/api/stock/deliveries` | stock.receive | body: `deliveryInput` | A whole delivery note: one document and source, its lines. Signed with the receiver's PIN, or by the key that sends it. |
 | POST | `/api/stock/opening` | drugs.manage | body: `openingInput` | Record what is on the shelf when the ward starts, batch by batch; only for a drug with no history yet. |
 | POST | `/api/stock/receive` | stock.receive | body: `receiveInput` | Receive a delivery (batch, expiry, source), signed with a PIN. |
+| POST | `/api/stock/recount` | stock.recount | body: `recountInput` | A count of the shelf: each drug's counted amount and why it differs. Signed with a PIN, or by the key that sends it. |
 
 ## Звіти
 

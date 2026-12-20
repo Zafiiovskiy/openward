@@ -36,7 +36,8 @@ The tools are the app's own actions: each calls the same service, with the same 
 
 - A key acts as the person who made it, with only the permissions chosen for it, never more than that person has. If the person loses a permission or their account is turned off, so does the key.
 - **Patients' data.** Anything an agent reads may leave the hospital (for example, to an AI provider). A key sees patients (names, the bed board, the journal, reports) only if it was made with **«Може бачити дані пацієнтів»**. Keep that for systems inside the hospital network; give cloud agents settings and stock only.
-- **Never through a key:** write-offs, deliveries, recounts and corrections (they are signed with a nurse's PIN), passwords, PINs, keys and administrators, and deleting fields or statuses for good. A person does those in the app.
+- **Never through a key:** doses given to patients and their corrections (signed by the nurse with their PIN), passwords, PINs, keys and administrators, and deleting fields or statuses for good. A person does those in the app.
+- **Deliveries and counts** can come from a key only if its person ticked «отримання на склад» or «перерахунок складу» when making it. They are recorded in that person's name, the Журнал дій names the key, and no PIN ever passes through it.
 - **Staff** can be added through a key (`add_staff`), but without passwords: an administrator gives each person a temporary password in Settings › Облікові записи, so no password passes through an agent.
 - Every change through a key is in the Журнал дій (Settings › Журнал дій, `list_audit`) under its owner, with the key's name.
 - Keys expire (30 days, 90 days, a year, or never) and can be revoked at once. Wrong keys from one address are slowed down.
@@ -98,7 +99,11 @@ Only the tools a key's permissions allow are listed to it.
 | `get_journal` | journal.view | читає | The write-off journal for one day, corrections included. |
 | `list_stock` | stock.view | читає | Every active drug: stock, minimum, week’s use, days left, nearest expiry. |
 | `get_drug` | stock.view | читає | One drug: stock, batches on the shelf, a month’s movements. |
+| `find_drugs` | stock.view | читає | Which of the ward's drugs a typed, dictated or photographed name means: same, other strength, or similar; typos, Latin or Cyrillic, мл/ml don't matter. |
 | `create_drug` | drugs.manage | змінює | Add a drug: name, unit (амп., фл., табл., капс., шпр., пак.), minimum stock, drug fields. |
+| `archive_drug` | drugs.manage | змінює | Take a drug off the list (or bring it back); refused while any is on the shelf. |
+| `receive_delivery` | stock.receive | змінює | A whole delivery note (invoice, source, lines with batch and expiry), signed by the key. |
+| `recount_stock` | stock.recount | змінює | A count of the shelf: corrects what differs, lists what matches; signed by the key. |
 | `set_opening_stock` | drugs.manage | змінює | What is on the shelf when the ward starts using OpenWard: batches with quantity, expiry month (YYYY-MM) and batch number if known. Only for a drug with nothing recorded yet; afterwards stock changes by deliveries, write-offs and recounts, which nurses sign in the app. |
 | `update_drug` | drugs.manage | змінює | Change a drug. |
 | `report_catalog` | reports.run | читає | What reports can show: sources (write-offs, stock per drug, stays) and their columns, with options for choice columns. |
@@ -138,6 +143,14 @@ Examples:
 - Stays on the ward or discharged in December, with the diagnosis: source `stays`, columns `["patient.name", "stay.status", "stay.diagnosis", "stay.endedAt"]`.
 
 Datetimes in rows are UTC instants; `timeZone` says the ward's zone, in which the period was read.
+
+## Deliveries and counts from a photo or dictation
+
+A nurse photographs the invoice, or says what arrived, and the agent enters it. The one rule: **find before you write**. People write one drug many ways (Гепарин, Геприн 100мл, Heparin 5000 IU/ml), and the ward's list must hold each drug once.
+
+1. For each line, `find_drugs { name, detail }`. `same`: use that drug's id. `other_strength`: the same name with another strength; ask whether it is the same drug or one of its own. Nothing: a new drug, after asking: `create_drug` (refused if it matches one the ward has; `allowSimilar: true` only when it really is another drug).
+2. `receive_delivery { document, source, lines: [{ drugId, quantity, batch, expiresOn }] }`: all lines or none. The reply gives each drug's stock after it.
+3. A count: `recount_stock { counts: [{ drugId, actual, reason }] }`: what differs is corrected, what matches is listed.
 
 ## Example: set a new ward up
 

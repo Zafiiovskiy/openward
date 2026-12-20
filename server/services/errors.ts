@@ -23,7 +23,7 @@ export const unauthorized = () => new AppError(401, 'unauthorized', t('app.error
 
 /** Several field problems at once: { errors: [{ field: 'fields.protocol', code: 'required_when', because: 'Діагноз: ГЛЛ' }] }. */
 export class ValidationError extends AppError {
-  constructor(readonly errors: { field: string | null; code: string; message: string; because?: string; allowed?: { value: string; label: string }[] }[]) {
+  constructor(readonly errors: { field: string | null; code: string; message: string; because?: string; allowed?: { value: string; label: string }[]; similar?: unknown[] }[]) {
     super(422, 'invalid_input', errors[0]?.message ?? t('common.checkInput'), errors[0]?.field ?? undefined)
   }
 }

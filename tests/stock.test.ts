@@ -3,8 +3,9 @@ import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
 import { correctAdministration, journalForDay, recordWriteOff, stockByDrug } from '../server/services/administrations'
 import { login } from '../server/services/auth'
-import { adjust, batchesLeft, createDrug, getDrug, listStock, receive } from '../server/services/stock'
+import { adjust, batchesLeft, createDrug, findDrugs, getDrug, listStock, receive, receiveDelivery, recount } from '../server/services/stock'
 import { localDate } from '#shared/utils/dates'
+import { deliveryInput, recountInput } from '#shared/schemas/stock'
 import { freshDb } from './helpers'
 
 describe('batches', () => {
@@ -86,5 +87,54 @@ describe('schemas', () => {
     const { receiveInput, correctInput } = await import('#shared/schemas/stock')
     expect(receiveInput.safeParse({ drugId: 'drg_x', quantity: 1, expiresOn: '2027-09', batch: 'A', document: null, source: 'hospital', pin: '1234' }).success).toBe(true)
     expect(correctInput.safeParse({ quantity: 1, reason: 'quantity', note: null, pin: '1234' }).success).toBe(true)
+  })
+})
+
+describe('deliveries and counts from an agent', () => {
+  let db: Db
+  let admin: Awaited<ReturnType<typeof login>>['user']
+  beforeEach(async () => {
+    db = await freshDb()
+    await seedDemo(db)
+    admin = (await login(db, { login: 'admin', password: DEMO_PASSWORD }, null)).user
+  })
+  const asKey = () => ({ ...admin, via: { keyId: 'key_x', keyName: 'Агент складу', patientData: false } }) as typeof admin
+
+  it('finds a drug however it is written, and refuses adding it twice', async () => {
+    const heparin = (await listStock(db)).find((d) => d.name.startsWith('Гепарин'))!
+    expect((await findDrugs(db, { name: 'Геприн', detail: '100мл' }))[0]).toMatchObject({ id: heparin.id })
+    expect((await findDrugs(db, { name: 'Heparin' }))[0]).toMatchObject({ id: heparin.id, match: 'same' })
+    await expect(createDrug(db, admin, { name: 'гепарин', unit: 'фл.', minStock: 0, fields: {} })).rejects.toMatchObject({ errors: [{ field: 'name', code: 'similar_drug', similar: [{ id: heparin.id }] }] })
+    // Said to be another drug: saved, and the close one is named.
+    const kept = await createDrug(db, admin, { name: 'гепарин', unit: 'фл.', minStock: 0, fields: {}, allowSimilar: true })
+    expect(kept.similar[0]).toMatchObject({ id: heparin.id })
+  })
+
+  it('takes a whole delivery note signed by the key, all lines or none', async () => {
+    const [a, b] = await listStock(db)
+    const line = (drugId: string, quantity: number) => ({ drugId, quantity, batch: 'NK-7', expiresOn: '2027-11' })
+    await expect(receiveDelivery(db, admin, { document: 'НК-1', source: 'hospital', lines: [line(a!.id, 5)] })).rejects.toMatchObject({ code: 'invalid_pin' })
+    await expect(receiveDelivery(db, asKey(), { document: 'НК-1', source: 'hospital', lines: [line(a!.id, 5), line('drg_nope', 1)] })).rejects.toMatchObject({ errors: [{ field: 'lines.1.drugId' }] })
+    expect((await listStock(db)).find((d) => d.id === a!.id)!.stock).toBe(a!.stock)
+    const done = await receiveDelivery(db, asKey(), { document: 'НК-1', source: 'hospital', lines: [line(a!.id, 5), line(b!.id, 3)] })
+    expect(done.lines.map((l) => l.stock)).toEqual([a!.stock + 5, b!.stock + 3])
+  })
+
+  it('records a count: what differs is corrected, what matches is listed', async () => {
+    const [a, b] = await listStock(db)
+    const r = await recount(db, asKey(), { counts: [{ drugId: a!.id, actual: a!.stock - 2, reason: 'Інвентаризація' }, { drugId: b!.id, actual: b!.stock, reason: 'Інвентаризація' }] })
+    expect(r.changed).toEqual([expect.objectContaining({ drugId: a!.id, from: a!.stock, to: a!.stock - 2 })])
+    expect(r.unchanged).toEqual([expect.objectContaining({ drugId: b!.id })])
+    // A drug counted twice in one count would be measured twice from the same books: refused.
+    const twice = { counts: [{ drugId: a!.id, actual: 1, reason: 'Інвентаризація' }, { drugId: a!.id, actual: 2, reason: 'Інвентаризація' }] }
+    expect(recountInput.safeParse(twice).success).toBe(false)
+    await expect(recount(db, asKey(), twice)).rejects.toMatchObject({ errors: [{ field: 'counts.1.drugId', code: 'counted_twice' }] })
+  })
+
+  it('takes no expired stock, and a batch that can’t be read', async () => {
+    const [a] = await listStock(db)
+    const line = { drugId: a!.id, quantity: 1, batch: null, expiresOn: '2020-03' }
+    expect(deliveryInput.safeParse({ document: null, source: 'hospital', lines: [line] }).success).toBe(false)
+    expect(deliveryInput.safeParse({ document: null, source: 'hospital', lines: [{ ...line, expiresOn: '2099-01' }] }).success).toBe(true)
   })
 })

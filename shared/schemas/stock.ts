@@ -5,6 +5,7 @@ import { msg } from '../zod'
 import { fieldValuesInput } from './fields'
 
 import { pin } from './auth'
+import { localDate } from '../utils/dates'
 
 /** Where a delivery came from. Kept as a column: reports sum stock by source. */
 export const SOURCES = ['hospital', 'foundation', 'parents', 'other'] as const
@@ -21,8 +22,10 @@ const monthYear = /^\d{4}-\d{2}$/
 export const receiveDetails = z.object({
   drugId: z.string().min(1, msg('stock.validation.chooseDrug')),
   quantity: z.number().int().min(1, msg('stock.validation.atLeast', { n: 1 })).max(10_000, msg('stock.validation.atMost10000')),
-  expiresOn: z.string().regex(monthYear, msg('stock.validation.monthYear')),
-  batch: z.string().trim().min(1, msg('stock.validation.batch')).max(40, maxLength(40)),
+  // A pack whose month has passed doesn't go on the shelf: the month it expires in is still fine.
+  expiresOn: z.string().regex(monthYear, msg('stock.validation.monthYear')).refine((m) => m >= localDate().slice(0, 7), msg('stock.validation.expired')),
+  // The batch as printed; left empty when it can't be read (a photo, a dictated line).
+  batch: z.string().trim().max(40, maxLength(40)).nullish().transform((v) => v || null),
   document: z.string().trim().max(40, maxLength(40)).nullish().transform((v) => v || null),
   source: z.enum(SOURCES, msg('stock.validation.source')),
 })
@@ -48,6 +51,25 @@ export const adjustDetails = z.object({
   reason: z.string().trim().min(3, msg('stock.validation.reason')).max(200, maxLength(200)),
 })
 export const adjustInput = adjustDetails.extend({ pin })
+
+/**
+ * A whole delivery note at once (an agent reading an invoice): one document and source, its lines.
+ * Signed by the key that sends it; in the app, by the receiver's PIN.
+ */
+export const deliveryInput = z.object({
+  document: receiveDetails.shape.document,
+  source: receiveDetails.shape.source,
+  lines: z.array(receiveDetails.pick({ drugId: true, quantity: true, expiresOn: true, batch: true })).min(1, msg('stock.validation.oneLine')).max(60),
+  pin: pin.optional(),
+})
+/** A whole count of the shelf: each drug's counted amount and why it differs. */
+export const recountInput = z.object({
+  // Each drug once: two counts of one drug would both be measured from the same books.
+  counts: z.array(adjustDetails).min(1, msg('stock.validation.oneLine')).max(200).superRefine((counts, ctx) => {
+    counts.forEach((c, i) => { if (counts.findIndex((x) => x.drugId === c.drugId) !== i) ctx.addIssue({ code: 'custom', path: [i, 'drugId'], ...msg('stock.validation.countedTwice') }) })
+  }),
+  pin: pin.optional(),
+})
 
 /** Correct a journal line: the right quantity (0 if not given at all) and why. */
 export const CORRECTION_REASONS = ['quantity', 'not_given', 'wrong_patient', 'other'] as const
@@ -82,6 +104,8 @@ export const drugInput = z.object({
   unit: z.string().trim().min(1, msg('stock.validation.unit')).max(12),
   minStock: z.number().int().min(0, msg('stock.validation.atLeast', { n: 0 })).max(100_000),
   fields: fieldValuesInput,
+  /** Save it even though the ward has a drug of that name: it is another drug (a form or maker the ward keeps apart). */
+  allowSimilar: z.boolean().optional(),
 })
 
 /** A change to a drug: only what changes; `fields` only the keys sent. */

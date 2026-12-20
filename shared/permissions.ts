@@ -15,6 +15,7 @@ export const PERMISSIONS = [
   'journal.view',
   'stock.view',
   'stock.receive',
+  'stock.recount',
   'drugs.manage',
   'reports.run',
   'fields.manage',
@@ -56,6 +57,7 @@ export const PERMISSION_LABEL: Record<Permission, MessageKey> = {
   'journal.view': 'admin.permissions.journal.view',
   'stock.view': 'admin.permissions.stock.view',
   'stock.receive': 'admin.permissions.stock.receive',
+  'stock.recount': 'admin.permissions.stock.recount',
   'drugs.manage': 'admin.permissions.drugs.manage',
   'reports.run': 'admin.permissions.reports.run',
   'fields.manage': 'admin.permissions.fields.manage',
@@ -69,7 +71,7 @@ const NURSE: Permission[] = ['beds.view', 'patients.view', 'patients.move', 'adm
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   nurse: NURSE,
-  head_nurse: [...NURSE, 'administrations.correct', 'patients.edit', 'drugs.manage', 'reports.run'],
+  head_nurse: [...NURSE, 'administrations.correct', 'stock.recount', 'patients.edit', 'drugs.manage', 'reports.run'],
   doctor: DOCTOR,
   /** Завідувач відділення: a doctor who also decides what the ward records and which drugs it keeps. */
   head_of_ward: [...DOCTOR, 'drugs.manage', 'fields.manage'],
@@ -89,8 +91,14 @@ export const PATIENT_DATA: readonly Permission[] = [
   'beds.view', 'patients.view', 'patients.edit', 'patients.move', 'administrations.write', 'administrations.correct', 'journal.view', 'reports.run',
 ]
 
-/** Permissions an API key can never have: they mean a PIN signature or managing people. */
-export const NOT_FOR_KEYS: readonly Permission[] = ['accounts.manage', 'administrations.write', 'administrations.correct', 'stock.receive']
+/** Permissions an API key can never have: a dose given to a patient is signed by the nurse who gave it, and people are managed by people. */
+export const NOT_FOR_KEYS: readonly Permission[] = ['accounts.manage', 'administrations.write', 'administrations.correct']
+/**
+ * Stock changes a key may make without a PIN (a delivery note or a count dictated to an agent):
+ * recorded in the name of the key's person, with the key's name in the action log. Never by
+ * default: the person ticks them when making the key.
+ */
+export const SIGNED_BY_KEY: readonly Permission[] = ['stock.receive', 'stock.recount']
 
 /** Permissions that come only with a role and can't be given as extras: destroying data is for administrators. */
 export const ROLE_ONLY: readonly Permission[] = ['config.delete']

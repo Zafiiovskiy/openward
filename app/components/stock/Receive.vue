@@ -49,7 +49,7 @@ const source = computed({ get: () => v.source, set: (s: Source) => { v.source = 
       <UiField v-slot="fl" :label="t('stock.receive.expiresOn')" :error="f.errors.value['expiresOn']" :help="t('stock.receive.expiresHelp')">
         <UiInput :id="fl.id" v-model="v.expiresOn" type="month" :invalid="fl.invalid" :aria-describedby="fl.describedBy" />
       </UiField>
-      <UiField v-slot="fl" :label="t('stock.receive.batch')" :error="f.errors.value['batch']">
+      <UiField v-slot="fl" :label="t('stock.receive.batch')" optional :help="t('stock.receive.batchHelp')" :error="f.errors.value['batch']">
         <UiInput :id="fl.id" v-model="v.batch" autocapitalize="characters" :invalid="fl.invalid" :aria-describedby="fl.describedBy" />
       </UiField>
       <UiField v-slot="fl" :label="t('stock.receive.document')" optional :error="f.errors.value['document']">

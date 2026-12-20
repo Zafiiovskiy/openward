@@ -52,3 +52,6 @@ export interface DrugDetail {
   movements: MovementRow[]
   summary: { received: number; writtenOff: number; corrections: number }
 }
+
+/** A drug a typed or dictated name may mean (findDrugs): words people read, whether it's still on the list, how close. */
+export interface DrugCandidate { id: string; name: string; detail: string; unit: string; active: boolean; stock: number | null; score: number; match: import('../utils/drugMatch').MatchKind }

@@ -23,7 +23,7 @@ describe('MCP', () => {
     (await handleMessage({ db, user }, { jsonrpc: '2.0', id: 1, method, params })) as Reply
 
   it('describes every tool with a JSON schema of type object', async () => {
-    const user = await asKey(['settings.manage', 'fields.manage', 'beds.view', 'patients.view', 'patients.move', 'patients.edit', 'journal.view', 'stock.view', 'drugs.manage', 'reports.run'], true)
+    const user = await asKey(['settings.manage', 'fields.manage', 'beds.view', 'patients.view', 'patients.move', 'patients.edit', 'journal.view', 'stock.view', 'stock.receive', 'stock.recount', 'drugs.manage', 'reports.run'], true)
     const { result } = await rpc(user, 'tools/list')
     const tools = result!['tools'] as { name: string; inputSchema: { type: string } }[]
     expect(tools.map((t) => t.name).sort()).toEqual(TOOLS.map((t) => t.name).sort())

@@ -10,7 +10,7 @@ import { auditQuery } from '#shared/schemas/audit'
 import { addStaffInput } from '#shared/schemas/auth'
 import { securityInput } from '#shared/schemas/settings'
 import { localizationInput, preferencesInput } from '#shared/schemas/preferences'
-import { drugInput, drugPatch, openingInput } from '#shared/schemas/stock'
+import { deliveryInput, drugInput, drugPatch, openingInput, recountInput } from '#shared/schemas/stock'
 import { addBedsInput, archiveInput, createRoomInput, layoutInput, orderInput, roomPatch, wardInput } from '#shared/schemas/ward'
 import type { Db } from '../db/client'
 import { addStaff, listStaff } from '../services/accounts'
@@ -25,16 +25,17 @@ import { archiveReport, listReports, reportCatalog, runReport, saveReport, updat
 import { createStatus, listStatuses, reorderStatuses, setStatusArchived, statusUsage, updateStatus } from '../services/statuses'
 import { securityOverview, setSecurity } from '../services/settings'
 import { getLocalization, localeInfo, setLocalization, setPreferences } from '../services/preferences'
-import { createDrug, getDrug, listStock, setOpeningStock, updateDrug } from '../services/stock'
+import { createDrug, findDrugs, getDrug, listStock, receiveDelivery, recount, setDrugArchived, setOpeningStock, updateDrug } from '../services/stock'
 import { applyTemplate, templateDetail, TEMPLATES } from '../services/templates'
 import { addBeds, createRoom, getWard, renameWard, wardInfo, reorderRooms, saveLayout, setBedArchived, setBedInUse, setRoomArchived, suggestLayout, updateRoom } from '../services/ward'
 
 /**
  * OpenWard's MCP tools: the same services, schemas and permissions as the REST API, so an
  * agent can set a ward up from nothing and work with its data exactly as far as its key allows.
- * Not here, on purpose: anything signed with a nurse's PIN (write-offs, deliveries, corrections),
- * passwords, PINs and keys, administrators, and permanent deletion. Those need a person in the
- * app. Staff can be added, but without passwords: an administrator gives those out.
+ * Not here, on purpose: doses given to patients and their corrections (signed by the nurse with
+ * their PIN), passwords, PINs and keys, administrators, and permanent deletion. Those need a person
+ * in the app. Deliveries and counts can come from a key that was given stock.receive or
+ * stock.recount: signed by the key, never by a PIN passed through it. Staff can be added, but without passwords: an administrator gives those out.
  */
 export interface Tool {
   name: string
@@ -143,7 +144,11 @@ export const TOOLS: Tool[] = [
       return { ...d, fieldsText: readable(defs, 'drug', d.fields) }
     },
   }),
-  tool({ name: 'create_drug', title: 'Add a drug', can: 'drugs.manage', input: drugInput, description: 'Add a drug: name, unit (амп., фл., табл., капс., шпр., пак.), minimum stock, drug fields (by key; see list_fields with object drug).', run: ({ db, user }, a) => createDrug(db, user, a) }),
+  tool({ name: 'find_drugs', title: 'Find a drug', can: 'stock.view', readOnly: true, input: z.object({ name: z.string().trim().min(1), detail: z.string().optional() }), description: 'Before writing a drug down by name (a delivery note, a count, a new drug), find which of the ward\'s drugs it means: typos, Latin or Cyrillic spelling and units (мл/ml, МО/IU) don\'t matter. Returns candidates best first, each with match: same (that drug: use its id), other_strength (the same name with another strength: a drug of its own, or the same one written fuller: ask), similar (worth a look). An archived drug (active: false) is restored, not added again. No candidates: the ward has no such drug yet. Two «same» drugs of one name differ by strength (detail): pick by the strength written, or ask.', run: ({ db }, a) => findDrugs(db, a) }),
+  tool({ name: 'create_drug', title: 'Add a drug', can: 'drugs.manage', input: drugInput, description: 'Add a drug: name, unit (амп., фл., табл., капс., шпр., пак.), minimum stock, drug fields (by key; see list_fields with object drug). Refused (similar_drug, with the drugs it matched) when the ward already has that drug under another spelling; find_drugs first, and send allowSimilar: true only when it really is another drug. Returns its id and any close drugs in similar.', run: ({ db, user }, a) => createDrug(db, user, a) }),
+  tool({ name: 'archive_drug', title: 'Archive a drug', can: 'drugs.manage', input: id.extend(archiveInput.shape), description: 'Take a drug off the ward\'s list (archived: true: a drug added by mistake, or no longer used) or bring an archived one back (false: find_drugs shows them with active: false). Refused while any is on the shelf. Its history stays.', run: ({ db, user }, a) => setDrugArchived(db, user, a.id, a.archived) }),
+  tool({ name: 'receive_delivery', title: 'Receive a delivery', can: 'stock.receive', input: deliveryInput.omit({ pin: true }), description: 'Put a whole delivery note on the shelf: document (the invoice number), source (hospital, foundation, parents, other), and lines { drugId, quantity, batch, expiresOn YYYY-MM } as printed on the packs. Match every name with find_drugs first; a drug the ward doesn\'t have yet is added with create_drug. All lines or none. Signed by this key: recorded in its person\'s name, the action log names the key, no PIN. Returns each line with the drug\'s stock after it.', run: ({ db, user }, a) => receiveDelivery(db, user, a) }),
+  tool({ name: 'recount_stock', title: 'Record a count', can: 'stock.recount', input: recountInput.omit({ pin: true }), description: 'After counting the shelf (an inventory): counts { drugId, actual, reason } for the drugs counted. A count that matches the books is listed as unchanged; the rest are corrected in one go. Signed by this key, like receive_delivery. Returns what changed (from, to) and what matched.', run: ({ db, user }, a) => recount(db, user, a) }),
   tool({ name: 'set_opening_stock', title: 'Opening stock', can: 'drugs.manage', input: openingInput, description: 'What is on the shelf when the ward starts using OpenWard: batches with quantity, expiry month (YYYY-MM) and batch number if known. Only for a drug with nothing recorded yet; afterwards stock changes by deliveries, write-offs and recounts, which nurses sign in the app.', run: ({ db, user }, a) => setOpeningStock(db, user, a) }),
   tool({ name: 'update_drug', title: 'Change a drug', can: 'drugs.manage', input: id.extend(drugPatch.shape), description: 'Change a drug: send only what changes (name, unit, minStock, and of its fields only the keys sent). Returns the drug as saved and any values not stored (ignored).', run: ({ db, user }, { id: drugId, ...a }) => updateDrug(db, user, drugId, a) }),
   tool({ name: 'report_catalog', title: 'Report columns', can: 'reports.run', readOnly: true, input: none, description: 'What reports can show: sources (administrations: one row per write-off; stock: one row per drug, opening, received, written off, corrections, closing; stays: one row per stay in the period) and their columns: key, label, kind (text, number, date, datetime), summable, and options for choice columns (filter by value, results show the label). Field columns are patient.<field key>, stay.<field key>, drug.<field key>.' , run: ({ db }) => reportCatalog(db) }),

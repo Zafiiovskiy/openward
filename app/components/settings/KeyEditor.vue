@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NOT_FOR_KEYS, PATIENT_DATA, PERMISSION_LABEL, ROLE_ONLY, type Permission } from '#shared/permissions'
+import { NOT_FOR_KEYS, PATIENT_DATA, PERMISSION_LABEL, ROLE_ONLY, SIGNED_BY_KEY, type Permission } from '#shared/permissions'
 import { createKeyInput } from '#shared/schemas/keys'
 
 /** Make an API key: name, what it may do (never more than you can), patients' data or not, how long. */
@@ -39,7 +39,7 @@ const expiry = computed<Expiry>({ get: () => (v.expiresInDays ? String(v.expires
     <fieldset class="flex flex-col gap-0.5">
       <legend class="mb-1 text-sm font-medium">{{ t('admin.keys.editor.settings') }}</legend>
       <div class="grid gap-x-6 sm:grid-cols-2">
-        <UiCheckbox v-for="m in models(settingsPerms)" :key="m.p" v-model="m.model.value" :label="t(PERMISSION_LABEL[m.p])" />
+        <UiCheckbox v-for="m in models(settingsPerms)" :key="m.p" v-model="m.model.value" :label="t(PERMISSION_LABEL[m.p])" :help="SIGNED_BY_KEY.includes(m.p) ? t('admin.keys.editor.signedByKey') : undefined" />
       </div>
     </fieldset>
     <div class="flex flex-col gap-2 rounded-xl border border-line px-4 py-3">

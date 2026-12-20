@@ -21,6 +21,21 @@ useHead({ title: () => d.value?.name ?? t('stock.drug.fallbackTitle') })
 const receiveOpen = ref(false)
 const adjustOpen = ref(false)
 const editOpen = ref(false)
+const toast = useToast()
+const { confirm } = useConfirm()
+const problem = ref('')
+/** Archive asks first and says what stays; the server refuses while any is on the shelf. */
+async function setArchived(archived: boolean) {
+  problem.value = ''
+  if (archived && !(await confirm({ title: t('stock.archive.title'), text: t('stock.archive.text', { drug: d.value!.name }), confirmLabel: t('stock.archive.action'), danger: true }))) return
+  try {
+    const result = await $fetch<{ message: string }>(`/api/drugs/${id.value}/archive`, { method: 'POST', body: { archived } })
+    toast.success(result.message)
+    await refresh()
+  } catch (e) {
+    problem.value = apiErrors(e)[0]?.message ?? genericError()
+  }
+}
 
 /** "грудень 2026", "December 2026". */
 const monthLabel = computed(() => {
@@ -42,12 +57,12 @@ const exp = (ym: string | null) => (ym ? `${ym.slice(5, 7)}${sep()}${ym.slice(0,
 const asRow = computed<StockRow[]>(() => (d.value ? [{ id: d.value.id, name: d.value.name, detail: d.value.detail, unit: d.value.unit, stock: d.value.stock, minStock: d.value.minStock, usedWeek: 0, daysLeft: null, nearestExpiry: null, state: d.value.state, active: true }] : []))
 
 const columns = computed(() => defineColumns<MovementRow>([
-  { key: 'when', label: t('stock.drug.columns.when'), width: '110px', value: (m) => when(m.at), class: 'whitespace-nowrap tabular-nums' },
-  { key: 'kind', label: t('stock.drug.columns.kind'), width: '140px' },
-  { key: 'who', label: t('stock.drug.columns.who') },
-  { key: 'qty', label: t('stock.drug.columns.quantity'), width: '100px', align: 'right' },
+  { key: 'when', label: t('stock.drug.columns.when'), width: '110px', value: (m) => when(m.at), sort: (m) => m.at, class: 'whitespace-nowrap tabular-nums' },
+  { key: 'kind', label: t('stock.drug.columns.kind'), width: '140px', sort: (m) => t(KIND[m.kind].label) },
+  { key: 'who', label: t('stock.drug.columns.who'), sort: (m) => m.who },
+  { key: 'qty', label: t('stock.drug.columns.quantity'), width: '100px', align: 'right', sort: (m) => m.quantity },
   { key: 'balance', label: t('stock.drug.columns.balance'), width: '96px', align: 'right', value: (m) => m.balance, class: 'tabular-nums' },
-  { key: 'by', label: t('stock.drug.columns.by'), width: '170px' },
+  { key: 'by', label: t('stock.drug.columns.by'), width: '170px', sort: (m) => displayName(m.by) },
 ]))
 const summaryItems = computed(() => (d.value
   ? [
@@ -66,11 +81,14 @@ const summaryItems = computed(() => (d.value
     <template v-if="d" #actions>
       <div class="flex flex-wrap gap-3">
         <UiButton v-if="auth.can('drugs.manage')" class="h-12" @click="editOpen = true">{{ t('common.change') }}</UiButton>
-        <UiButton v-if="auth.can('administrations.correct')" class="h-12" @click="adjustOpen = true">{{ t('stock.adjust.title') }}</UiButton>
-        <UiButton v-if="auth.can('stock.receive')" variant="primary" class="h-12" @click="receiveOpen = true">{{ t('stock.receive.title') }}</UiButton>
+        <UiButton v-if="auth.can('drugs.manage')" variant="quiet" class="h-12" :class="d.active && 'text-danger'" @click="setArchived(d.active)">{{ t(d.active ? 'stock.archive.action' : 'stock.archive.restore') }}</UiButton>
+        <UiButton v-if="d.active && auth.can('stock.recount')" class="h-12" @click="adjustOpen = true">{{ t('stock.adjust.title') }}</UiButton>
+        <UiButton v-if="d.active && auth.can('stock.receive')" variant="primary" class="h-12" @click="receiveOpen = true">{{ t('stock.receive.title') }}</UiButton>
       </div>
     </template>
 
+    <UiAlert v-if="problem" class="mb-4">{{ problem }}</UiAlert>
+    <UiAlert v-if="d && !d.active" tone="info" class="mb-4">{{ t('stock.archive.archived') }}</UiAlert>
     <UiAlert v-if="error">{{ error.statusCode === 404 ? t('stock.drug.notFound') : t('stock.drug.loadError') }}</UiAlert>
     <div v-else-if="d" class="grid items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]">
       <section class="flex min-w-0 flex-col gap-3" :aria-label="t('stock.drug.movements')">
