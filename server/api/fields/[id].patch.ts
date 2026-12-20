@@ -1,12 +1,6 @@
 import { z } from 'zod'
-import { updateFieldInput } from '#shared/schemas/fields'
+import { fieldPatch } from '#shared/schemas/fields'
 import { updateField } from '../../services/fields'
-import { t } from '#shared/i18n'
 
-/** Change a field. Key and type never change; removed options are archived. */
-export default defineApi({
-  can: 'fields.manage',
-  params: z.object({ id: z.string() }),
-  body: updateFieldInput,
-  handler: async ({ db, user, params, body }) => ({ field: await updateField(db, user, params.id, body), message: t('fields.messages.saved', { label: body.label }) }),
-})
+/** Change a field: send only what changes. Key and type never change; options left out of a new list are archived. */
+export default defineApi({ can: 'fields.manage', params: z.object({ id: z.string() }), body: fieldPatch, handler: ({ db, user, params, body }) => updateField(db, user, params.id, body) })

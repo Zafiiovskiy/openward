@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { MessageKey } from '#shared/i18n'
+import { normalizeCondition } from '#shared/fields/engine'
 import type { Condition, ConditionLeaf, FieldDef } from '#shared/fields/types'
 
 /**
@@ -10,7 +11,11 @@ const model = defineModel<Condition | null>({ required: true })
 const { defs, label } = defineProps<{ defs: FieldDef[]; label: string }>()
 
 type Op = 'in' | 'notIn' | 'eq' | 'gt' | 'lt' | 'notEmpty' | 'empty'
-const leaf = computed<ConditionLeaf | null>(() => (model.value && 'field' in model.value ? model.value : null))
+// A condition saved through the API ("equals x" on a choice) is shown in the form this editor writes ("one of [x]").
+const leaf = computed<ConditionLeaf | null>(() => {
+  const cond = model.value && normalizeCondition(model.value, defs)
+  return cond && 'field' in cond ? cond : null
+})
 const def = computed(() => defs.find((d) => d.key === leaf.value?.field))
 const op = computed<Op>(() => (['in', 'notIn', 'eq', 'gt', 'lt', 'notEmpty', 'empty'] as const).find((o) => leaf.value && leaf.value[o] !== undefined) ?? 'notEmpty')
 

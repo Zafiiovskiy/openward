@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { patchOf } from './patch'
 import { t, type MessageKey } from '../i18n'
 import { msg } from '../zod'
 import { fieldValuesInput } from './fields'
@@ -82,5 +83,8 @@ export const drugInput = z.object({
   minStock: z.number().int().min(0, msg('stock.validation.atLeast', { n: 0 })).max(100_000),
   fields: fieldValuesInput,
 })
+
+/** A change to a drug: only what changes; `fields` only the keys sent. */
+export const drugPatch = patchOf(drugInput)
 
 export const drugQuery = z.object({ month: z.string().regex(monthYear).optional() })

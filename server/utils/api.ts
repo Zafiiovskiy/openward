@@ -5,7 +5,7 @@ import type { Permission } from '#shared/permissions'
 import type { CurrentUser } from '#shared/types/auth'
 import type { Db } from '../db/client'
 import { userForSession } from '../services/auth'
-import { AppError, ValidationError, forbidden, unauthorized } from '../services/errors'
+import { AppError, ValidationError, forbidden, parseInput, unauthorized } from '../services/errors'
 import { requestContext, type RequestContext } from '../services/context'
 import { getLocalization, localeInfo } from '../services/preferences'
 import { userForKey } from '../services/keys'
@@ -115,10 +115,6 @@ function build<U, R>(
 }
 
 /** Errors are structured for people and agents: which field, what code, why. */
-function parse<S extends z.ZodType>(schema: S, input: unknown): z.infer<S> {
-  const result = schema.safeParse(input)
-  if (result.success) return result.data
-  throw new ValidationError(result.error.issues.map((issue) => ({ field: issue.path.join('.') || null, code: issue.code, message: issue.message })))
-}
+const parse = parseInput
 
 

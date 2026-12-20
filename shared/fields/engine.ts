@@ -168,8 +168,9 @@ export function validateFields(defs: FieldDef[], input: Record<string, unknown>,
     }
     if (def.type === 'date' && typeof v === 'string' && r.notFuture && v > today) report({ field, code: 'future', message: t('fields.validation.future') })
     const allowed = (x: string) => def.options.some((o) => o.value === x && (!o.archived || [opts.previous?.[def.key]].flat().includes(x)))
-    if ((def.type === 'select' || def.type === 'staff') && typeof v === 'string' && !allowed(v)) report({ field, code: 'option', message: t('fields.validation.option') })
-    if (def.type === 'multiselect' && Array.isArray(v) && !v.every(allowed)) report({ field, code: 'option', message: t('fields.validation.option') })
+    const choices = () => def.options.filter((o) => !o.archived).map(({ value, label }) => ({ value, label }))
+    if ((def.type === 'select' || def.type === 'staff') && typeof v === 'string' && !allowed(v)) report({ field, code: 'option', message: t('fields.validation.option'), allowed: choices() })
+    if (def.type === 'multiselect' && Array.isArray(v) && !v.every(allowed)) report({ field, code: 'option', message: t('fields.validation.option'), allowed: choices() })
   }
   return { values, errors }
 }
@@ -186,4 +187,35 @@ export function sections(defs: FieldDef[]): { title: string; defs: FieldDef[] }[
     s.defs.push(def)
   }
   return out
+}
+
+/**
+ * One way to write each condition, so a condition saved through the API reads the same in the
+ * editor: on a choice field "equals x" is "one of [x]" and "not equal x" is "not one of [x]".
+ */
+export function normalizeCondition(cond: Condition, defs: FieldDef[]): Condition {
+  if ('all' in cond) return { all: cond.all.map((c) => normalizeCondition(c, defs)) }
+  if ('any' in cond) return { any: cond.any.map((c) => normalizeCondition(c, defs)) }
+  if ('not' in cond) return { not: normalizeCondition(cond.not, defs) }
+  const def = defs.find((d) => d.key === cond.field)
+  if (!def || !isChoice(def.type)) return cond
+  if (cond.eq !== undefined) return { field: cond.field, in: [cond.eq] }
+  if (cond.neq !== undefined) return { field: cond.field, notIn: [cond.neq] }
+  return cond
+}
+
+/**
+ * What is wrong with a condition: a field that isn't there, or a choice value its field never had.
+ * Archived fields and options still count: conditions saved before they were archived stay valid.
+ */
+export function conditionProblems(cond: Condition, defs: FieldDef[]): { field?: string; value?: string; allowed?: { value: string; label: string }[] }[] {
+  if ('all' in cond) return cond.all.flatMap((c) => conditionProblems(c, defs))
+  if ('any' in cond) return cond.any.flatMap((c) => conditionProblems(c, defs))
+  if ('not' in cond) return conditionProblems(cond.not, defs)
+  const def = defs.find((d) => d.key === cond.field)
+  if (!def) return [{ field: cond.field }]
+  if (!isChoice(def.type)) return []
+  const allowed = def.options.filter((o) => !o.archived).map(({ value, label }) => ({ value, label }))
+  const values = [cond.eq, cond.neq, ...(cond.in ?? []), ...(cond.notIn ?? [])].filter((v) => v !== undefined).map(String)
+  return values.filter((v) => !def.options.some((o) => o.value === v)).map((value) => ({ value, allowed }))
 }

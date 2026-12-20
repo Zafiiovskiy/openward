@@ -114,7 +114,7 @@ export const ward: Translation<typeof uk> = {
     beforeAdmission: 'The status change cannot be earlier than the admission.',
     unknown: 'There is no such status.',
     notAllowed: 'A stay cannot move from “{from}” to “{to}”.',
-    stayEnded: 'The patient has already been discharged. Refresh the page.',
+    stayEnded: 'The patient has already been discharged.',
   },
   admit: {
     title: 'Admit a patient',
@@ -169,7 +169,7 @@ export const ward: Translation<typeof uk> = {
     givenAtRequired: 'Enter the time given',
     givenInFuture: 'The time given cannot be in the future.',
     givenTooLongAgo: 'A dose can be recorded no more than 72 hours later.',
-    notAdmitted: 'The patient is no longer in this bed. Refresh the page.',
+    notAdmitted: 'The patient is no longer in this bed.',
     wrongPin: 'Wrong PIN.',
   },
   journal: {

@@ -21,6 +21,15 @@ Other clients (JSON config):
 
 The transport is Streamable HTTP with JSON responses (stateless; no server-sent events). Protocol versions 2025-06-18, 2025-03-26 and 2024-11-05.
 
+## How every tool behaves
+
+The tools are the app's own actions: each calls the same service, with the same schema, as the screen and the REST route that do the same thing, so the answers and the checks are the same.
+
+- **A change sends only what changes.** `update_field`, `update_status`, `update_room`, `update_drug`, `update_patient`, `update_stay`: what you leave out stays as it is. Field values change only for the keys you send.
+- **Field values go by key, choices by option value** (`list_fields`). A key no field has is refused, so a typo never reads as saved. A value for a field that is hidden by its condition (a protocol when the diagnosis doesn't call for one), archived or computed is not stored; the reply lists it in `ignored`, with the reason. A field that becomes hidden is cleared.
+- **Replies:** every change answers with a `message` in the key's person's language, the ids it made (`id`, `patientId`, `admissionId`) and, where there is one, the record as saved (`field`, `status`, `fields`). Reads give field values raw (`fields`) and as people read them (`fieldsText`, without archived fields).
+- **Errors** come as `{ errors: [{ field, code, message }] }`, every problem at once. `required_when` says `because` (the condition that made the field required); `option` lists the `allowed` options.
+
 ## What a key can and can't do
 
 - A key acts as the person who made it, with only the permissions chosen for it, never more than that person has. If the person loses a permission or their account is turned off, so does the key.

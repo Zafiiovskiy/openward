@@ -7,6 +7,8 @@ import { dropIndex, moveItem } from '~/utils/sortable'
  * follows the pointer while the rows make way underneath, and its own place stays as a dashed
  * outline; Escape puts everything back), arrow buttons that move it one place, and the arrow keys
  * on the grip do the same. Row content and any extra buttons (remove) come in through slots.
+ * `update:items` follows every step of a drag; `reordered` comes once the order is settled (a drop,
+ * an arrow), for lists that save their order straight away.
  */
 const { items, itemKey, itemLabel, label } = defineProps<{
   items: readonly T[]
@@ -16,7 +18,7 @@ const { items, itemKey, itemLabel, label } = defineProps<{
   /** Names the list for screen readers. */
   label: string
 }>()
-const emit = defineEmits<{ 'update:items': [items: T[]] }>()
+const emit = defineEmits<{ 'update:items': [items: T[]]; reordered: [items: T[]] }>()
 defineSlots<{
   default(props: { item: T; index: number }): unknown
   actions?(props: { item: T; index: number }): unknown
@@ -25,7 +27,14 @@ defineSlots<{
 
 const move = (from: number, to: number) => {
   if (to < 0 || to >= items.length || from === to) return
-  emit('update:items', moveItem(items, from, to))
+  const next = moveItem(items, from, to)
+  emit('update:items', next)
+  return next
+}
+/** One step by an arrow button or key: the order is settled at once. */
+const step = (from: number, to: number) => {
+  const next = move(from, to)
+  if (next) emit('reordered', next)
 }
 
 const rows = new Map<string, HTMLElement>()
@@ -74,9 +83,10 @@ function onMove(event: PointerEvent) {
   move(from, dropIndex(boxes, from, event.clientY))
 }
 
-function endDrag() {
+function endDrag(dropped = false) {
   const d = drag.value
   if (!d) return
+  if (dropped && d.before.map(itemKey).join('\n') !== items.map(itemKey).join('\n')) emit('reordered', [...items])
   d.ghost.remove()
   document.body.style.cursor = ''
   drag.value = null
@@ -88,7 +98,7 @@ function endDrag() {
 
 function onEnd(event: PointerEvent) {
   if (drag.value && event.pointerId !== drag.value.pointerId) return
-  endDrag()
+  endDrag(true)
 }
 
 /** Escape cancels the drag and puts the rows back in their order before it. */
@@ -104,7 +114,7 @@ function onKey(event: KeyboardEvent) {
 function onGripKey(index: number, event: KeyboardEvent) {
   if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
   event.preventDefault()
-  move(index, index + (event.key === 'ArrowUp' ? -1 : 1))
+  step(index, index + (event.key === 'ArrowUp' ? -1 : 1))
 }
 
 onBeforeUnmount(endDrag)
@@ -132,8 +142,8 @@ onBeforeUnmount(endDrag)
       <div class="min-w-0 flex-1">
         <slot :item="item" :index="i" />
       </div>
-      <button type="button" class="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-sheet disabled:opacity-30" :disabled="i === 0" :aria-label="t('app.ui.sortable.up', { name: itemLabel(item) })" @click="move(i, i - 1)"><ArrowUp :size="18" :stroke-width="1.75" aria-hidden="true" /></button>
-      <button type="button" class="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-sheet disabled:opacity-30" :disabled="i === items.length - 1" :aria-label="t('app.ui.sortable.down', { name: itemLabel(item) })" @click="move(i, i + 1)"><ArrowDown :size="18" :stroke-width="1.75" aria-hidden="true" /></button>
+      <button type="button" class="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-sheet disabled:opacity-30" :disabled="i === 0" :aria-label="t('app.ui.sortable.up', { name: itemLabel(item) })" @click="step(i, i - 1)"><ArrowUp :size="18" :stroke-width="1.75" aria-hidden="true" /></button>
+      <button type="button" class="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-sheet disabled:opacity-30" :disabled="i === items.length - 1" :aria-label="t('app.ui.sortable.down', { name: itemLabel(item) })" @click="step(i, i + 1)"><ArrowDown :size="18" :stroke-width="1.75" aria-hidden="true" /></button>
       <slot name="actions" :item="item" :index="i" />
     </li>
   </TransitionGroup>

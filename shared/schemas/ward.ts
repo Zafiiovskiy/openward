@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { patchOf } from './patch'
 import type { MessageKey } from '../i18n'
 import { msg } from '../zod'
 
@@ -19,6 +20,8 @@ export const updateRoomInput = z.object({
   name: name(40),
   kind: roomKind,
 })
+/** A change to a room: only what changes. */
+export const roomPatch = patchOf(updateRoomInput)
 export const addBedsInput = z.object({ count: z.number().int().min(1, msg('plan.validation.min', { min: 1 })).max(12, msg('plan.validation.max', { max: 12 })).default(1) })
 export const bedUseInput = z.object({ inUse: z.boolean(), reason: z.string().trim().max(200).nullish().transform((v) => v || null) })
 export const archiveInput = z.object({ archived: z.boolean() })

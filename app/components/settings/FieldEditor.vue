@@ -113,71 +113,94 @@ const listId = useId()
     :error="formError"
     @submit="submit"
   >
-    <div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
-      <UiField v-slot="f" :label="t('common.name')" :error="errors['label']">
-        <UiInput :id="f.id" v-model="v.label" :invalid="f.invalid" :aria-describedby="f.describedBy" />
+    <UiFormSection :title="t('fields.editor.parts.field')" :description="t('fields.editor.parts.fieldText')">
+      <div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+        <UiField v-slot="f" :label="t('common.name')" :error="errors['label']">
+          <UiInput :id="f.id" v-model="v.label" :invalid="f.invalid" :aria-describedby="f.describedBy" />
+        </UiField>
+        <UiField v-slot="f" :label="t('fields.editor.section')" :error="errors['section']" :help="t('fields.editor.sectionHelp')">
+          <UiInput :id="f.id" v-model="v.section" :list="listId" :invalid="f.invalid" :aria-describedby="f.describedBy" />
+          <datalist :id="listId"><option v-for="s in sectionsList" :key="s" :value="s" /></datalist>
+        </UiField>
+        <template v-if="!field">
+          <UiField v-slot="f" :label="t('common.type')" :error="errors['type']">
+            <UiSelect :id="f.id" v-model="v.type" :options="typeOptions" :aria-describedby="f.describedBy" />
+          </UiField>
+          <UiField v-slot="f" :label="t('fields.editor.key')" :error="errors['key']" :help="t('fields.editor.keyNew')">
+            <UiInput :id="f.id" v-model="v.key" autocapitalize="none" :invalid="f.invalid" :aria-describedby="f.describedBy" @input="keyTouched = true" />
+          </UiField>
+        </template>
+      </div>
+      <p v-if="field" class="text-[15px] leading-[21px] text-muted">
+        <UiMessage :text="t('fields.editor.fixed')">
+          <template #type><span class="font-medium text-ink">{{ t(FIELD_TYPE_LABEL[field.type]) }}</span></template>
+          <template #key><code class="rounded bg-sheet px-1.5 py-0.5 text-[14px] text-ink">{{ field.key }}</code></template>
+        </UiMessage>
+      </p>
+      <UiField v-slot="f" :label="t('fields.editor.help')" optional :error="errors['help']" :help="t('fields.editor.helpHelp')">
+        <UiInput :id="f.id" v-model="v.help" :aria-describedby="f.describedBy" />
       </UiField>
-      <UiField v-slot="f" :label="t('fields.editor.key')" :error="errors['key']" :help="t(field ? 'fields.editor.keyFixed' : 'fields.editor.keyNew')">
-        <UiInput :id="f.id" v-model="v.key" :readonly="Boolean(field)" autocapitalize="none" :invalid="f.invalid" :aria-describedby="f.describedBy" @input="keyTouched = true" />
-      </UiField>
-      <UiField v-slot="f" :label="t('common.type')" :error="errors['type']" :help="field ? t('fields.editor.typeFixed') : undefined">
-        <UiSelect :id="f.id" v-model="v.type" :options="typeOptions" :disabled="Boolean(field)" :aria-describedby="f.describedBy" />
-      </UiField>
-      <UiField v-slot="f" :label="t('fields.editor.section')" :error="errors['section']" :help="t('fields.editor.sectionHelp')">
-        <UiInput :id="f.id" v-model="v.section" :list="listId" :invalid="f.invalid" :aria-describedby="f.describedBy" />
-        <datalist :id="listId"><option v-for="s in sectionsList" :key="s" :value="s" /></datalist>
-      </UiField>
-    </div>
+    </UiFormSection>
 
-    <UiField v-if="v.type === 'select' || v.type === 'multiselect'" v-slot="f" :label="t('fields.editor.options')" :error="errors['optionsText']" :help="t('fields.editor.optionsHelp')">
-      <UiTextarea :id="f.id" v-model="v.optionsText" :rows="5" :invalid="f.invalid" :aria-describedby="f.describedBy" />
-    </UiField>
-
-    <fieldset v-if="v.type === 'staff'" class="flex min-w-0 flex-col gap-1">
-      <legend class="mb-1 text-sm font-semibold">{{ t('fields.editor.whoToOffer') }}</legend>
-      <UiCheckbox v-for="r in ROLES" :key="r" :model-value="v.roles.includes(r)" :label="t(ROLE_LABEL[r])" @update:model-value="(on: boolean) => toggleRole(r, on)" />
-      <p class="text-[13px] leading-[18px] text-muted">{{ t('fields.editor.whoToOfferHelp') }}</p>
-    </fieldset>
-
-    <div v-if="v.type === 'number'" class="grid gap-x-4 gap-y-5 sm:grid-cols-3">
-      <UiField v-slot="f" :label="t('fields.editor.unit')" optional :error="errors['unit']"><UiInput :id="f.id" v-model="v.unit" :placeholder="t('fields.editor.unitPlaceholder')" :aria-describedby="f.describedBy" /></UiField>
-      <UiField v-slot="f" :label="t('fields.editor.min')" optional :error="errors['min']"><UiInput :id="f.id" v-model="v.min" inputmode="decimal" :invalid="f.invalid" :aria-describedby="f.describedBy" /></UiField>
-      <UiField v-slot="f" :label="t('fields.editor.max')" optional :error="errors['max']"><UiInput :id="f.id" v-model="v.max" inputmode="decimal" :invalid="f.invalid" :aria-describedby="f.describedBy" /></UiField>
-      <UiCheckbox v-model="flags.integer.value" :label="t('fields.editor.integer')" class="sm:col-span-3" />
-    </div>
-    <UiCheckbox v-if="v.type === 'date'" v-model="flags.notFuture.value" :label="t('fields.editor.notFuture')" />
-
-    <div v-if="v.type === 'computed'" class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
-      <UiField v-slot="f" :label="t('fields.editor.computeHow')" class="sm:col-span-2">
-        <UiSelect :id="f.id" v-model="v.computeFn" :options="computeOptions" :aria-describedby="f.describedBy" />
+    <UiFormSection v-if="v.type === 'select' || v.type === 'multiselect'" :title="t('fields.editor.parts.options')" :description="t('fields.editor.optionsHelp')">
+      <UiField v-slot="f" :label="t('fields.editor.optionsLabel')" :error="errors['optionsText']">
+        <UiTextarea :id="f.id" v-model="v.optionsText" :rows="5" :invalid="f.invalid" :aria-describedby="f.describedBy" />
       </UiField>
-      <UiField v-slot="f" :label="t(v.computeFn === 'bsa_m2' ? 'fields.editor.weightKg' : 'common.date')" :error="errors['computeFrom']">
-        <UiSelect :id="f.id" v-model="from0" :options="fromOptions" :aria-describedby="f.describedBy" />
-      </UiField>
-      <UiField v-if="v.computeFn === 'bsa_m2'" v-slot="f" :label="t('fields.editor.heightCm')">
-        <UiSelect :id="f.id" v-model="from1" :options="fromOptions" :aria-describedby="f.describedBy" />
-      </UiField>
-    </div>
+    </UiFormSection>
 
-    <UiField v-slot="f" :label="t('fields.editor.help')" optional :error="errors['help']">
-      <UiInput :id="f.id" v-model="v.help" :aria-describedby="f.describedBy" />
-    </UiField>
+    <UiFormSection v-if="v.type === 'staff'" :title="t('fields.editor.whoToOffer')" :description="t('fields.editor.whoToOfferHelp')">
+      <fieldset class="flex min-w-0 flex-col gap-1">
+        <legend class="sr-only">{{ t('fields.editor.whoToOffer') }}</legend>
+        <UiCheckbox v-for="r in ROLES" :key="r" :model-value="v.roles.includes(r)" :label="t(ROLE_LABEL[r])" @update:model-value="(on: boolean) => toggleRole(r, on)" />
+      </fieldset>
+    </UiFormSection>
 
-    <template v-if="v.type !== 'computed'">
-      <UiField v-slot="f" :label="t('common.required')" :error="errors['requiredWhen']">
-        <UiSegmented :id="f.id" v-model="v.requiredMode" :label="t('common.required')" :options="requiredModes" />
+    <UiFormSection v-if="v.type === 'number'" :title="t('fields.editor.parts.number')" :description="t('fields.editor.parts.numberText')">
+      <div class="grid gap-x-4 gap-y-5 sm:grid-cols-3">
+        <UiField v-slot="f" :label="t('fields.editor.unit')" optional :error="errors['unit']"><UiInput :id="f.id" v-model="v.unit" :placeholder="t('fields.editor.unitPlaceholder')" :aria-describedby="f.describedBy" /></UiField>
+        <UiField v-slot="f" :label="t('fields.editor.min')" optional :error="errors['min']"><UiInput :id="f.id" v-model="v.min" inputmode="decimal" :invalid="f.invalid" :aria-describedby="f.describedBy" /></UiField>
+        <UiField v-slot="f" :label="t('fields.editor.max')" optional :error="errors['max']"><UiInput :id="f.id" v-model="v.max" inputmode="decimal" :invalid="f.invalid" :aria-describedby="f.describedBy" /></UiField>
+      </div>
+      <UiCheckbox v-model="flags.integer.value" :label="t('fields.editor.integer')" />
+    </UiFormSection>
+
+    <UiFormSection v-if="v.type === 'date'" :title="t('fields.editor.parts.date')">
+      <UiCheckbox v-model="flags.notFuture.value" :label="t('fields.editor.notFuture')" />
+    </UiFormSection>
+
+    <UiFormSection v-if="v.type === 'computed'" :title="t('fields.editor.parts.computed')" :description="t('fields.editor.parts.computedText')">
+      <div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+        <UiField v-slot="f" :label="t('fields.editor.computeHow')" class="sm:col-span-2">
+          <UiSelect :id="f.id" v-model="v.computeFn" :options="computeOptions" :aria-describedby="f.describedBy" />
+        </UiField>
+        <UiField v-slot="f" :label="t(v.computeFn === 'bsa_m2' ? 'fields.editor.weightKg' : 'common.date')" :error="errors['computeFrom']">
+          <UiSelect :id="f.id" v-model="from0" :options="fromOptions" :aria-describedby="f.describedBy" />
+        </UiField>
+        <UiField v-if="v.computeFn === 'bsa_m2'" v-slot="f" :label="t('fields.editor.heightCm')">
+          <UiSelect :id="f.id" v-model="from1" :options="fromOptions" :aria-describedby="f.describedBy" />
+        </UiField>
+      </div>
+    </UiFormSection>
+
+    <UiFormSection :title="t('fields.editor.parts.rules')" :description="t(v.type === 'computed' ? 'fields.editor.parts.rulesComputed' : 'fields.editor.parts.rulesText')">
+      <UiField v-slot="f" :label="t('fields.editor.visible')" :error="errors['visibleWhen']">
+        <UiSegmented :id="f.id" v-model="v.visibleMode" :label="t('fields.editor.visible')" :options="visibleModes" />
       </UiField>
-      <SettingsConditionEditor v-if="v.requiredMode === 'when'" v-model="requiredWhen" :defs="others" :label="t('fields.editor.requiredWhen')" />
-    </template>
-    <UiField v-slot="f" :label="t('fields.editor.visible')" :error="errors['visibleWhen']">
-      <UiSegmented :id="f.id" v-model="v.visibleMode" :label="t('fields.editor.visible')" :options="visibleModes" />
-    </UiField>
-    <SettingsConditionEditor v-if="v.visibleMode === 'when'" v-model="visibleWhen" :defs="others" :label="t('fields.editor.visibleWhen')" />
+      <SettingsConditionEditor v-if="v.visibleMode === 'when'" v-model="visibleWhen" :defs="others" :label="t('fields.editor.visibleWhen')" />
+      <template v-if="v.type !== 'computed'">
+        <UiField v-slot="f" :label="t('common.required')" :error="errors['requiredWhen']">
+          <UiSegmented :id="f.id" v-model="v.requiredMode" :label="t('common.required')" :options="requiredModes" />
+        </UiField>
+        <SettingsConditionEditor v-if="v.requiredMode === 'when'" v-model="requiredWhen" :defs="others" :label="t('fields.editor.requiredWhen')" />
+        <UiCheckbox v-if="object !== 'drug'" v-model="flags.askOnAdmit.value" :label="t('fields.editor.askOnAdmit')" :help="t('fields.editor.askOnAdmitHelp')" />
+      </template>
+    </UiFormSection>
 
-    <div class="flex flex-col border-t border-line pt-3">
-      <UiCheckbox v-if="object !== 'drug'" v-model="flags.askOnAdmit.value" :label="t('fields.editor.askOnAdmit')" :help="t('fields.editor.askOnAdmitHelp')" />
-      <UiCheckbox v-model="flags.showInList.value" :label="t(object === 'drug' ? 'fields.editor.showUnderDrug' : 'fields.editor.showInList')" />
-      <UiCheckbox v-if="object !== 'drug'" v-model="flags.personal.value" :label="t('fields.editor.personal')" :help="t('fields.editor.personalHelp')" />
-    </div>
+    <UiFormSection :title="t('fields.editor.parts.display')">
+      <div class="flex flex-col">
+        <UiCheckbox v-model="flags.showInList.value" :label="t(object === 'drug' ? 'fields.editor.showUnderDrug' : 'fields.editor.showInList')" />
+        <UiCheckbox v-if="object !== 'drug'" v-model="flags.personal.value" :label="t('fields.editor.personal')" :help="t('fields.editor.personalHelp')" />
+      </div>
+    </UiFormSection>
   </UiFormDialog>
 </template>

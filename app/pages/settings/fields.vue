@@ -19,7 +19,11 @@ const editing = ref<FieldDef | null>(null)
 const templatesOpen = ref(false)
 
 const rows = computed(() => fieldDefs.all.value.filter((d) => d.object === object.value).sort((a, b) => Number(a.archived) - Number(b.archived) || a.sort - b.sort))
-const active = computed(() => rows.value.filter((d) => !d.archived))
+const archived = computed(() => rows.value.filter((d) => d.archived))
+/** The active fields in the order people drag them to; saved once a drag settles. */
+const order = ref<FieldDef[]>([])
+watch(() => rows.value.filter((d) => !d.archived), (list) => { order.value = list }, { immediate: true })
+const saveOrder = (list: FieldDef[]) => post('/api/fields/order', { object: object.value, ids: list.map((d) => d.id) })
 
 function edit(def: FieldDef | null) {
   editing.value = def
@@ -87,15 +91,6 @@ async function remove(def: FieldDef) {
   }
 }
 
-function move(def: FieldDef, by: -1 | 1) {
-  const ids = active.value.map((d) => d.id as string)
-  const i = ids.indexOf(def.id)
-  const j = i + by
-  if (j < 0 || j >= ids.length) return
-  ;[ids[i], ids[j]] = [ids[j]!, ids[i]!]
-  return post('/api/fields/order', { object: object.value, ids })
-}
-
 const actions = (def: FieldDef): MenuItem[] => def.archived
   ? [
       { label: t('common.restore'), select: () => post(`/api/fields/${def.id}/archive`, { archived: false }) },
@@ -103,27 +98,18 @@ const actions = (def: FieldDef): MenuItem[] => def.archived
     ]
   : [
       { label: t('common.change'), select: () => edit(def) },
-      { label: t('common.up'), select: () => move(def, -1) },
-      { label: t('common.down'), select: () => move(def, 1) },
       { label: t('common.archive'), danger: true, select: () => archive(def) },
     ]
 
-const requiredText = (d: FieldDef) => (d.required ? t('fields.page.requiredYes') : d.requiredWhen ? t('fields.page.requiredWhen', { condition: describeCondition(d.requiredWhen, rows.value) }) : '—')
-const marks = (d: FieldDef) => [
+/** One line on how the field behaves: required or when, shown when, asked on admission, in the list, personal. */
+const summary = (d: FieldDef) => [
+  d.required ? t('fields.page.summary.required') : d.requiredWhen && t('fields.page.summary.requiredWhen', { condition: describeCondition(d.requiredWhen, rows.value) }),
   d.visibleWhen && t('fields.page.marks.visibleWhen', { condition: describeCondition(d.visibleWhen, rows.value) }),
   d.askOnAdmit && t('fields.page.marks.askOnAdmit'),
   d.showInList && t(d.object === 'drug' ? 'fields.page.marks.underName' : 'fields.page.marks.inList'),
   d.personal && t('fields.page.marks.personal'),
 ].filter(Boolean).join('; ')
-
-const columns = computed(() => defineColumns<FieldDef>([
-  { key: 'label', label: t('fields.page.columns.field') },
-  { key: 'type', label: t('common.type'), width: '150px', value: (d) => t(FIELD_TYPE_LABEL[d.type]) },
-  { key: 'section', label: t('fields.page.columns.section'), width: '170px', value: (d) => d.section, class: 'truncate' },
-  { key: 'required', label: t('common.required'), width: '200px' },
-  { key: 'marks', label: t('fields.page.columns.more'), width: '260px' },
-  { key: 'menu', label: t('common.actions'), width: '64px', srOnly: true, align: 'right' },
-]))
+const kind = (d: FieldDef) => `${t(FIELD_TYPE_LABEL[d.type])} · ${d.section}`
 const objectOptions = computed(() => FIELD_OBJECTS.map((o) => ({ value: o, label: t(FIELD_OBJECT_LABEL[o]), count: fieldDefs.of(o).length })))
 </script>
 
@@ -138,31 +124,38 @@ const objectOptions = computed(() => FIELD_OBJECTS.map((o) => ({ value: o, label
       <p class="max-w-[70ch] text-muted">{{ t('fields.page.intro') }}</p>
       <UiSegmented v-model="object" :label="t('fields.page.whose')" :options="objectOptions" />
       <UiAlert v-if="problem">{{ problem }}</UiAlert>
-      <UiDataTable
-        :caption="t('fields.page.title')"
-        :columns="columns"
-        :rows="rows"
-        :row-key="(d) => d.id"
-        :row-class="(d) => (d.archived ? 'text-muted' : undefined)"
-        min-width="980px"
-        :empty-text="t('fields.page.empty')"
-      >
-        <template #cell-label="{ row }">
-          <span class="flex min-w-0 flex-col">
-            <span class="truncate font-semibold" :title="row.label">{{ row.label }}<span v-if="row.archived" class="font-normal"> · {{ t('fields.page.archived') }}</span></span>
-            <span class="truncate text-[13px] leading-[18px] text-muted">{{ row.key }}</span>
-          </span>
+      <UiSortableList v-model:items="order" :label="t('fields.page.orderLabel')" :item-key="(d) => d.id" :item-label="(d) => d.label" @reordered="saveOrder">
+        <template #default="{ item: d }">
+          <div class="flex min-w-0 flex-col gap-1 py-1.5 pl-1 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] md:items-center md:gap-6">
+            <button type="button" class="flex min-w-0 flex-col rounded-lg text-left" :aria-label="t('fields.page.editField', { label: d.label })" @click="edit(d)">
+              <span class="truncate font-semibold" :title="d.label">{{ d.label }}</span>
+              <span class="truncate text-[13px] leading-[18px] text-muted">{{ d.key }}</span>
+            </button>
+            <span class="flex min-w-0 flex-col">
+              <span class="truncate text-[15px]" :title="kind(d)">{{ kind(d) }}</span>
+              <span class="truncate text-[13px] leading-[18px] text-muted" :title="summary(d)">{{ summary(d) || t('fields.page.summary.optional') }}</span>
+            </span>
+          </div>
         </template>
-        <template #cell-required="{ row }">
-          <span class="line-clamp-2 text-[15px]" :title="requiredText(row)">{{ requiredText(row) }}</span>
+        <template #actions="{ item: d }">
+          <UiMenu :label="t('fields.page.rowActions', { label: d.label })" :items="actions(d)" />
         </template>
-        <template #cell-marks="{ row }">
-          <span class="line-clamp-2 text-[15px] text-muted" :title="marks(row)">{{ marks(row) || '—' }}</span>
-        </template>
-        <template #cell-menu="{ row }">
-          <UiMenu :label="t('fields.page.rowActions', { label: row.label })" :items="actions(row)" />
-        </template>
-      </UiDataTable>
+        <template #empty>{{ t('fields.page.empty') }}</template>
+      </UiSortableList>
+
+      <section v-if="archived.length" aria-labelledby="fields-archive" class="mt-4 flex flex-col gap-2">
+        <h2 id="fields-archive" class="text-[17px] leading-6 font-semibold">{{ t('fields.page.archiveTitle') }}</h2>
+        <p class="text-[15px] text-muted">{{ t('fields.page.archiveText') }}</p>
+        <ul class="flex flex-col divide-y divide-line rounded-xl border border-line">
+          <li v-for="d in archived" :key="d.id" class="flex min-h-12 min-w-0 items-center gap-3 py-1 pr-1 pl-4">
+            <span class="flex min-w-0 flex-1 flex-col text-muted">
+              <span class="truncate font-semibold" :title="d.label">{{ d.label }}</span>
+              <span class="truncate text-[13px] leading-[18px]">{{ d.key }} · {{ kind(d) }}</span>
+            </span>
+            <UiMenu :label="t('fields.page.rowActions', { label: d.label })" :items="actions(d)" />
+          </li>
+        </ul>
+      </section>
     </div>
 
     <SettingsFieldEditor v-model:open="editorOpen" :object="object" :field="editing" :siblings="rows" @saved="fieldDefs.refresh()" />

@@ -2,14 +2,14 @@ import { newId, type FieldDefId } from '#shared/ids'
 import { t } from '#shared/i18n'
 import { sql } from 'kysely'
 import type { Actor } from './audit'
-import { activeDefs, formatValue, validateFields, type ValidateOptions } from '#shared/fields/engine'
-import type { Condition, FieldDef, FieldObject, FieldOption, FieldValues, Usage } from '#shared/fields/types'
+import { activeDefs, conditionProblems, describeCondition, formatValue, isEmpty, isVisible, normalizeCondition, validateFields, type ValidateOptions } from '#shared/fields/engine'
+import type { Condition, FieldDef, FieldObject, FieldOption, FieldValues, IgnoredValue, Usage } from '#shared/fields/types'
 import type { z } from 'zod'
-import type { createFieldInput, updateFieldInput } from '#shared/schemas/fields'
+import { updateFieldInput, type createFieldInput, type fieldPatch } from '#shared/schemas/fields'
 import type { Db } from '../db/client'
 import type { FieldDefsTable } from '../db/schema'
 import { audit } from './audit'
-import { AppError, ValidationError, notFound } from './errors'
+import { AppError, ValidationError, applyPatch, notFound } from './errors'
 
 const json = <T>(text: string | null, fallback: T): T => (text ? (JSON.parse(text) as T) : fallback)
 
@@ -46,13 +46,31 @@ export const readFields = (text: string): FieldValues => json<FieldValues>(text,
 
 /**
  * Validate incoming field values for one record against the clinic's definitions, merged with
- * what is stored. Throws one ValidationError with every problem; returns the JSON to store.
+ * what is stored: the one check behind every form, API call and MCP tool that writes fields.
+ * A key no field has is refused (a typo must not read as saved). Throws one ValidationError with
+ * every problem; returns the JSON to store and the values sent but not stored, with the reason:
+ * a field hidden by its condition, archived, or computed.
  */
-export async function checkFields(db: Db, object: FieldObject, incoming: Record<string, unknown>, stored: FieldValues = {}, opts: ValidateOptions = {}): Promise<string> {
+export async function checkFields(db: Db, object: FieldObject, incoming: Record<string, unknown>, stored: FieldValues = {}, opts: ValidateOptions = {}): Promise<{ json: string; ignored: IgnoredValue[] }> {
   const defs = await listFieldDefs(db, object)
+  const path = opts.path ?? 'fields'
+  const unknown = Object.keys(incoming).filter((key) => !defs.some((d) => d.key === key))
+  if (unknown.length) {
+    const known = activeDefs(defs, object).filter((d) => d.type !== 'computed').map((d) => d.key).join(', ')
+    throw new ValidationError(unknown.map((key) => ({ field: `${path}.${key}`, code: 'unknown_field', message: t('fields.validation.unknown', { key, known }) })))
+  }
   const { values, errors } = validateFields(defs, { ...stored, ...incoming }, { previous: stored, ...opts })
   if (errors.length) throw new ValidationError(errors)
-  return JSON.stringify(values)
+  const ignored: IgnoredValue[] = []
+  for (const [key, value] of Object.entries(incoming)) {
+    const def = defs.find((d) => d.key === key)!
+    const field = `${path}.${key}`
+    if (isEmpty(value) || JSON.stringify(value) === JSON.stringify(stored[key] ?? null)) continue
+    if (def.archived) ignored.push({ field, code: 'archived', message: t('fields.ignored.archived', { label: def.label }) })
+    else if (def.type === 'computed') ignored.push({ field, code: 'computed', message: t('fields.ignored.computed', { label: def.label }) })
+    else if (!isVisible(def, values)) ignored.push({ field, code: 'hidden', message: t('fields.ignored.hidden', { label: def.label, because: describeCondition(def.visibleWhen!, defs) }) })
+  }
+  return { json: JSON.stringify(values), ignored }
 }
 
 const slug = (label: string, taken: Set<string>) => {
@@ -74,50 +92,82 @@ function mergeOptions(previous: FieldOption[], incoming: { value?: string; label
   return next
 }
 
+/**
+ * A field's conditions in their one stored form, after checking that every field they name is
+ * there and every choice they compare with is one of its options.
+ */
+function checkConditions(input: { requiredWhen: Condition | null; visibleWhen: Condition | null }, siblings: FieldDef[]) {
+  const errors = (['visibleWhen', 'requiredWhen'] as const).flatMap((at) => {
+    const cond = input[at]
+    return cond ? conditionProblems(cond, siblings).map((p) => p.field
+      ? { field: at, code: 'condition_field', message: t('fields.errors.conditionField', { key: p.field }) }
+      : { field: at, code: 'condition_value', message: t('fields.errors.conditionValue', { value: p.value ?? '' }), allowed: p.allowed }) : []
+  })
+  if (errors.length) throw new ValidationError(errors)
+  return {
+    requiredWhen: input.requiredWhen && normalizeCondition(input.requiredWhen, siblings),
+    visibleWhen: input.visibleWhen && normalizeCondition(input.visibleWhen, siblings),
+  }
+}
+
 function checkDefinition(input: { type: FieldDef['type']; options: unknown[]; compute: FieldDef['compute']; key?: string }, siblings: FieldDef[]) {
   if ((input.type === 'select' || input.type === 'multiselect') && input.options.length === 0) throw new AppError(422, 'options_required', t('fields.errors.optionsRequired'), 'options')
   if (input.type === 'computed') {
     if (!input.compute) throw new AppError(422, 'compute_required', t('fields.errors.computeRequired'), 'compute')
     const need = input.compute.fn === 'bsa_m2' ? 2 : 1
     if (input.compute.from.length !== need) throw new AppError(422, 'compute_from', t(need === 2 ? 'fields.errors.computeWeightHeight' : 'fields.errors.computeDate'), 'compute')
-    for (const key of input.compute.from) if (!siblings.some((s) => s.key === key && !s.archived)) throw new AppError(422, 'compute_from', t('fields.errors.computeMissing'), 'compute')
+    for (const key of input.compute.from) if (!siblings.some((s) => s.key === key && !s.archived)) throw new AppError(422, 'compute_from', t('fields.errors.computeMissing', { key }), 'compute')
   }
 }
 
 type CreateInput = z.output<typeof createFieldInput>
-type UpdateInput = z.output<typeof updateFieldInput>
+type FieldPatch = z.input<typeof fieldPatch>
 
-export async function createField(db: Db, user: Actor, input: CreateInput): Promise<FieldDef> {
+/** One field as every caller reads it: a staff field's options filled from the accounts. */
+async function readField(db: Db, id: string): Promise<FieldDef> {
+  const def = (await listFieldDefs(db)).find((d) => d.id === id)
+  if (!def) throw notFound(t('fields.nouns.field'))
+  return def
+}
+
+export async function createField(db: Db, user: Actor, input: CreateInput): Promise<{ id: string; field: FieldDef; message: string }> {
   const siblings = await listFieldDefs(db, input.object)
   if (siblings.some((d) => d.key === input.key)) throw new AppError(409, 'key_taken', t('fields.errors.keyTaken'), 'key')
   checkDefinition(input, siblings)
+  const { requiredWhen, visibleWhen } = checkConditions(input, siblings)
   const id = newId('field')
   await db.insertInto('field_defs').values({
     id, object: input.object, key: input.key, label: input.label, help: input.help, type: input.type,
     options: JSON.stringify(input.type === 'staff' ? [] : mergeOptions([], input.options)), rules: JSON.stringify(input.rules), required: input.required ? 1 : 0,
-    required_when: input.requiredWhen ? JSON.stringify(input.requiredWhen) : null, visible_when: input.visibleWhen ? JSON.stringify(input.visibleWhen) : null,
+    required_when: requiredWhen ? JSON.stringify(requiredWhen) : null, visible_when: visibleWhen ? JSON.stringify(visibleWhen) : null,
     compute: input.compute ? JSON.stringify(input.compute) : null, section: input.section,
     sort: Math.max(0, ...siblings.map((s) => s.sort)) + 10, show_in_list: input.showInList ? 1 : 0, ask_on_admit: input.askOnAdmit ? 1 : 0,
     personal: input.personal ? 1 : 0, archived_at: null, created_at: new Date().toISOString(),
   }).execute()
   await audit(db, { userId: user.id, action: 'create', object: 'field', objectId: id, data: { object: input.object, key: input.key } })
-  return toDef(await db.selectFrom('field_defs').selectAll().where('id', '=', id).executeTakeFirstOrThrow())
+  return { id, field: await readField(db, id), message: t('fields.messages.added', { label: input.label }) }
 }
 
-/** Change a field. Key and type stay; options removed here are archived, not deleted. */
-export async function updateField(db: Db, user: Actor, id: string, input: UpdateInput): Promise<FieldDef> {
+/**
+ * Change a field: only what the patch sends; the rest stays. Key and type never change. Options
+ * sent replace the list: ones left out are archived, so values already stored still read.
+ */
+export async function updateField(db: Db, user: Actor, id: string, patch: FieldPatch): Promise<{ field: FieldDef; message: string }> {
   const row = await db.selectFrom('field_defs').selectAll().where('id', '=', id as FieldDefId).executeTakeFirst()
   if (!row) throw notFound(t('fields.nouns.field'))
   const def = toDef(row)
-  checkDefinition({ ...input, type: def.type }, (await listFieldDefs(db, def.object)).filter((d) => d.id !== def.id))
+  const input = applyPatch(updateFieldInput, { ...def, options: def.options.filter((o) => !o.archived).map(({ value, label }) => ({ value, label })) }, patch)
+  const siblings = (await listFieldDefs(db, def.object)).filter((d) => d.id !== def.id)
+  checkDefinition({ ...input, type: def.type }, siblings)
+  const { requiredWhen, visibleWhen } = checkConditions(input, siblings)
   await db.updateTable('field_defs').set({
     label: input.label, help: input.help, options: JSON.stringify(def.type === 'staff' ? [] : mergeOptions(def.options, input.options)), rules: JSON.stringify(input.rules),
-    required: input.required ? 1 : 0, required_when: input.requiredWhen ? JSON.stringify(input.requiredWhen) : null,
-    visible_when: input.visibleWhen ? JSON.stringify(input.visibleWhen) : null, compute: input.compute ? JSON.stringify(input.compute) : null,
+    required: input.required ? 1 : 0, required_when: requiredWhen ? JSON.stringify(requiredWhen) : null,
+    visible_when: visibleWhen ? JSON.stringify(visibleWhen) : null, compute: input.compute ? JSON.stringify(input.compute) : null,
     section: input.section, show_in_list: input.showInList ? 1 : 0, ask_on_admit: input.askOnAdmit ? 1 : 0, personal: input.personal ? 1 : 0,
   }).where('id', '=', def.id).execute()
   await audit(db, { userId: user.id, action: 'update', object: 'field', objectId: def.id, data: { key: def.key } })
-  return toDef(await db.selectFrom('field_defs').selectAll().where('id', '=', def.id).executeTakeFirstOrThrow())
+  return { field: await readField(db, def.id), message: t('fields.messages.saved', { label: input.label }) }
 }
 
 /** Archive or bring back a field. Archived fields keep their values and can't be filled in. */
@@ -130,6 +180,7 @@ export async function setFieldArchived(db: Db, user: Actor, id: string, archived
   }
   await db.updateTable('field_defs').set({ archived_at: archived ? new Date().toISOString() : null }).where('id', '=', row.id).execute()
   await audit(db, { userId: user.id, action: archived ? 'archive' : 'restore', object: 'field', objectId: row.id, data: { key: row.key } })
+  return { message: t(archived ? 'fields.messages.archived' : 'fields.messages.restored') }
 }
 
 /** Change the order of one object's fields. */

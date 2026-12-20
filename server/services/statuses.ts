@@ -3,11 +3,11 @@ import { t } from '#shared/i18n'
 import type { Actor } from './audit'
 import type { BedLook, StatusBrief, StatusTone, StayStatus, Usage } from '#shared/fields/types'
 import type { z } from 'zod'
-import type { statusInput, updateStatusInput } from '#shared/schemas/fields'
+import { updateStatusInput, type statusInput, type statusPatch } from '#shared/schemas/fields'
 import type { Db } from '../db/client'
 import type { StatusesTable } from '../db/schema'
 import { audit } from './audit'
-import { AppError, notFound } from './errors'
+import { AppError, applyPatch, notFound } from './errors'
 
 export function toStatus(row: StatusesTable): StayStatus {
   return {
@@ -41,7 +41,7 @@ export async function dischargeStatus(db: Db): Promise<StayStatus> {
 }
 
 type Input = z.output<typeof statusInput>
-type UpdateInput = z.output<typeof updateStatusInput>
+type StatusPatch = z.input<typeof statusPatch>
 
 async function checkNext(db: Db, next: string[], self: string) {
   const keys = new Set((await listStatuses(db)).filter((s) => !s.archived).map((s) => s.key))
@@ -50,7 +50,7 @@ async function checkNext(db: Db, next: string[], self: string) {
   return next.filter((k) => k !== self)
 }
 
-export async function createStatus(db: Db, user: Actor, input: Input): Promise<StayStatus> {
+export async function createStatus(db: Db, user: Actor, input: Input): Promise<{ id: string; status: StayStatus; message: string }> {
   const all = await listStatuses(db)
   if (all.some((s) => s.key === input.key)) throw new AppError(409, 'key_taken', t('fields.statuses.errors.keyTaken'), 'key')
   const next = await checkNext(db, input.next, input.key)
@@ -63,13 +63,15 @@ export async function createStatus(db: Db, user: Actor, input: Input): Promise<S
     }).execute()
   })
   await audit(db, { userId: user.id, action: 'create', object: 'status', objectId: id, data: { key: input.key } })
-  return toStatus(await db.selectFrom('statuses').selectAll().where('id', '=', id).executeTakeFirstOrThrow())
+  return { id, status: toStatus(await db.selectFrom('statuses').selectAll().where('id', '=', id).executeTakeFirstOrThrow()), message: t('fields.statuses.messages.added', { label: input.label }) }
 }
 
-export async function updateStatus(db: Db, user: Actor, id: string, input: UpdateInput): Promise<StayStatus> {
+/** Change a status: only what the patch sends; the rest stays. */
+export async function updateStatus(db: Db, user: Actor, id: string, patch: StatusPatch): Promise<{ status: StayStatus; message: string }> {
   const row = await db.selectFrom('statuses').selectAll().where('id', '=', id as StatusId).executeTakeFirst()
   if (!row) throw notFound(t('fields.nouns.status'))
   const current = toStatus(row)
+  const input = applyPatch(updateStatusInput, { ...current }, patch)
   if (current.initial && !input.initial) throw new AppError(422, 'initial_required', t('fields.statuses.errors.initialRequired'), 'initial')
   if (input.endsStay !== current.endsStay) {
     const open = await db.selectFrom('admissions').select('id').where('status_id', '=', current.id).where('discharged_at', 'is', null).executeTakeFirst()
@@ -84,7 +86,7 @@ export async function updateStatus(db: Db, user: Actor, id: string, input: Updat
     }).where('id', '=', current.id).execute()
   })
   await audit(db, { userId: user.id, action: 'update', object: 'status', objectId: current.id, data: { key: current.key } })
-  return toStatus(await db.selectFrom('statuses').selectAll().where('id', '=', current.id).executeTakeFirstOrThrow())
+  return { status: toStatus(await db.selectFrom('statuses').selectAll().where('id', '=', current.id).executeTakeFirstOrThrow()), message: t('fields.statuses.messages.saved', { label: input.label }) }
 }
 
 export async function setStatusArchived(db: Db, user: Actor, id: string, archived: boolean) {
@@ -98,6 +100,7 @@ export async function setStatusArchived(db: Db, user: Actor, id: string, archive
   }
   await db.updateTable('statuses').set({ archived_at: archived ? new Date().toISOString() : null }).where('id', '=', s.id).execute()
   await audit(db, { userId: user.id, action: archived ? 'archive' : 'restore', object: 'status', objectId: s.id, data: { key: s.key } })
+  return { message: t(archived ? 'fields.statuses.messages.archived' : 'fields.statuses.messages.restored') }
 }
 
 /** Stays that had this status (ever, and now), and statuses that lead to it. */

@@ -1,8 +1,10 @@
+import type { FieldValues } from '#shared/fields/types'
+import type { z } from 'zod'
 import { sql } from 'kysely'
 import { intlLocale, t } from '#shared/i18n'
 import { newId, type DrugId, type UserId } from '#shared/ids'
 import type { CurrentUser } from '#shared/types/auth'
-import { SOURCE_LABEL, type Source } from '#shared/schemas/stock'
+import { SOURCE_LABEL, drugInput, type Source, type drugPatch } from '#shared/schemas/stock'
 import type { Batch, DrugDetail, MovementRow, StockRow, StockState } from '#shared/types/stock'
 import { bedCode } from '#shared/utils/beds'
 import { localDate } from '#shared/utils/dates'
@@ -11,7 +13,7 @@ import { quantityText, unitText } from '#shared/utils/plural'
 import type { Db } from '../db/client'
 import { audit } from './audit'
 import { verifyPin } from './auth'
-import { AppError, notFound } from './errors'
+import { AppError, applyPatch, notFound } from './errors'
 import { checkFields, drugDetail, listFieldDefs, readFields } from './fields'
 
 const stateOf = (stock: number, min: number): StockState => (stock <= 0 ? 'out' : stock < min ? 'low' : 'ok')
@@ -203,17 +205,19 @@ type DrugInput = { name: string; unit: string; minStock: number; fields: Record<
 
 export async function createDrug(db: Db, user: CurrentUser, input: DrugInput) {
   const id = newId('drug')
-  const fields = await checkFields(db, 'drug', input.fields)
+  const { json: fields, ignored } = await checkFields(db, 'drug', input.fields)
   await db.insertInto('drugs').values({ id, name: input.name, unit: input.unit, min_stock: input.minStock, controlled: 0, active: 1, fields }).execute()
   await audit(db, { userId: user.id, action: 'create', object: 'drug', objectId: id, data: { name: input.name } })
-  return { id, message: t('stock.editor.created', { name: input.name }) }
+  return { id, message: t('stock.editor.created', { name: input.name }), ignored }
 }
 
-export async function updateDrug(db: Db, user: CurrentUser, id: string, input: DrugInput) {
+/** Change a drug: only what the patch sends; of its fields, only the keys sent. */
+export async function updateDrug(db: Db, user: CurrentUser, id: string, patch: z.input<typeof drugPatch>) {
   const d = await db.selectFrom('drugs').selectAll().where('id', '=', id as DrugId).executeTakeFirst()
   if (!d) throw notFound(t('stock.nouns.drug'))
-  const fields = await checkFields(db, 'drug', input.fields, readFields(d.fields), { only: new Set(Object.keys(input.fields)) })
+  const input = applyPatch(drugInput, { name: d.name, unit: d.unit, minStock: d.min_stock, fields: {} }, patch)
+  const { json: fields, ignored } = await checkFields(db, 'drug', input.fields, readFields(d.fields), { only: new Set(Object.keys(input.fields)) })
   await db.updateTable('drugs').set({ name: input.name, unit: input.unit, min_stock: input.minStock, fields }).where('id', '=', d.id).execute()
   await audit(db, { userId: user.id, action: 'update', object: 'drug', objectId: d.id, data: { name: input.name } })
-  return { message: t('stock.editor.saved') }
+  return { message: t('stock.editor.saved'), name: input.name, unit: input.unit, minStock: input.minStock, fields: JSON.parse(fields) as FieldValues, ignored }
 }

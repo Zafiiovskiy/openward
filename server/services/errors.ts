@@ -1,3 +1,4 @@
+import type { z } from 'zod'
 import { t } from '#shared/i18n'
 
 /**
@@ -22,7 +23,21 @@ export const unauthorized = () => new AppError(401, 'unauthorized', t('app.error
 
 /** Several field problems at once: { errors: [{ field: 'fields.protocol', code: 'required_when', because: 'Діагноз: ГЛЛ' }] }. */
 export class ValidationError extends AppError {
-  constructor(readonly errors: { field: string | null; code: string; message: string; because?: string }[]) {
+  constructor(readonly errors: { field: string | null; code: string; message: string; because?: string; allowed?: { value: string; label: string }[] }[]) {
     super(422, 'invalid_input', errors[0]?.message ?? t('common.checkInput'), errors[0]?.field ?? undefined)
   }
+}
+
+/** Check input against a schema; problems come back as one ValidationError, the same for the app, the API and MCP. */
+export function parseInput<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
+  const result = schema.safeParse(input)
+  if (result.success) return result.data
+  throw new ValidationError(result.error.issues.map((issue) => ({ field: issue.path.join('.') || null, code: issue.code, message: issue.message })))
+}
+
+/** A change (`patchOf`) laid over the record as it is, then checked by the record's full schema. */
+export function applyPatch<S extends z.ZodObject>(full: S, current: Record<string, unknown>, patch: Record<string, unknown>): z.output<S> {
+  const base = Object.fromEntries(Object.keys(full.shape).map((k) => [k, current[k]]))
+  const changes = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined))
+  return parseInput(full, { ...base, ...changes })
 }

@@ -202,11 +202,11 @@ export async function applyTemplate(db: Db, user: Actor, key: string, opts: { dr
   for (const s of missing) await createStatus(db, user, statusInput.parse({ ...s, initial: s.initial && !hasInitial, next: [] }))
   for (const s of missing) {
     const created = (await listStatuses(db)).find((x) => x.key === s.key)!
-    if (s.next?.length) await updateStatus(db, user, created.id, { label: created.label, tone: created.tone, look: created.look, endsStay: created.endsStay, initial: created.initial, next: s.next })
+    if (s.next?.length) await updateStatus(db, user, created.id, { next: s.next })
   }
   // Existing statuses gain links to newly added ones when the template asks for it.
   for (const { current, add } of plan.links) {
-    await updateStatus(db, user, current.id, { label: current.label, tone: current.tone, look: current.look, endsStay: current.endsStay, initial: current.initial, next: [...current.next, ...add] })
+    await updateStatus(db, user, current.id, { next: [...current.next, ...add] })
   }
   await audit(db, { userId: user.id, action: 'apply_template', object: 'template', objectId: key, data: { fields, statuses: missing.length } })
   return { fields, statuses: missing.length, message: fields + missing.length

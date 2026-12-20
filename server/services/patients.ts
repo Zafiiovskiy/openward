@@ -11,7 +11,7 @@ import { fullName, shortName } from '#shared/utils/names'
 import { quantityText } from '#shared/utils/plural'
 import type { Db } from '../db/client'
 import { audit } from './audit'
-import { AppError, notFound } from './errors'
+import { AppError, ValidationError, notFound } from './errors'
 import { checkFields, drugDetail, listFieldDefs, readFields } from './fields'
 import { brief, initialStatus, listStatuses } from './statuses'
 
@@ -255,8 +255,20 @@ export async function admit(
     }
   }
   const storedFields = known ? readFields(known.fields) : {}
-  const patientJson = await checkFields(db, 'patient', input.fields, storedFields, { path: 'fields' })
-  const stayJson = await checkFields(db, 'admission', input.stayFields, {}, { path: 'stayFields' })
+  // Both sets of fields are checked before anything is refused, so every problem comes back at once.
+  const [patientCheck, stayCheck] = await Promise.allSettled([
+    checkFields(db, 'patient', input.fields, storedFields, { path: 'fields' }),
+    checkFields(db, 'admission', input.stayFields, {}, { path: 'stayFields' }),
+  ])
+  const problems = [patientCheck, stayCheck].flatMap((c) => {
+    if (c.status === 'fulfilled') return []
+    if (c.reason instanceof ValidationError) return c.reason.errors
+    throw c.reason
+  })
+  if (problems.length || patientCheck.status === 'rejected' || stayCheck.status === 'rejected') throw new ValidationError(problems)
+  const { json: patientJson } = patientCheck.value
+  const { json: stayJson } = stayCheck.value
+  const ignored = [...patientCheck.value.ignored, ...stayCheck.value.ignored]
   const status = await initialStatus(db)
 
   const patientId: PatientId = known?.id ?? newId('patient')
@@ -284,7 +296,7 @@ export async function admit(
 
   await audit(db, { userId: user.id, action: 'admit', object: 'patient', objectId: patientId, data: { admissionId, bed: bed.label, readmitted: Boolean(known) } })
   if (changes.length) await audit(db, { userId: user.id, action: 'update', object: 'patient', objectId: patientId, data: { changes } })
-  return { patientId, admissionId, message: t('ward.admit.done', { name: shortName(input.lastName, input.firstName), bed: bed.label }) }
+  return { patientId, admissionId, message: t('ward.admit.done', { name: shortName(input.lastName, input.firstName), bed: bed.label }), ignored }
 }
 
 /** Move a stay to another free bed. The stay keeps its id; the move is kept in `transfers`. */
@@ -332,25 +344,25 @@ export async function updatePatient(db: Db, user: CurrentUser, id: string, input
   const p = await db.selectFrom('patients').selectAll().where('id', '=', id as PatientId).executeTakeFirst()
   if (!p) throw notFound(t('ward.nouns.patient'))
   const stored = readFields(p.fields)
-  const json = await checkFields(db, 'patient', input.fields, stored, { path: 'fields', only: new Set(Object.keys(input.fields)) })
+  const { json, ignored } = await checkFields(db, 'patient', input.fields, stored, { path: 'fields', only: new Set(Object.keys(input.fields)) })
   const names = { lastName: input.lastName ?? p.last_name, firstName: input.firstName ?? p.first_name }
   const changes = [...diff('', { lastName: p.last_name, firstName: p.first_name }, names), ...diff('fields', stored, JSON.parse(json) as FieldValues)]
   if (changes.length) {
     await db.updateTable('patients').set({ last_name: names.lastName, first_name: names.firstName, fields: json }).where('id', '=', p.id).execute()
     await audit(db, { userId: user.id, action: 'update', object: 'patient', objectId: p.id, data: { changes } })
   }
-  return { message: t('ward.patient.saved') }
+  return { message: t('ward.patient.saved'), ...names, fields: JSON.parse(json) as FieldValues, ignored }
 }
 
 /** Save some of the stay's fields. */
 export async function updateStay(db: Db, user: CurrentUser, admissionId: string, input: { fields: Record<string, unknown> }) {
   const stay = await openStay(db, admissionId)
   const stored = readFields(stay.fields)
-  const json = await checkFields(db, 'admission', input.fields, stored, { path: 'fields', only: new Set(Object.keys(input.fields)) })
+  const { json, ignored } = await checkFields(db, 'admission', input.fields, stored, { path: 'fields', only: new Set(Object.keys(input.fields)) })
   const changes = diff('stayFields', stored, JSON.parse(json) as FieldValues)
   if (changes.length) {
     await db.updateTable('admissions').set({ fields: json }).where('id', '=', stay.id).execute()
     await audit(db, { userId: user.id, action: 'update', object: 'patient', objectId: stay.patient_id, data: { changes } })
   }
-  return { message: t('ward.patient.saved') }
+  return { message: t('ward.patient.saved'), fields: JSON.parse(json) as FieldValues, ignored }
 }

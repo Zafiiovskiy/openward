@@ -14,7 +14,7 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 | POST | `/api/beds/:id/archive` | settings.manage | body: `archiveInput` | Remove a bed from the board and plan (or bring it back). Its history stays. |
 | GET | `/api/beds/free` | patients.move | — | Beds a patient can be put in now. |
 | POST | `/api/rooms` | settings.manage | body: `createRoomInput` | Add a room with its beds. |
-| PATCH | `/api/rooms/:id` | settings.manage | body: `updateRoomInput` | Rename a room or change its kind. |
+| PATCH | `/api/rooms/:id` | settings.manage | body: `roomPatch` | Rename a room or change its kind: send only what changes. |
 | POST | `/api/rooms/:id/archive` | settings.manage | body: `archiveInput` | Remove a room and its beds from the board and plan (or bring them back). History stays. |
 | POST | `/api/rooms/:id/beds` | settings.manage | body: `addBedsInput` | Add beds to a room, numbered after the last one. |
 | POST | `/api/rooms/order` | settings.manage | body: `orderInput` | Change the order of rooms. |
@@ -52,7 +52,7 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 |---|---|---|---|---|
 | POST | `/api/drugs` | drugs.manage | body: `drugInput` | Add a drug. |
 | GET | `/api/drugs/:id` | stock.view | query: `drugQuery` | One drug: stock, batches on the shelf, the month's movements (?month=YYYY-MM). |
-| PATCH | `/api/drugs/:id` | drugs.manage | body: `drugInput` | Change a drug: name, unit, minimum, and the clinic's drug fields. |
+| PATCH | `/api/drugs/:id` | drugs.manage | body: `drugPatch` | Change a drug (name, unit, minimum, the clinic's drug fields): send only what changes. |
 | GET | `/api/stock` | stock.view | — | Every active drug with stock, minimum, week's use, days left and nearest expiry. |
 | POST | `/api/stock/adjust` | administrations.correct | body: `adjustInput` | Correcting the count is a head nurse's step, like correcting someone else's journal line. |
 | POST | `/api/stock/opening` | drugs.manage | body: `openingInput` | Record what is on the shelf when the ward starts, batch by batch; only for a drug with no history yet. |
@@ -77,15 +77,15 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 | GET | `/api/fields` | будь-хто, хто ввійшов | — | Every field definition, for forms and pages. Anyone signed in may read them. |
 | POST | `/api/fields` | fields.manage | body: `createFieldInput` | Add a custom field to patients, stays or drugs. |
 | DELETE | `/api/fields/:id` | config.delete | body: `z` | Permanent deletion: administrators only, archived fields only, the name typed when values exist. |
-| PATCH | `/api/fields/:id` | fields.manage | body: `updateFieldInput` | Change a field. Key and type never change; removed options are archived. |
-| POST | `/api/fields/:id/archive` | fields.manage | body: `z` | Archive a field (values are kept) or bring it back. |
+| PATCH | `/api/fields/:id` | fields.manage | body: `fieldPatch` | Change a field: send only what changes. Key and type never change; options left out of a new list are archived. |
+| POST | `/api/fields/:id/archive` | fields.manage | body: `archiveInput` | Archive a field (values are kept) or bring it back. |
 | GET | `/api/fields/:id/usage` | fields.manage | — | How many records hold a value for a field, and what depends on it. |
-| POST | `/api/fields/order` | fields.manage | body: `z` | Change the order of one object's fields. |
+| POST | `/api/fields/order` | fields.manage | body: `fieldOrderInput` | Change the order of one object's fields. |
 | GET | `/api/statuses` | будь-хто, хто ввійшов | — | Every stay status with the statuses allowed after it. |
 | POST | `/api/statuses` | fields.manage | body: `statusInput` | Add a stay status. |
 | DELETE | `/api/statuses/:id` | config.delete | — | Permanent deletion: administrators only, archived statuses that no stay ever had. |
-| PATCH | `/api/statuses/:id` | fields.manage | body: `updateStatusInput` | Change a stay status: words, colour, bed look, next steps. |
-| POST | `/api/statuses/:id/archive` | fields.manage | body: `z` | Archive a stay status or bring it back. |
+| PATCH | `/api/statuses/:id` | fields.manage | body: `statusPatch` | Change a stay status (words, colour, bed look, next steps): send only what changes. |
+| POST | `/api/statuses/:id/archive` | fields.manage | body: `archiveInput` | Archive a stay status or bring it back. |
 | GET | `/api/statuses/:id/usage` | fields.manage | — | How many stays had a status, how many have it now, and which statuses lead to it. |
 | POST | `/api/statuses/order` | fields.manage | body: `orderInput` | Set the order of the stay statuses by their ids. |
 | GET | `/api/templates` | без входу | — | Clinic templates that can be applied. |

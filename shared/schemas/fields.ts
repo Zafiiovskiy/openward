@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { patchOf } from './patch'
 import { msg } from '../zod'
 import { ROLES } from '../permissions'
 import { BED_LOOKS, COMPUTE_FNS, CONDITION_OPS, FIELD_OBJECTS, FIELD_TYPES, STATUS_TONES, type Condition } from '../fields/types'
@@ -47,6 +48,8 @@ export const createFieldInput = z.object({
 export type CreateFieldInput = z.input<typeof createFieldInput>
 
 export const updateFieldInput = createFieldInput.omit({ object: true, key: true, type: true })
+/** A change to a field: only what changes (see `patchOf`). */
+export const fieldPatch = patchOf(updateFieldInput)
 
 export const statusInput = z.object({
   key: fieldKey,
@@ -58,6 +61,10 @@ export const statusInput = z.object({
   next: z.array(fieldKey).default([]),
 })
 export const updateStatusInput = statusInput.omit({ key: true })
+/** The order of one object's fields, by their ids. */
+export const fieldOrderInput = z.object({ object: z.enum(FIELD_OBJECTS), ids: z.array(z.string()).min(1) })
+/** A change to a status: only what changes. */
+export const statusPatch = patchOf(updateStatusInput)
 
 /** Field values sent with a record; checked against the clinic's definitions on the server. */
 export const fieldValuesInput = z.record(z.string(), z.unknown()).default({})

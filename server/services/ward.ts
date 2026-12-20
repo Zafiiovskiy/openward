@@ -1,7 +1,8 @@
+import type { z } from 'zod'
 import { t } from '#shared/i18n'
 import { newId, type BedId, type RoomId, type WardId } from '#shared/ids'
 import type { RoomKind } from '#shared/types/board'
-import type { LayoutInput } from '#shared/schemas/ward'
+import { updateRoomInput, type LayoutInput, type roomPatch } from '#shared/schemas/ward'
 import type { BedsOf, FloorPlan, LayoutWarning, PlanLayout, Rotation, RoomShape, WardSetup } from '#shared/types/ward'
 import { bedLabel } from '#shared/utils/beds'
 import { autoLayout } from '#shared/utils/layout'
@@ -9,7 +10,7 @@ import { floorOf, layoutIssues, placeBed } from '#shared/utils/plan'
 import type { Db } from '../db/client'
 import type { Actor } from './audit'
 import { audit } from './audit'
-import { AppError, ValidationError, notFound } from './errors'
+import { AppError, ValidationError, applyPatch, notFound } from './errors'
 
 /**
  * Setting up the ward: rooms, beds and the floor plan. Every change here is also an API call,
@@ -85,8 +86,10 @@ export async function createRoom(db: Db, user: Actor, input: { name: string; kin
   return { id: id as string, message: t('plan.rooms.added', { room: input.name }) }
 }
 
-export async function updateRoom(db: Db, user: Actor, id: string, input: { name: string; kind: RoomKind }) {
+/** Rename a room or change its kind: only what the patch sends. Its shape and beds stay. */
+export async function updateRoom(db: Db, user: Actor, id: string, patch: z.input<typeof roomPatch>) {
   const room = await requireRoom(db, id)
+  const input = applyPatch(updateRoomInput, { name: room.name, kind: room.kind }, patch)
   await uniqueName(db, room.ward_id, input.name, room.id)
   await db.updateTable('rooms').set({ name: input.name, kind: input.kind }).where('id', '=', room.id).execute()
   await audit(db, { userId: user.id, action: 'update', object: 'room', objectId: room.id, data: input })

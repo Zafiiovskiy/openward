@@ -33,6 +33,20 @@ describe('patients', () => {
     await expect(admit(db, nurse, { ...person, fields: { birth_date: '2999-01-01' }, bedId: bed!.id, historyNo: 'T-2' })).rejects.toMatchObject({ errors: [{ field: 'fields.birth_date', code: 'future' }] })
   })
 
+  it('never drops a value silently: unknown keys are refused, values not stored come back in ignored', async () => {
+    const [bed] = await freeBeds(db)
+    // Every problem at once, patient and stay fields together; a wrong choice lists the allowed ones.
+    await expect(admit(db, nurse, { ...person, fields: { ...person.fields, wieght: 20 }, stayFields: { diagnosis: 'zzz' }, bedId: bed!.id, historyNo: 'T-9' }))
+      .rejects.toMatchObject({ errors: [{ field: 'fields.wieght', code: 'unknown_field' }, { field: 'stayFields.diagnosis', code: 'option', allowed: expect.arrayContaining([{ value: 'nbl', label: expect.any(String) }]) }] })
+    // A protocol for a diagnosis that hides it is not stored, and the reply says so.
+    const admitted = await admit(db, nurse, { ...person, stayFields: { diagnosis: 'nbl', protocol: 'x' }, bedId: bed!.id, historyNo: 'T-9' })
+    expect(admitted.ignored).toEqual([{ field: 'stayFields.protocol', code: 'hidden', message: expect.stringContaining('не збережено') }])
+    const saved = await updateStay(db, nurse, admitted.admissionId, { fields: { protocol: 'y' } })
+    expect(saved.ignored).toMatchObject([{ field: 'fields.protocol', code: 'hidden' }])
+    expect(saved.fields).toMatchObject({ diagnosis: 'nbl', protocol: null })
+    await expect(updatePatient(db, nurse, admitted.patientId, { fields: { wieght: 1 } })).rejects.toMatchObject({ errors: [{ code: 'unknown_field' }] })
+  })
+
   it('refuses a taken bed and someone already on the ward', async () => {
     const taken = await db.selectFrom('admissions').innerJoin('patients', 'patients.id', 'admissions.patient_id')
       .select(['admissions.bed_id', 'patients.history_no']).where('discharged_at', 'is', null).executeTakeFirstOrThrow()

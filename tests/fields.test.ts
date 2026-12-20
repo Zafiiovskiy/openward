@@ -71,20 +71,35 @@ describe('field definitions, statuses and templates', () => {
   })
 
   it('keeps keys and types, archives removed options, and refuses archiving a field others compute from', async () => {
-    const f = await createField(db, SYSTEM, createFieldInput.parse({ object: 'admission', key: 'risk', label: 'Ризик', type: 'select', section: 'Лікування', options: [{ label: 'низький' }, { label: 'високий' }] }))
+    const { field: f } = await createField(db, SYSTEM, createFieldInput.parse({ object: 'admission', key: 'risk', label: 'Ризик', type: 'select', section: 'Лікування', options: [{ label: 'низький' }, { label: 'високий' }] }))
     expect(f.options.map((o) => o.value)).toEqual(['низький', 'високий'])
     await expect(createField(db, SYSTEM, createFieldInput.parse({ object: 'admission', key: 'risk', label: 'Інше', type: 'text', section: 'S' }))).rejects.toMatchObject({ code: 'key_taken' })
-    const updated = await updateField(db, SYSTEM, f.id, { ...createFieldInput.parse({ ...f, options: [{ label: 'високий' }] }) })
+    const { field: updated } = await updateField(db, SYSTEM, f.id, { options: [{ label: 'високий' }] })
     expect(updated.options).toEqual([{ value: 'високий', label: 'високий' }, { value: 'низький', label: 'низький', archived: true }])
+    // A change sends only what changes: the label alone keeps the options, section and flags.
+    const { field: renamed } = await updateField(db, SYSTEM, f.id, { label: 'Ризик (група)' })
+    expect(renamed).toMatchObject({ label: 'Ризик (група)', section: 'Лікування', options: updated.options })
     const birth = (await listFieldDefs(db, 'patient')).find((d) => d.key === 'birth_date')!
     await expect(setFieldArchived(db, SYSTEM, birth.id, true)).rejects.toMatchObject({ code: 'field_in_use' })
+  })
+
+  it('checks conditions and keeps them in one form, whatever wrote them', async () => {
+    await applyTemplate(db, SYSTEM, 'peds_onco')
+    const base = { object: 'admission', label: 'Курс', type: 'number', section: 'Лікування' } as const
+    const { field } = await createField(db, SYSTEM, createFieldInput.parse({ ...base, key: 'course_no', visibleWhen: { field: 'diagnosis', eq: 'all' } }))
+    expect(field.visibleWhen).toEqual({ field: 'diagnosis', in: ['all'] })
+    await expect(createField(db, SYSTEM, createFieldInput.parse({ ...base, key: 'course_x', visibleWhen: { field: 'diagnosiz', eq: 'all' } })))
+      .rejects.toMatchObject({ errors: [{ field: 'visibleWhen', code: 'condition_field' }] })
+    await expect(updateField(db, SYSTEM, field.id, { requiredWhen: { field: 'diagnosis', in: ['ГЛЛ'] } }))
+      .rejects.toMatchObject({ errors: [{ field: 'requiredWhen', code: 'condition_value', allowed: expect.arrayContaining([expect.objectContaining({ value: 'all' })]) }] })
   })
 
   it('keeps exactly one starting status', async () => {
     const extra = await createStatus(db, SYSTEM, { key: 'waiting', label: 'Очікує', tone: 'ballpoint', look: 'occupied', endsStay: false, initial: true, next: ['treatment'] })
     const all = await listStatuses(db)
     expect(all.filter((s) => s.initial).map((s) => s.key)).toEqual(['waiting'])
-    await expect(updateStatus(db, SYSTEM, extra.id, { label: 'Очікує', tone: 'ballpoint', look: 'occupied', endsStay: false, initial: false, next: [] })).rejects.toMatchObject({ code: 'initial_required' })
+    await expect(updateStatus(db, SYSTEM, extra.id, { initial: false })).rejects.toMatchObject({ code: 'initial_required' })
+    expect((await updateStatus(db, SYSTEM, extra.id, { label: 'Чекає' })).status).toMatchObject({ label: 'Чекає', initial: true, next: ['treatment'] })
   })
 })
 
