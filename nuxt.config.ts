@@ -25,8 +25,16 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // NUXT_DATA_DIR: where the SQLite database lives. /data in the container.
     dataDir: './.data',
-    // NUXT_DEMO=1 fills an empty database with an invented ward.
+    // NUXT_DEMO=1 fills an empty database with an invented ward (development).
+    // NUXT_DEMO=clinic fills it with the lean public demo for a clinic to try, with the
+    // passwords in NUXT_DEMO_PASSWORD (the two people) and NUXT_DEMO_ADMIN_PASSWORD.
     demo: '',
+    demoPassword: '',
+    demoAdminPassword: '',
+    public: {
+      // NUXT_PUBLIC_DEMO_NOTICE=1: every page says it's a demo and not for real patients' data.
+      demoNotice: '',
+    },
   },
   app: {
     // A new page fades up inside the page card; signing in and out swaps the whole frame the

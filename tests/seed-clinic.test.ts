@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest'
+import { localDate } from '#shared/utils/dates'
+import { seedClinicDemo } from '../server/db/seed-clinic'
+import { journalForDay } from '../server/services/administrations'
+import { login, stationUsers } from '../server/services/auth'
+import { listPatients } from '../server/services/patients'
+import { listStock } from '../server/services/stock'
+import { freshDb } from './helpers'
+
+describe('the clinic demo', () => {
+  it('builds a small children’s oncology ward through the services, with passwords from outside', async () => {
+    const db = await freshDb()
+    const now = new Date()
+    now.setHours(12, 0, 0, 0)
+    await seedClinicDemo(db, { people: 'test-people-pass', admin: 'test-admin-pass' }, now)
+    expect((await login(db, { login: 'starsha', password: 'test-people-pass' }, null)).user.role).toBe('head_nurse')
+    expect((await login(db, { login: 'likar', password: 'test-people-pass' }, null)).user.role).toBe('doctor')
+    expect((await login(db, { login: 'admin', password: 'test-admin-pass' }, null)).user.role).toBe('admin')
+    await expect(login(db, { login: 'admin', password: 'test-people-pass' }, null)).rejects.toMatchObject({ code: 'invalid_credentials' })
+    expect((await stationUsers(db)).map((p) => p.name).sort()).toEqual(['Гончар Віра Степанівна', 'Коваль Наталія Іванівна'])
+    const patients = await listPatients(db, 'in')
+    expect(patients).toHaveLength(7)
+    expect(patients.filter((p) => p.status?.key === 'isolation')).toHaveLength(1)
+    expect(patients.every((p) => p.stayFields['attending_doctor'])).toBe(true)
+    expect((await listStock(db)).length).toBe(10)
+    expect((await journalForDay(db, localDate(now))).length).toBeGreaterThan(0)
+  })
+})

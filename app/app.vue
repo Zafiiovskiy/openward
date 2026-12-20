@@ -7,6 +7,7 @@
       </pattern>
     </defs>
   </svg>
+  <AppDemoNotice />
   <NuxtLayout>
     <NuxtPage />
   </NuxtLayout>

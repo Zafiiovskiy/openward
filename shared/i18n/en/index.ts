@@ -12,5 +12,6 @@ import { localization } from './localization'
 import { account } from './account'
 import { station } from './station'
 import { connection } from './connection'
+import { demo } from './demo'
 
-export const en: Messages = { common, app, admin, plan, fields, ward, stock, reports, menu, localization, account, station, connection }
+export const en: Messages = { common, app, admin, plan, fields, ward, stock, reports, menu, localization, account, station, connection, demo }
