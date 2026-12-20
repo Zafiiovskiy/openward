@@ -19,8 +19,8 @@ const form = useForm(localizationInput, { ...data.value }, async (values) => {
   await Promise.all([refresh(), auth.refresh()])
   toast.success(result.message)
 })
-const chosen = computed({ get: () => form.values.defaultLocale, set: (v: string) => { form.values.defaultLocale = v as Locale } })
-const options = computed(() => LOCALES.map((locale) => ({ value: locale, label: LOCALE_NAME[locale], description: t(`localization.options.${locale}`) })))
+const chosen = computed({ get: () => form.values.defaultLocale, set: (v: Locale) => { form.values.defaultLocale = v } })
+const options = LOCALES.map((locale) => ({ value: locale, label: LOCALE_NAME[locale], icon: LOCALE_FLAG[locale] }))
 const ownChoice = computed(() => i18n.info.value?.preference != null && i18n.info.value.preference !== form.values.defaultLocale)
 </script>
 
@@ -31,7 +31,7 @@ const ownChoice = computed(() => i18n.info.value?.preference != null && i18n.inf
       <UiAlert v-if="form.formError.value">{{ form.formError.value }}</UiAlert>
 
       <UiField v-slot="f" :label="t('localization.defaultLabel')" :error="form.errors.value['defaultLocale']" :help="t('localization.data')">
-        <UiChoiceCards :id="f.id" v-model="chosen" :label="t('localization.defaultLabel')" min="220px" :options="options" />
+        <UiIconSelect :id="f.id" v-model="chosen" class="sm:max-w-sm" :options="options" :aria-describedby="f.describedBy" />
       </UiField>
       <UiAlert v-if="ownChoice" tone="info">{{ t('localization.ownChoice') }}</UiAlert>
 

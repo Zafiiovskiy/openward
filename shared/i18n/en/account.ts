@@ -26,7 +26,7 @@ export const account: Translation<typeof uk> = {
     save: 'Save photo',
   },
   name: {
-    title: 'Name',
+    title: 'Your details',
     help: 'How you appear on beds, in the write-off journal and on signatures.',
     lastName: 'Surname',
     firstName: 'First name',
@@ -40,8 +40,6 @@ export const account: Translation<typeof uk> = {
     help: 'Only for you, on any computer. An administrator sets the default for everyone in Settings.',
     label: 'Interface language',
     ward: 'Same as the ward',
-    wardNow: 'Now: {language}',
-    own: 'Always {language}',
   },
   validation: {
     required: 'Fill this in',

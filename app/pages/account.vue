@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { LOCALE_NAME, type Locale } from '#shared/i18n'
+import { Building2 } from 'lucide-vue-next'
+
+import { LOCALES, LOCALE_NAME, type Locale } from '#shared/i18n'
 import { ROLE_LABEL } from '#shared/permissions'
 import { AVATAR_SOURCE_MAX_BYTES, nameParts, profileInput } from '#shared/schemas/account'
 
@@ -101,9 +103,8 @@ const language = computed<LanguageChoice>({
 const languageOptions = computed(() => {
   const ward = i18n.info.value?.ward ?? i18n.locale.value
   return [
-    { value: 'ward', label: t('account.language.ward'), description: t('account.language.wardNow', { language: LOCALE_NAME[ward] }) },
-    { value: 'uk', label: LOCALE_NAME.uk, description: t('account.language.own', { language: LOCALE_NAME.uk }) },
-    { value: 'en', label: LOCALE_NAME.en, description: t('account.language.own', { language: LOCALE_NAME.en }) },
+    { value: 'ward' as const, label: t('account.language.ward'), hint: LOCALE_NAME[ward], icon: Building2 },
+    ...LOCALES.map((locale) => ({ value: locale, label: LOCALE_NAME[locale], icon: LOCALE_FLAG[locale] })),
   ]
 })
 async function chooseLanguage(preference: Locale | null) {
@@ -164,10 +165,9 @@ async function chooseLanguage(preference: Locale | null) {
       </UiEditableSection>
 
       <UiEditableSection :editing="false" :title="t('account.language.title')">
-        <div class="flex flex-col gap-3">
-          <p class="text-[15px] text-muted">{{ t('account.language.help') }}</p>
-          <UiChoiceCards v-model="language" :label="t('account.language.label')" min="200px" :options="languageOptions" />
-        </div>
+        <UiField v-slot="f" :label="t('account.language.label')" :help="t('account.language.help')">
+          <UiIconSelect :id="f.id" v-model="language" class="sm:max-w-sm" :options="languageOptions" :aria-describedby="f.describedBy" />
+        </UiField>
       </UiEditableSection>
     </div>
     <AccountAvatarCrop v-model:open="cropping" :image="picked" @save="savePhoto" />
