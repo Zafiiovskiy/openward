@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { loginInput } from '#shared/schemas/auth'
 import type { ThisStation } from '#shared/types/stations'
+import { safeNext } from '#shared/routes'
 
 definePageMeta({ layout: 'bare', public: true })
 useHead({ title: () => t('app.login.title') })
@@ -21,8 +22,7 @@ onBeforeUnmount(() => window.removeEventListener('openward:reconnected', readSta
 const { values, errors, formError, pending, submit } = useForm(loginInput, { login: '', password: '' }, async (data) => {
   await $fetch('/api/auth/login', { method: 'POST', body: data })
   await auth.refresh()
-  const next = typeof route.query['next'] === 'string' && route.query['next'].startsWith('/') ? route.query['next'] : '/beds'
-  await navigateTo(next)
+  await navigateTo(safeNext(route.query['next']))
 })
 </script>
 

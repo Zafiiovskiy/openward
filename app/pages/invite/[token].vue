@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { acceptInviteInput } from '#shared/schemas/auth'
 import { ROLE_LABEL } from '#shared/permissions'
+import { HOME_PATH, LOGIN_PATH } from '#shared/routes'
 
 definePageMeta({ layout: 'bare', public: true })
 useHead({ title: () => t('app.invite.title') })
@@ -13,7 +14,7 @@ const { data: invite, error } = await useFetch('/api/invites/check', { query: { 
 const { values, errors, formError, pending, submit } = useForm(acceptInviteInput, { token, name: '', login: '', password: '', pin: '' }, async (data) => {
   await $fetch('/api/invites/accept', { method: 'POST', body: data })
   await auth.refresh()
-  await navigateTo('/beds')
+  await navigateTo(HOME_PATH)
 })
 </script>
 
@@ -21,7 +22,7 @@ const { values, errors, formError, pending, submit } = useForm(acceptInviteInput
   <div v-if="error" class="flex flex-col gap-4">
     <h1 class="text-[26px] leading-8 font-semibold">{{ t('app.invite.invalid') }}</h1>
     <p class="text-muted">{{ apiErrors(error)[0]?.message ?? t('app.invite.askAgain') }}</p>
-    <UiButton to="/login">{{ t('app.invite.toLogin') }}</UiButton>
+    <UiButton :to="LOGIN_PATH">{{ t('app.invite.toLogin') }}</UiButton>
   </div>
   <form v-else-if="invite" class="flex flex-col gap-5" novalidate @submit.prevent="submit">
     <div>

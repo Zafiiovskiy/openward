@@ -27,7 +27,7 @@ const form = useForm(reportFilter, blank(), async (data) => {
   emit('add', data)
   open.value = false
 })
-watch(open, (isOpen) => { if (isOpen) { Object.assign(form.values, blank()); form.errors.value = {} } })
+watch(open, (isOpen) => { if (isOpen) form.reset(blank()) })
 const v = form.values as ReturnType<typeof blank>
 const column = computed(() => columns.find((c) => c.key === v.column))
 const ordered = computed(() => column.value?.kind === 'number' || column.value?.kind === 'date' || column.value?.kind === 'datetime')

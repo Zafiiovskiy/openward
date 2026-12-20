@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** A one-line text box inside UiField; `invalid` when the field has an error. */
 const model = defineModel<string>({ default: '' })
 const { invalid = false } = defineProps<{ invalid?: boolean }>()
 </script>

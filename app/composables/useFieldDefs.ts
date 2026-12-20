@@ -1,7 +1,10 @@
 import { activeDefs } from '#shared/fields/engine'
 import type { FieldDef, FieldObject, StatusBrief, StayStatus } from '#shared/fields/types'
 
-/** The clinic's field definitions, loaded once and shared by every form and page. */
+/**
+ * The clinic's field definitions, loaded once and shared by every form and page.
+ * @returns `all` (archived included), `of(object)` for the active ones, `refresh`, `pending`
+ */
 export function useFieldDefs() {
   const { data, refresh, status } = useFetch('/api/fields', { key: 'field-defs', default: () => [] as FieldDef[] })
   const all = computed(() => data.value as FieldDef[])

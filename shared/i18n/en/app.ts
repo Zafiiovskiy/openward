@@ -71,6 +71,7 @@ export const app: Translation<typeof uk> = {
     role: 'Role:',
     fillIn: 'Fill in your details to create your account.',
     submit: 'Create account',
+    accepted: '{name}: account created.',
   },
   ui: {
     field: { optional: 'optional' },

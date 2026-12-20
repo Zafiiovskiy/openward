@@ -28,4 +28,5 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   ] },
 ]
 
+/** The settings item for a page id (`/settings/<id>`), or undefined for an unknown one. */
 export const findSettingsItem = (id: string) => SETTINGS_GROUPS.flatMap((g) => g.items).find((item) => item.id === id)

@@ -1,18 +1,23 @@
-import { ageYears, formatDay, localDate } from '../utils/dates'
+import { ageYears, DAY_MS, formatDay, localDate } from '../utils/dates'
 import { currentLocale, t } from '../i18n'
 import type { Condition, ConditionLeaf, ConditionOp, FieldDef, FieldError, FieldValue, FieldValues } from './types'
-import { CONDITION_OPS, isChoice } from './types'
+import { CONDITION_OPS, isChoice, isSingleChoice } from './types'
+import type { Option } from '../types/common'
 
 /**
  * The one engine for custom fields, used by the browser (forms, pages) and the server
  * (validation before every write), so both always agree.
  */
 
+/** Not filled in: null, missing, '' or an empty list. `false` and 0 are answers. */
 export const isEmpty = (v: unknown) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0)
 
 const leafOp = (leaf: ConditionLeaf): ConditionOp | undefined => CONDITION_OPS.find((op) => op in leaf)
 
-/** Evaluate a condition against a record's field values. */
+/**
+ * Whether a condition holds for a record's values. A list value (multiselect) matches eq and in
+ * when any of its items does; gt, gte, lt and lte compare numbers, or text (so dates) in order.
+ */
 export function evaluate(cond: Condition, values: FieldValues): boolean {
   if ('all' in cond) return cond.all.every((c) => evaluate(c, values))
   if ('any' in cond) return cond.any.some((c) => evaluate(c, values))
@@ -59,17 +64,24 @@ export function describeCondition(cond: Condition, defs: FieldDef[]): string {
   return t('fields.conditions.compare', { label, op: OP_SIGN[op] ?? op, value: word(target) })
 }
 
+/** Shown unless its `visibleWhen` condition fails. */
 export const isVisible = (def: FieldDef, values: FieldValues) => !def.visibleWhen || evaluate(def.visibleWhen, values)
+/** Required now: always (`required`) or by its `requiredWhen`, and only while shown. Computed fields never are. */
 export const isRequired = (def: FieldDef, values: FieldValues) =>
   def.type !== 'computed' && isVisible(def, values) && (def.required || Boolean(def.requiredWhen && evaluate(def.requiredWhen, values)))
 
-/** Computed fields are worked out when shown, never stored. */
+/**
+ * Computed fields are worked out when shown, never stored.
+ * @param today the clock, as a local day (for ages and days since)
+ * @returns whole years, whole days, or body surface area in m² (Mosteller, from height in cm and
+ * weight in kg, to two decimals); null while an input is missing
+ */
 export function computeValue(def: FieldDef, values: FieldValues, today = localDate()): number | null {
   if (!def.compute) return null
   const [a, b] = def.compute.from.map((k) => values[k] ?? null)
   switch (def.compute.fn) {
     case 'age_years': return typeof a === 'string' && a ? ageYears(a, today) : null
-    case 'days_since': return typeof a === 'string' && a ? Math.max(0, Math.round((Date.parse(today) - Date.parse(a)) / 86_400_000)) : null
+    case 'days_since': return typeof a === 'string' && a ? Math.max(0, Math.round((Date.parse(today) - Date.parse(a)) / DAY_MS)) : null
     case 'bsa_m2': return typeof a === 'number' && typeof b === 'number' ? Math.round(Math.sqrt((a * b) / 3600) * 100) / 100 : null
   }
 }
@@ -78,7 +90,10 @@ export function computeValue(def: FieldDef, values: FieldValues, today = localDa
 export const decimal = (n: number) => (currentLocale() === 'en' ? String(n) : String(n).replace('.', ','))
 const withUnit = (n: number, unit?: string) => `${decimal(n)}${unit ? ` ${unit}` : ''}`
 
-/** A value as a person reads it: "15 років", "27,4 кг", "ГЛЛ", "так". */
+/**
+ * A value as a person reads it: "15 років", "27,4 кг", "ГЛЛ", "так"; a dash when empty.
+ * @param today the clock for computed fields, as a local day
+ */
 export function formatValue(def: FieldDef, values: FieldValues, today = localDate()): string {
   const v = def.type === 'computed' ? computeValue(def, values, today) : values[def.key] ?? null
   if (isEmpty(v)) return '—'
@@ -121,6 +136,7 @@ export interface ValidateOptions {
   only?: ReadonlySet<string>
   /** Values already stored: an archived option stays valid if it was already there. */
   previous?: FieldValues
+  /** The clock for `notFuture` dates, as a local day; today by default. */
   today?: string
   /** Prefix for error paths, e.g. "fields" → "fields.diagnosis". */
   path?: string
@@ -169,7 +185,7 @@ export function validateFields(defs: FieldDef[], input: Record<string, unknown>,
     if (def.type === 'date' && typeof v === 'string' && r.notFuture && v > today) report({ field, code: 'future', message: t('fields.validation.future') })
     const allowed = (x: string) => def.options.some((o) => o.value === x && (!o.archived || [opts.previous?.[def.key]].flat().includes(x)))
     const choices = () => def.options.filter((o) => !o.archived).map(({ value, label }) => ({ value, label }))
-    if ((def.type === 'select' || def.type === 'staff') && typeof v === 'string' && !allowed(v)) report({ field, code: 'option', message: t('fields.validation.option'), allowed: choices() })
+    if (isSingleChoice(def.type) && typeof v === 'string' && !allowed(v)) report({ field, code: 'option', message: t('fields.validation.option'), allowed: choices() })
     if (def.type === 'multiselect' && Array.isArray(v) && !v.every(allowed)) report({ field, code: 'option', message: t('fields.validation.option'), allowed: choices() })
   }
   return { values, errors }
@@ -208,7 +224,7 @@ export function normalizeCondition(cond: Condition, defs: FieldDef[]): Condition
  * What is wrong with a condition: a field that isn't there, or a choice value its field never had.
  * Archived fields and options still count: conditions saved before they were archived stay valid.
  */
-export function conditionProblems(cond: Condition, defs: FieldDef[]): { field?: string; value?: string; allowed?: { value: string; label: string }[] }[] {
+export function conditionProblems(cond: Condition, defs: FieldDef[]): { field?: string; value?: string; allowed?: Option[] }[] {
   if ('all' in cond) return cond.all.flatMap((c) => conditionProblems(c, defs))
   if ('any' in cond) return cond.any.flatMap((c) => conditionProblems(c, defs))
   if ('not' in cond) return conditionProblems(cond.not, defs)

@@ -4,6 +4,7 @@ import { Migrator } from 'kysely/migration'
 import { migrations } from './migrations'
 import type { DB } from './schema'
 
+/** The database (or a transaction): what every service takes. */
 export type Db = Kysely<DB>
 
 /** Opens the SQLite file (or ':memory:' in tests) with the settings OpenWard relies on. */
@@ -23,9 +24,9 @@ export function openDb(file: string): Db {
 export async function migrate(db: Db): Promise<{ newer: string[] }> {
   const known = Object.keys(migrations)
   const applied = await appliedMigrations(db)
-  const newer = applied.filter(name => !known.includes(name))
+  const newer = applied.filter((name) => !known.includes(name))
   if (newer.length) {
-    const missing = known.filter(name => !applied.includes(name))
+    const missing = known.filter((name) => !applied.includes(name))
     if (missing.length) throw new Error(`[openward] The database has migrations this version doesn't know (${newer.join(', ')}) and lacks ones it needs (${missing.join(', ')}).`)
     return { newer }
   }
@@ -40,5 +41,5 @@ export async function appliedMigrations(db: Db): Promise<string[]> {
   const table = await sql<{ name: string }>`select name from sqlite_master where type = 'table' and name = 'kysely_migration'`.execute(db)
   if (!table.rows.length) return []
   const rows = await sql<{ name: string }>`select name from kysely_migration order by name`.execute(db)
-  return rows.rows.map(row => row.name)
+  return rows.rows.map((row) => row.name)
 }

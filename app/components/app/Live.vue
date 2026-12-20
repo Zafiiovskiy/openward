@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { LIVE_EVENT } from '#shared/types/events'
+
 /**
  * Live updates: listens to GET /api/events while someone is signed in, and when anyone changes
  * something (another station, an agent through MCP) reads the page's data again, once, a moment
@@ -24,7 +26,7 @@ function open() {
   close()
   if (!auth.user.value || auth.user.value.locked || state.value === 'offline') return
   source = new EventSource('/api/events')
-  source.addEventListener('change', refreshSoon)
+  source.addEventListener(LIVE_EVENT, refreshSoon)
   // A broken stream is the first sign the server went away: check the connection at once.
   // One that fails for good (signed out, locked) stops; the watch below opens it again.
   source.onerror = () => {

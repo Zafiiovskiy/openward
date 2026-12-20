@@ -2,12 +2,14 @@ import type { z } from 'zod'
 import { intlLocale, t, type MessageKey } from '#shared/i18n'
 import { newId, type ReportId, type UserId } from '#shared/ids'
 import type { CurrentUser } from '#shared/types/auth'
+import type { Option } from '#shared/types/common'
 import { computeValue, evaluate, formatValue } from '#shared/fields/engine'
 import { isChoice, type Condition, type FieldDef, type FieldValues } from '#shared/fields/types'
 import { DAY_END, DAY_START, reportDefinition, type ReportDefinition, type ReportFilter, type ReportSource, type RunReportInput, type reportPatch } from '#shared/schemas/reports'
 import type { Cell, ReportColumn, ReportResult, ReportSourceInfo, SavedReport } from '#shared/types/reports'
+import { isCorrection, isIncoming } from '#shared/types/stock'
 import { bedCode } from '#shared/utils/beds'
-import { formatDay } from '#shared/utils/dates'
+import { formatDay, periodRange, stayDays } from '#shared/utils/dates'
 import { displayName, fullName } from '#shared/utils/names'
 import type { Db } from '../db/client'
 import { audit } from './audit'
@@ -41,7 +43,8 @@ function fieldColumns<Row>(defs: FieldDef[], prefix: string, group: string, pick
   return defs.filter((d) => !d.archived).map((d) => col<Row>({
     key: `${prefix}.${d.key}`, label: d.label, group,
     kind: d.type === 'number' || d.type === 'computed' ? 'number' : d.type === 'date' ? 'date' : 'text',
-    options: isChoice(d.type) ? d.options.filter((o) => !o.archived).map(({ value, label }) => ({ value, label }))
+    options: isChoice(d.type)
+      ? d.options.filter((o) => !o.archived).map(({ value, label }) => ({ value, label }))
       : d.type === 'boolean' ? yesNo() : undefined,
     raw: (r) => { const values = pick(r); if (d.type === 'computed') return computeValue(d, values); const v = values[d.key]; return typeof v === 'boolean' ? String(v) : v },
     cell: (r) => {
@@ -57,19 +60,25 @@ function fieldColumns<Row>(defs: FieldDef[], prefix: string, group: string, pick
 }
 
 /** The period as instants: from the start of its first minute to the end of its last, in the ward's local time. */
-interface Bounds { start: string; end: string }
-function bounds(from: string, to: string, fromTime = DAY_START, toTime = DAY_END): Bounds {
-  const end = new Date(`${to}T${toTime}:00`)
-  end.setMinutes(end.getMinutes() + 1)
-  return { start: new Date(`${from}T${fromTime}:00`).toISOString(), end: end.toISOString() }
-}
+type Bounds = ReturnType<typeof periodRange>
 
 /* ---------- source: write-offs ---------- */
 
 interface DoseRow {
-  givenAt: string; recordedAt: string; quantity: number; unit: string; signer: string; corrected: boolean; reason: string | null
-  patient: string; historyNo: string; patientFields: FieldValues; stayFields: FieldValues; bed: string
-  drug: string; drugFields: FieldValues
+  givenAt: string
+  recordedAt: string
+  quantity: number
+  unit: string
+  signer: string
+  corrected: boolean
+  reason: string | null
+  patient: string
+  historyNo: string
+  patientFields: FieldValues
+  stayFields: FieldValues
+  bed: string
+  drug: string
+  drugFields: FieldValues
 }
 
 async function doseRows(db: Db, { start, end }: Bounds): Promise<DoseRow[]> {
@@ -129,9 +138,9 @@ async function stockRows(db: Db, { start, end }: Bounds): Promise<StockMonthRow[
     const sum = (f: (m: (typeof own)[number]) => boolean) => own.filter(f).reduce((s, m) => s + m.quantity, 0)
     const inPeriod = (m: (typeof own)[number]) => m.created_at >= start && m.created_at < end
     const opening = sum((m) => m.created_at < start)
-    const received = sum((m) => inPeriod(m) && (m.kind === 'receive' || m.kind === 'opening'))
+    const received = sum((m) => inPeriod(m) && isIncoming(m.kind))
     const writtenOff = -sum((m) => inPeriod(m) && m.kind === 'administer')
-    const corrections = sum((m) => inPeriod(m) && (m.kind === 'correction' || m.kind === 'adjust'))
+    const corrections = sum((m) => inPeriod(m) && isCorrection(m.kind))
     return { drug: d.name, unit: d.unit, drugFields: readFields(d.fields), opening, received, writtenOff, corrections, closing: opening + received - writtenOff + corrections }
   }).filter((r) => r.opening || r.received || r.writtenOff || r.corrections || r.closing)
 }
@@ -174,12 +183,12 @@ async function stayRows(db: Db, { start, end }: Bounds): Promise<StayRow[]> {
   return stays.map((s) => ({
     patient: fullName(s.last_name, s.first_name), historyNo: s.history_no, patientFields: readFields(s.patientFields), stayFields: readFields(s.stayFields),
     admittedAt: s.admitted_at, endedAt: s.discharged_at, status: byId.get(s.status_id)?.label ?? '', statusKey: byId.get(s.status_id)?.key ?? '', bed: bedCode(s.room, s.bedNumber),
-    days: Math.max(0, Math.floor(((s.discharged_at ? Date.parse(s.discharged_at) : Date.now()) - Date.parse(s.admitted_at)) / 86_400_000)),
+    days: stayDays(s.admitted_at, s.discharged_at),
     doses: count.get(s.id) ?? 0,
   }))
 }
 
-function stayColumns(defs: FieldDef[], statuses: { value: string; label: string }[]): Column<StayRow>[] {
+function stayColumns(defs: FieldDef[], statuses: Option[]): Column<StayRow>[] {
   return [
     col<StayRow>({ key: 'patient.name', label: t('reports.columns.patient.name'), group: groupText('patient'), kind: 'text', raw: (r) => r.patient, cell: (r) => r.patient }),
     col<StayRow>({ key: 'patient.historyNo', label: t('reports.columns.patient.historyNo'), group: groupText('patient'), kind: 'text', raw: (r) => r.historyNo, cell: (r) => r.historyNo }),
@@ -269,6 +278,7 @@ async function savedReport(db: Db, id: string): Promise<SavedReport> {
 /**
  * Run a report for a period: rows, totals, per-group counts and sums, and a plain summary of what
  * was asked. A definition is checked strictly; a saved report (reportId) runs as saved.
+ * @throws AppError 404 for an unknown reportId, 422 `definition_required`, 422 `no_columns`, ValidationError 422 (`unknown_column`, `option`)
  */
 export async function runReport(db: Db, input: RunReportInput): Promise<ReportResult> {
   const saved = input.reportId ? await savedReport(db, input.reportId) : null
@@ -285,7 +295,7 @@ export async function runReport(db: Db, input: RunReportInput): Promise<ReportRe
   const columns = def.columns.map((k) => byKey.get(k)).filter((c): c is Column<never> => Boolean(c))
   if (!columns.length) throw new AppError(422, 'no_columns', t('reports.errors.noColumns'), 'columns')
 
-  const range = bounds(from, to, fromTime, toTime)
+  const range = periodRange(from, to, fromTime, toTime)
   const source = def.source === 'administrations' ? await doseRows(db, range) : def.source === 'stock' ? await stockRows(db, range) : await stayRows(db, range)
   let rows = source as never[]
   for (const f of def.filters) {
@@ -347,6 +357,7 @@ export const BUILT_IN: (Omit<SavedReport, 'name'> & { name: MessageKey })[] = [
   },
 ]
 
+/** Built-in reports (in the reader's language), then the ward's saved ones by name; archived ones are left out. */
 export async function listReports(db: Db): Promise<SavedReport[]> {
   const rows = await db.selectFrom('reports').selectAll().where('archived_at', 'is', null).orderBy('name').execute()
   return [...BUILT_IN.map((r) => ({ ...r, name: t(r.name) })), ...rows.map((r) => ({ id: r.id, name: r.name, definition: JSON.parse(r.definition) as ReportDefinition, builtIn: false, updatedAt: r.updated_at }))]
@@ -364,7 +375,11 @@ async function checkSaved(db: Db, def: ReportDefinition) {
   checkDefinition(def, byKey, new Set())
 }
 
-/** Save a new report. Built-in reports are copied this way: same definition, a name of its own. */
+/**
+ * Save a new report. Built-in reports are copied this way: same definition, a name of its own.
+ * @returns `{ id, report, message }`
+ * @throws AppError 409 `name_taken`, ValidationError 422 for a definition that wouldn't run
+ */
 export async function saveReport(db: Db, user: CurrentUser, input: { name: string; definition: ReportDefinition }) {
   await checkSaved(db, input.definition)
   await uniqueReportName(db, input.name)
@@ -378,6 +393,8 @@ export async function saveReport(db: Db, user: CurrentUser, input: { name: strin
 /**
  * Change a saved report: only what the patch sends; in the definition, only the parts sent
  * (columns, filters, groupBy), so renaming keeps its filters. Built-in reports don't change.
+ * @returns `{ id, report, message }`
+ * @throws AppError 409 `built_in`, 404, 409 `name_taken`, ValidationError 422
  */
 export async function updateReport(db: Db, user: CurrentUser, id: string, patch: z.input<typeof reportPatch>) {
   if (id.startsWith('builtin:')) throw new AppError(409, 'built_in', t('reports.errors.builtIn'))
@@ -391,7 +408,10 @@ export async function updateReport(db: Db, user: CurrentUser, id: string, patch:
   return { id, report: await savedReport(db, id), message: t('reports.saved', { name }) }
 }
 
-/** Saved reports are archived, not deleted: the audit log may refer to them. */
+/**
+ * Saved reports are archived, not deleted: the audit log may refer to them.
+ * @throws AppError 409 `built_in`, 404
+ */
 export async function archiveReport(db: Db, user: CurrentUser, id: string) {
   if (id.startsWith('builtin:')) throw new AppError(409, 'built_in', t('reports.errors.builtIn'))
   const row = await db.selectFrom('reports').select(['id', 'name']).where('id', '=', id as ReportId).where('archived_at', 'is', null).executeTakeFirst()

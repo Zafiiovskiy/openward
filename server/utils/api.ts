@@ -2,10 +2,10 @@ import type { H3Event } from 'h3'
 import type { z } from 'zod'
 import { t } from '#shared/i18n'
 import type { Permission } from '#shared/permissions'
-import type { CurrentUser } from '#shared/types/auth'
+import { BEARER, type CurrentUser } from '#shared/types/auth'
 import type { Db } from '../db/client'
 import { userForSession } from '../services/auth'
-import { AppError, ValidationError, forbidden, parseInput, unauthorized } from '../services/errors'
+import { AppError, ValidationError, forbidden, parseInput, tooManyAttempts, unauthorized } from '../services/errors'
 import { requestContext, type RequestContext } from '../services/context'
 import { getLocalization, localeInfo } from '../services/preferences'
 import { userForKey } from '../services/keys'
@@ -45,11 +45,11 @@ const keyFailures = new AttemptLimiter()
  */
 export async function requestUser(event: H3Event, db: Db): Promise<CurrentUser | null> {
   const header = getRequestHeader(event, 'authorization')
-  if (header?.startsWith('Bearer ')) {
+  if (header?.startsWith(BEARER)) {
     const ip = getRequestIP(event, { xForwardedFor: true }) ?? 'unknown'
     const wait = keyFailures.retryAfter(ip)
-    if (wait) throw new AppError(429, 'too_many_attempts', t('app.errors.tooManyKeyAttempts', { minutes: Math.ceil(wait / 60) }))
-    const user = await userForKey(db, header.slice(7).trim())
+    if (wait) throw tooManyAttempts(wait, 'app.errors.tooManyKeyAttempts')
+    const user = await userForKey(db, header.slice(BEARER.length).trim())
     if (!user) { keyFailures.fail(ip); throw new AppError(401, 'invalid_key', t('app.errors.invalidKey')) }
     keyFailures.reset(ip)
     return user
@@ -57,6 +57,11 @@ export async function requestUser(event: H3Event, db: Db): Promise<CurrentUser |
   return userForSession(db, readSessionToken(event))
 }
 
+/**
+ * A route for someone signed in: a browser session or an API key.
+ * @param options.can the permission the route needs
+ * @throws AppError 401 `unauthorized` when nobody is signed in, 401 `locked` on a locked station (unless `whileLocked`), 403 `person_only` for a key on a `person` route, 403 `forbidden` without `can`
+ */
 export function defineApi<R, Q extends z.ZodType | undefined = undefined, B extends z.ZodType | undefined = undefined, P extends z.ZodType | undefined = undefined>(
   options: Options<CurrentUser, Q, B, P, R> & {
     can?: Permission
@@ -76,6 +81,7 @@ export function defineApi<R, Q extends z.ZodType | undefined = undefined, B exte
   })
 }
 
+/** A route that works before sign-in (sign-in itself, invites, first setup); `user` is the session's person or null. API keys aren't read here. */
 export function definePublicApi<R, Q extends z.ZodType | undefined = undefined, B extends z.ZodType | undefined = undefined, P extends z.ZodType | undefined = undefined>(
   options: Options<CurrentUser | null, Q, B, P, R>,
 ) {
@@ -116,5 +122,3 @@ function build<U, R>(
 
 /** Errors are structured for people and agents: which field, what code, why. */
 const parse = parseInput
-
-

@@ -13,6 +13,7 @@ export interface TrackOptions {
  * Progress for a task that takes a moment (running a report, making a file), shown with UiProgress.
  * `track` runs the task; the bar appears after a short delay, moves on its own while the task
  * runs, fills when it finishes and then goes away. Errors are passed on to the caller.
+ * @returns `track(task, options)`, and read-only `value`, `label`, `visible` for UiProgress and `running` to disable the buttons
  */
 export function useProgress() {
   const value = ref(0)

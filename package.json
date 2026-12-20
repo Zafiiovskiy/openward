@@ -16,6 +16,7 @@
     "tokens": "tsx scripts/build-tokens.ts",
     "typecheck": "nuxt typecheck",
     "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm run test",
     "api:docs": "node scripts/api-docs.mjs"

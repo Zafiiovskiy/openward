@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Menu } from 'lucide-vue-next'
+import { HOME_PATH } from '#shared/routes'
 
 /**
  * The frame of every signed-in page: the sidebar on the page background and the page in
@@ -58,7 +59,7 @@ onBeforeUnmount(() => {
       <button type="button" class="grid size-11 place-items-center rounded-lg border border-line bg-paper" :aria-label="t('app.shell.openMenu')" @click="menuOpen = true">
         <Menu :size="22" :stroke-width="1.75" aria-hidden="true" />
       </button>
-      <NuxtLink to="/beds" class="flex items-center gap-2 text-ink no-underline" :aria-label="t('menu.home')" data-no-ripple>
+      <NuxtLink :to="HOME_PATH" class="flex items-center gap-2 text-ink no-underline" :aria-label="t('menu.home')" data-no-ripple>
         <AppLogo :size="28" />
         <span class="text-xl font-semibold tracking-[-0.02em]">OpenWard</span>
       </NuxtLink>

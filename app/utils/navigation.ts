@@ -3,8 +3,10 @@ import type { MessageKey } from '#shared/i18n'
 import { BedSingle, ChartColumn, NotebookText, Package, Signature, Users } from 'lucide-vue-next'
 import type { Permission } from '#shared/permissions'
 
-/** Labels are message keys, translated where the menu is drawn (`t(item.label)`). */
-/** `can`: shown only to people with that permission; `count`: a number the sidebar shows beside it (drafts to sign). */
+/**
+ * One entry of the main menu. `label` is a message key, translated where the menu is drawn (`t(item.label)`);
+ * `can` shows it only to people with that permission; `count` is a number the sidebar shows beside it (drafts to sign).
+ */
 export interface NavItem { id: string; label: MessageKey; to: string; icon: Component; can?: Permission; count?: 'drafts' }
 export interface NavGroup { id: string; label: MessageKey; items: NavItem[] }
 
@@ -23,6 +25,6 @@ export const NAV_GROUPS: NavGroup[] = [
     { id: 'stock', label: 'menu.items.stock', to: '/stock', icon: Package },
   ] },
   { id: 'reports', label: 'menu.groups.reports', items: [
-    { id: 'reports', label: 'menu.items.reports', to: '/reports', icon: ChartColumn },
+    { id: 'reports', label: 'menu.items.reports', to: '/reports', icon: ChartColumn, can: 'reports.run' },
   ] },
 ]

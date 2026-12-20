@@ -21,7 +21,9 @@ export const PRESSABLE = [
 
 const DISABLED = ':disabled, [aria-disabled="true"], [data-disabled]'
 
+/** The element's border box on screen and its border widths, as `rippleGeometry` needs them. */
 export type RippleBox = { left: number; top: number; width: number; height: number; borderLeft: number; borderTop: number }
+/** The ripple's centre in the padding box and the radius that covers the element. */
 export type Ripple = { x: number; y: number; size: number }
 
 /**
@@ -53,13 +55,17 @@ export function pressableFor(target: EventTarget | null): HTMLElement | null {
   return surface
 }
 
+/**
+ * Starts the ripple on `el`, from `point` (viewport coordinates) or from the middle for a key press.
+ * Pressing again before it finished starts it over.
+ */
 export function startRipple(el: HTMLElement, point?: { x: number; y: number }) {
   const rect = el.getBoundingClientRect()
   const { x, y, size } = rippleGeometry(
     { left: rect.left, top: rect.top, width: rect.width, height: rect.height, borderLeft: el.clientLeft, borderTop: el.clientTop },
     point,
   )
-  // Restart when pressed again before the last ripple finished.
+  // Removing the attribute and reading a layout value restarts the CSS animation.
   if (el.hasAttribute('data-ripple')) {
     el.removeAttribute('data-ripple')
     void el.offsetWidth
@@ -70,6 +76,7 @@ export function startRipple(el: HTMLElement, point?: { x: number; y: number }) {
   el.setAttribute('data-ripple', '')
 }
 
+/** Removes the ripple and its custom properties from `el`, so its own background shows again. */
 export function endRipple(el: HTMLElement) {
   el.removeAttribute('data-ripple')
   for (const name of ['--ripple-x', '--ripple-y', '--ripple-max']) el.style.removeProperty(name)

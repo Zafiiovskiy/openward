@@ -14,11 +14,10 @@ useHead({ title: () => t('ward.drafts.title') })
  * are they journal lines, in their name. Wrong ones are discarded.
  */
 const auth = useAuth()
-const toast = useToast()
 const { confirm } = useConfirm()
 const drafts = useDrafts()
 await drafts.refresh()
-const problem = ref('')
+const { problem, run } = useAction()
 
 const signable = computed(() => drafts.list.value.filter((d) => !d.stale))
 const chosen = ref<string[]>([])
@@ -52,14 +51,7 @@ const signing = computed(() => drafts.list.value.filter((d) => (f.values as { id
 async function discard(d: WriteOffDraft) {
   problem.value = ''
   if (!(await confirm({ title: t('ward.drafts.discardTitle'), text: t('ward.drafts.discardText', { drug: `${d.drug} ${amount(d)}`, patient: d.patient }), confirmLabel: t('ward.drafts.discard'), danger: true }))) return
-  try {
-    const result = await $fetch<{ message: string }>('/api/drafts/discard', { method: 'POST', body: { ids: [d.id] } })
-    toast.success(result.message)
-  } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? genericError()
-  } finally {
-    await refreshNuxtData()
-  }
+  await run(() => $fetch<{ message: string }>('/api/drafts/discard', { method: 'POST', body: { ids: [d.id] } }), refreshNuxtData)
 }
 const actions = (d: WriteOffDraft): MenuItem[] => [{ label: t('ward.drafts.discard'), danger: true, select: () => discard(d) }]
 </script>

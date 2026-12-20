@@ -8,7 +8,9 @@ import type { Db } from '../db/client'
 import type { StatusesTable } from '../db/schema'
 import { audit } from './audit'
 import { AppError, applyPatch, fullOrder, notFound } from './errors'
+import type { Reply } from '#shared/types/reply'
 
+/** A status row as the app and the API read it. */
 export function toStatus(row: StatusesTable): StayStatus {
   return {
     id: row.id, key: row.key, label: row.label, tone: row.tone as StatusTone, look: row.look as BedLook,
@@ -16,6 +18,7 @@ export function toStatus(row: StatusesTable): StayStatus {
   }
 }
 
+/** What a bed, a list row or a menu needs of a status: no id, order or next steps. */
 export const brief = (s: StayStatus): StatusBrief => ({ key: s.key, label: s.label, tone: s.tone, look: s.look, endsStay: s.endsStay, initial: s.initial })
 
 /** All stay statuses in order, archived ones included (old stays still show theirs). */
@@ -23,17 +26,25 @@ export async function listStatuses(db: Db): Promise<StayStatus[]> {
   return (await db.selectFrom('statuses').selectAll().where('object', '=', 'admission').orderBy('sort').execute()).map(toStatus)
 }
 
+/** Every status by id, archived ones included. */
 export async function statusMap(db: Db): Promise<Map<string, StayStatus>> {
   return new Map((await listStatuses(db)).map((s) => [s.id, s]))
 }
 
+/**
+ * The status every new stay starts in.
+ * @throws AppError 409 `no_initial_status` when the ward has none (no template applied yet)
+ */
 export async function initialStatus(db: Db): Promise<StayStatus> {
   const s = (await listStatuses(db)).find((x) => x.initial && !x.archived)
   if (!s) throw new AppError(409, 'no_initial_status', t('fields.statuses.errors.noInitial'))
   return s
 }
 
-/** The first status that ends a stay: what "Виписати" moves to when no other is named. */
+/**
+ * The first status that ends a stay: what "Виписати" moves to when no other is named.
+ * @throws AppError 409 `no_end_status` when no status ends a stay
+ */
 export async function dischargeStatus(db: Db): Promise<StayStatus> {
   const s = (await listStatuses(db)).find((x) => x.endsStay && !x.archived)
   if (!s) throw new AppError(409, 'no_end_status', t('fields.statuses.errors.noEnd'))
@@ -59,6 +70,11 @@ function sideEffects(input: { initial: boolean; endsStay: boolean }, sentNext: s
   return { notes, ignored }
 }
 
+/**
+ * Adds a stay status at the end of the order. Making it initial takes that from the old one (the message says so).
+ * @returns `{ id, status, message, ignored }`: `next` sent to a status that ends the stay comes back in `ignored`
+ * @throws AppError 409 `key_taken`, 422 `unknown_status` for a key in `next` that no active status has
+ */
 export async function createStatus(db: Db, user: Actor, input: Input): Promise<{ id: string; status: StayStatus; message: string; ignored: IgnoredValue[] }> {
   const all = await listStatuses(db)
   const { notes, ignored } = sideEffects(input, input.next, input.initial ? all.find((s) => s.initial && !s.archived) : undefined)
@@ -76,7 +92,10 @@ export async function createStatus(db: Db, user: Actor, input: Input): Promise<{
   return { id, status: toStatus(await db.selectFrom('statuses').selectAll().where('id', '=', id).executeTakeFirstOrThrow()), message: [t('fields.statuses.messages.added', { label: input.label }), ...notes].join(' '), ignored }
 }
 
-/** Change a status: only what the patch sends; the rest stays. */
+/**
+ * Change a status: only what the patch sends; the rest stays.
+ * @throws AppError 404, 422 `initial_required` when the initial status would stop being initial or end the stay, 409 `status_in_use` when `endsStay` changes while stays are in it, 422 `unknown_status`
+ */
 export async function updateStatus(db: Db, user: Actor, id: string, patch: StatusPatch): Promise<{ status: StayStatus; message: string; ignored: IgnoredValue[] }> {
   const row = await db.selectFrom('statuses').selectAll().where('id', '=', id as StatusId).executeTakeFirst()
   if (!row) throw notFound(t('fields.nouns.status'))
@@ -102,6 +121,10 @@ export async function updateStatus(db: Db, user: Actor, id: string, patch: Statu
   return { status: toStatus(await db.selectFrom('statuses').selectAll().where('id', '=', current.id).executeTakeFirstOrThrow()), message: [t('fields.statuses.messages.saved', { label: input.label }), ...notes].join(' '), ignored }
 }
 
+/**
+ * Archive a status (it can't be chosen; history keeps it) or bring it back. The message names the statuses that lead to it.
+ * @throws AppError 409 `status_initial` for the initial status, 409 `status_in_use` while stays are in it
+ */
 export async function setStatusArchived(db: Db, user: Actor, id: string, archived: boolean) {
   const row = await db.selectFrom('statuses').selectAll().where('id', '=', id as StatusId).executeTakeFirst()
   if (!row) throw notFound(t('fields.nouns.status'))
@@ -135,6 +158,8 @@ export async function statusUsage(db: Db, id: string): Promise<Usage> {
 /**
  * Delete a status for good (administrators only, after archiving). Only a status no stay has
  * ever had: otherwise those stays would lose their history, so it stays archived instead.
+ * Other statuses lose it from their next steps.
+ * @throws AppError 409 `not_archived`, 409 `status_in_use`
  */
 export async function deleteStatus(db: Db, user: Actor, id: string) {
   const row = await db.selectFrom('statuses').selectAll().where('id', '=', id as StatusId).executeTakeFirst()
@@ -154,8 +179,8 @@ export async function deleteStatus(db: Db, user: Actor, id: string) {
   return { message: t('fields.statuses.messages.deleted', { label: s.label }) }
 }
 
-/** Set the order statuses appear in (menus, Settings › Статуси) by their ids; archived ones keep their place after. */
-export async function reorderStatuses(db: Db, user: Actor, sent: string[]) {
+/** Set the order statuses appear in (menus, Settings › Статуси): the ids sent first, every other one (archived too) after them in its old order. */
+export async function reorderStatuses(db: Db, user: Actor, sent: string[]): Promise<Reply> {
   const ids = fullOrder((await listStatuses(db)).sort((a, b) => a.sort - b.sort).map((s) => s.id as string), sent)
   await db.transaction().execute(async (trx) => {
     for (const [i, id] of ids.entries()) await trx.updateTable('statuses').set({ sort: (i + 1) * 10 }).where('id', '=', id as StatusId).where('object', '=', 'admission').execute()

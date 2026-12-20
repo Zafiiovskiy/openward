@@ -8,8 +8,5 @@ export default defineApi({
   can: 'accounts.manage',
   params: z.object({ id: z.string() }),
   body: updateAccountInput,
-  handler: async ({ db, user, params, body }) => {
-    await updateAccount(db, user, params.id, body)
-    return { ok: true as const }
-  },
+  handler: ({ db, user, params, body }) => updateAccount(db, user, params.id, body),
 })

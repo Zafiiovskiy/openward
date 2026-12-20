@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { PERMISSION_LABEL } from '#shared/permissions'
-import type { ApiKeyRow } from '#shared/types/auth'
+import { BEARER, type ApiKeyRow } from '#shared/types/auth'
 import type { MenuItem } from '~/utils/menu'
 
 definePageMeta({ can: 'settings.manage' })
@@ -11,21 +11,19 @@ useHead({ title: () => t('admin.keys.title') })
  * (docs/API.md) and an MCP endpoint, so another system's agent (DHIS2, Claude Code) can read
  * and set up OpenWard as far as its key allows.
  */
-const toast = useToast()
 const { confirm } = useConfirm()
+const { problem, run } = useAction()
 const { data: keys, refresh } = await useFetch<ApiKeyRow[]>('/api/keys', { default: () => [] })
 const editorOpen = ref(false)
 const shown = ref<{ token: string; name: string } | null>(null)
 const origin = computed(() => (import.meta.client ? window.location.origin : ''))
 const mcpUrl = computed(() => `${origin.value}/mcp`)
-const claudeCommand = computed(() => `claude mcp add --transport http openward ${mcpUrl.value} --header "Authorization: Bearer ${shown.value?.token ?? 'ow_…'}"`)
-const jsonConfig = computed(() => JSON.stringify({ mcpServers: { openward: { type: 'http', url: mcpUrl.value, headers: { Authorization: `Bearer ${shown.value?.token ?? 'ow_…'}` } } } }, null, 2))
+const claudeCommand = computed(() => `claude mcp add --transport http openward ${mcpUrl.value} --header "Authorization: ${BEARER}${shown.value?.token ?? 'ow_…'}"`)
+const jsonConfig = computed(() => JSON.stringify({ mcpServers: { openward: { type: 'http', url: mcpUrl.value, headers: { Authorization: `${BEARER}${shown.value?.token ?? 'ow_…'}` } } } }, null, 2))
 
 async function revoke(k: ApiKeyRow) {
   if (!(await confirm({ title: t('admin.keys.revokeTitle'), text: t('admin.keys.revokeText', { name: k.name }), confirmLabel: t('admin.keys.revoke'), danger: true }))) return
-  const result = await $fetch<{ message: string }>(`/api/keys/${k.id}/revoke`, { method: 'POST' })
-  toast.success(result.message)
-  await refresh()
+  await run(() => $fetch<{ message: string }>(`/api/keys/${k.id}/revoke`, { method: 'POST' }), refresh)
 }
 const actions = (k: ApiKeyRow): MenuItem[] => (k.revoked ? [] : [{ label: t('admin.keys.revoke'), danger: true, select: () => revoke(k) }])
 const state = (k: ApiKeyRow) => t(k.revoked ? 'admin.keys.state.revoked' : k.expiresAt && k.expiresAt < new Date().toISOString() ? 'admin.keys.state.expired' : 'admin.keys.state.active')
@@ -49,6 +47,7 @@ const columns = computed(() => defineColumns<ApiKeyRow>([
     </template>
     <div class="flex flex-col gap-5">
       <p class="max-w-[72ch] text-muted">{{ t('admin.keys.intro') }}</p>
+      <UiAlert v-if="problem">{{ problem }}</UiAlert>
       <div class="grid gap-4 lg:grid-cols-2">
         <UiCopyField :label="t('admin.keys.mcpUrl')" :value="mcpUrl" />
         <UiCopyField :label="t('admin.keys.apiUrl')" :value="`${origin}/api`" />

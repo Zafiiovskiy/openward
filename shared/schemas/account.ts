@@ -1,14 +1,15 @@
 import { z } from 'zod'
 import { msg } from '../zod'
+import { NAME_MAX } from './common'
 
 /** One word of a name: "Коваленко", "Коваленко-Шевчук". Spaces separate surname, first name and patronymic. */
-const namePart = z.string().trim().min(1, msg('account.validation.required')).max(60, msg('account.validation.tooLong')).regex(/^\S+$/, msg('account.validation.oneWord'))
+const namePart = z.string().trim().min(1, msg('account.validation.required')).max(NAME_MAX, msg('account.validation.tooLong')).regex(/^\S+$/, msg('account.validation.oneWord'))
 
 /** Your own name as it shows on beds, signatures and the journal. */
 export const profileInput = z.object({
   lastName: namePart,
   firstName: namePart,
-  patronymic: z.string().trim().max(60, msg('account.validation.tooLong')).regex(/^\S*$/, msg('account.validation.oneWord')).default(''),
+  patronymic: z.string().trim().max(NAME_MAX, msg('account.validation.tooLong')).regex(/^\S*$/, msg('account.validation.oneWord')).default(''),
 })
 export type ProfileInput = z.output<typeof profileInput>
 
@@ -16,6 +17,9 @@ export type ProfileInput = z.output<typeof profileInput>
 export const AVATAR_SIZE = 256
 /** A stored photo is never bigger than this; cropped and compressed photos are about a tenth of it. */
 export const AVATAR_MAX_BYTES = 200 * 1024
+/** The kinds of picture a stored photo may be: the browser makes webp, or png where it can't. */
+export const AVATAR_MIME = { webp: 'image/webp', png: 'image/png', jpeg: 'image/jpeg' } as const
+export type AvatarMime = (typeof AVATAR_MIME)[keyof typeof AVATAR_MIME]
 /** A picture someone may choose to start from, before it is cropped and compressed in the browser. */
 export const AVATAR_SOURCE_MAX_BYTES = 30 * 1024 * 1024
 
@@ -32,4 +36,5 @@ export function nameParts(name: string): ProfileInput {
   return { lastName, firstName, patronymic: rest.join(' ') }
 }
 
+/** The parts back as one name, without an empty patronymic: "Петренко Олена". */
 export const joinName = (p: ProfileInput) => [p.lastName, p.firstName, p.patronymic].filter(Boolean).join(' ')

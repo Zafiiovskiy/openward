@@ -1,5 +1,7 @@
 import type { ReportDefinition, ReportSource } from '../schemas/reports'
+import type { Option } from './common'
 
+/** How a column's cells read: a date is YYYY-MM-DD, a datetime an ISO instant (UTC). */
 export type CellKind = 'text' | 'number' | 'date' | 'datetime'
 export type Cell = string | number | null
 
@@ -11,13 +13,15 @@ export interface ReportColumn {
   group: string
   kind: CellKind
   /** Choices for filtering (select fields, yes/no). */
-  options?: { value: string; label: string }[]
+  options?: Option[]
   /** Numbers that add up in totals. */
   summable?: boolean
 }
 
+/** What a report can read, in words, with the columns it offers. */
 export interface ReportSourceInfo { key: ReportSource; label: string; description: string; columns: ReportColumn[] }
 
+/** A report saved by the ward, or a built-in one (id `builtin:…`). */
 export interface SavedReport {
   id: string
   name: string
@@ -27,6 +31,7 @@ export interface SavedReport {
   updatedAt: string | null
 }
 
+/** A report run for a period. */
 export interface ReportResult {
   name: string
   from: string

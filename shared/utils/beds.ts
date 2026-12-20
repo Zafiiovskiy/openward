@@ -1,4 +1,6 @@
+import type { BedLook } from '../fields/types'
 import { t } from '../i18n'
+import type { BedState } from '../types/board'
 
 /**
  * "506-1": the short form nurses write, from "Палата 506" and bed 1. The room's number is the
@@ -14,4 +16,14 @@ export function bedCode(roomName: string, number: number): string {
 /** "Палата 506, ліжко 1" ("Палата 506, bed 1" in English: the room's name is as typed). */
 export function bedLabel(roomName: string, number: number): string {
   return t('ward.bed.label', { room: roomName, number })
+}
+
+/**
+ * One place decides how a bed is drawn, so the board, the list, the map and the patient's page agree.
+ * @param bed whether the bed is in use, whether a stay is on it, and the look of that stay's status
+ * @returns closed, free, or the status's look (plain occupied when the status has none)
+ */
+export function bedState(bed: { inUse: boolean; occupied?: boolean; look?: BedLook | null }): BedState {
+  if (!bed.inUse) return 'closed'
+  return bed.look ?? (bed.occupied ? 'occupied' : 'free')
 }

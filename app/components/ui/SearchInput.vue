@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Search } from 'lucide-vue-next'
 
+/** The search box over a list; `label` names it for screen readers, since it has no visible label. */
 const model = defineModel<string>({ default: '' })
 defineProps<{ label: string; placeholder?: string }>()
 </script>

@@ -8,10 +8,9 @@ definePageMeta({ can: 'settings.manage' })
 useHead({ title: () => t('plan.rooms.title') })
 
 /** Settings › Палати та ліжка: the ward's rooms and beds. The plan is drawn in Settings › План поверху. */
-const toast = useToast()
 const { confirm } = useConfirm()
 const { data: ward, refresh } = await useFetch<WardSetup>('/api/ward')
-const problem = ref('')
+const { problem, run } = useAction()
 const editorOpen = ref(false)
 const editing = ref<WardRoomSetup | null>(null)
 
@@ -23,17 +22,8 @@ const rows = computed<Row[]>(() => rooms.value.flatMap((room): Row[] => {
 }))
 const active = computed(() => rooms.value.filter((r) => !r.archived))
 
-async function call(url: string, body: Record<string, unknown>, method: 'POST' | 'PATCH' = 'POST') {
-  problem.value = ''
-  try {
-    const result = await $fetch<{ message: string }>(url, { method, body })
-    toast.success(result.message)
-  } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? genericError()
-  } finally {
-    await refresh()
-  }
-}
+const call = (url: string, body: Record<string, unknown>, method: 'POST' | 'PATCH' = 'POST') =>
+  run(() => $fetch<{ message: string }>(url, { method, body }), refresh)
 
 function move(room: WardRoomSetup, by: -1 | 1) {
   const ids = active.value.map((r) => r.id as string)
@@ -63,14 +53,16 @@ const roomActions = (room: WardRoomSetup): MenuItem[] => room.archived
       { label: t('common.down'), select: () => move(room, 1) },
       { label: t('plan.rooms.menu.archiveRoom'), danger: true, select: () => archiveRoom(room) },
     ]
-const bedActions = (room: WardRoomSetup, bed: WardBedSetup): MenuItem[] => room.archived ? [] : bed.archived
-  ? [{ label: t('plan.rooms.menu.restoreBed'), select: () => call(`/api/beds/${bed.id}/archive`, { archived: false }) }]
-  : [
-      bed.inUse
-        ? { label: t('plan.rooms.menu.closeBed'), select: () => call(`/api/beds/${bed.id}`, { inUse: false }, 'PATCH') }
-        : { label: t('plan.rooms.menu.openBed'), select: () => call(`/api/beds/${bed.id}`, { inUse: true }, 'PATCH') },
-      { label: t('plan.rooms.menu.archiveBed'), danger: true, select: () => archiveBed(room, bed) },
-    ]
+const bedActions = (room: WardRoomSetup, bed: WardBedSetup): MenuItem[] => room.archived
+  ? []
+  : bed.archived
+    ? [{ label: t('plan.rooms.menu.restoreBed'), select: () => call(`/api/beds/${bed.id}/archive`, { archived: false }) }]
+    : [
+        bed.inUse
+          ? { label: t('plan.rooms.menu.closeBed'), select: () => call(`/api/beds/${bed.id}`, { inUse: false }, 'PATCH') }
+          : { label: t('plan.rooms.menu.openBed'), select: () => call(`/api/beds/${bed.id}`, { inUse: true }, 'PATCH') },
+        { label: t('plan.rooms.menu.archiveBed'), danger: true, select: () => archiveBed(room, bed) },
+      ]
 
 type RowState = 'none' | 'archived' | 'closed' | 'occupied' | 'free'
 const state = (r: Row): RowState => (!r.bed ? 'none' : r.bed.archived || r.room.archived ? 'archived' : !r.bed.inUse ? 'closed' : r.bed.occupied ? 'occupied' : 'free')

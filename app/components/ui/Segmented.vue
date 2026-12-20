@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T extends string">
+/** Switch between views or filters of one list; `count` shows how many each holds. */
 const model = defineModel<T>({ required: true })
 defineProps<{ label: string; options: { value: T; label: string; count?: string | number }[] }>()
 </script>

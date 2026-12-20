@@ -106,8 +106,8 @@ describe('setting a ward up through the API', () => {
 
   it('shows the day’s actions in words, with the record’s name and page', async () => {
     const { id } = await createDrug(db, admin, { name: 'Цефтриаксон', unit: 'фл.', minStock: 10, fields: {} })
-    const rows = await listAudit(db, { date: localDate() })
+    const rows = await listAudit(db, admin, { date: localDate() })
     expect(rows[0]).toMatchObject({ who: 'Мазур Віктор', text: 'Новий препарат', target: 'Цефтриаксон', link: `/stock/${id}`, kind: 'stock' })
-    expect((await listAudit(db, { date: localDate(), kind: 'people' })).every((r) => r.kind === 'people')).toBe(true)
+    expect((await listAudit(db, admin, { date: localDate(), kind: 'people' })).every((r) => r.kind === 'people')).toBe(true)
   })
 })

@@ -3,7 +3,7 @@ import { t } from '#shared/i18n'
 import { newId, type BedId, type RoomId, type WardId } from '#shared/ids'
 import type { RoomKind } from '#shared/types/board'
 import { updateRoomInput, type LayoutInput, type roomPatch } from '#shared/schemas/ward'
-import type { BedsOf, FloorPlan, LayoutWarning, PlanLayout, Rotation, RoomShape, WardSetup } from '#shared/types/ward'
+import type { BedPlace, BedsOf, FloorPlan, LayoutWarning, PlanLayout, Rotation, RoomShape, WardInfo, WardSetup } from '#shared/types/ward'
 import { bedLabel } from '#shared/utils/beds'
 import { autoLayout } from '#shared/utils/layout'
 import { floorOf, layoutIssues, placeBed } from '#shared/utils/plan'
@@ -11,6 +11,8 @@ import type { Db } from '../db/client'
 import type { Actor } from './audit'
 import { audit } from './audit'
 import { AppError, ValidationError, applyPatch, fullOrder, notFound } from './errors'
+import { parseJson } from '../utils/json'
+import type { Reply, Saved } from '#shared/types/reply'
 
 /**
  * Setting up the ward: rooms, beds and the floor plan. Every change here is also an API call,
@@ -18,11 +20,18 @@ import { AppError, ValidationError, applyPatch, fullOrder, notFound } from './er
  * Rooms and beds are archived, never deleted: stays and the journal point at them.
  */
 
-async function theWard(db: Db) {
+/** The one ward this install runs (its row as stored). */
+export async function theWard(db: Db) {
   return db.selectFrom('wards').selectAll().orderBy('name').executeTakeFirstOrThrow()
 }
 
-const parse = <T>(text: string | null): T | null => (text ? (JSON.parse(text) as T) : null)
+/**
+ * Where a bed stands on the plan, from its row's columns.
+ * @param row the bed's `x`, `y` and `rotation` as stored
+ * @returns its place, or null while it isn't placed
+ */
+export const placeOf = (row: { x: number | null; y: number | null; rotation: number | null }): BedPlace | null =>
+  row.x !== null && row.y !== null ? { x: row.x, y: row.y, rotation: (row.rotation ?? 0) as Rotation } : null
 
 /** The whole ward for settings and the plan editor, archived rooms and beds included. */
 export async function getWard(db: Db): Promise<WardSetup> {
@@ -34,27 +43,37 @@ export async function getWard(db: Db): Promise<WardSetup> {
   ])
   const occupied = new Set(open.map((o) => o.bed_id))
   return {
-    id: ward.id, name: ward.name, floorPlan: parse<FloorPlan>(ward.floor_plan),
+    id: ward.id, name: ward.name, floorPlan: parseJson<FloorPlan | null>(ward.floor_plan, null),
     rooms: rooms.map((r) => ({
-      id: r.id, name: r.name, kind: r.kind, sort: r.sort, archived: r.archived_at !== null, shape: parse<RoomShape>(r.shape),
+      id: r.id, name: r.name, kind: r.kind, sort: r.sort, archived: r.archived_at !== null, shape: parseJson<RoomShape | null>(r.shape, null),
       beds: beds.filter((b) => b.room_id === r.id).map((b) => ({
         id: b.id, number: b.number, inUse: b.in_use === 1, archived: b.archived_at !== null, occupied: occupied.has(b.id),
-        place: b.x !== null && b.y !== null ? { x: b.x, y: b.y, rotation: (b.rotation ?? 0) as Rotation } : null,
+        place: placeOf(b),
       })),
     })),
+    hospital: hospitalOf(ward.fields),
   }
 }
 
-/** The ward's name and its hospital's, for headers of printed journals and reports. */
-export async function wardInfo(db: Db): Promise<{ name: string; hospital: string | null }> {
-  const ward = await theWard(db)
-  const fields = parse<Record<string, unknown>>(ward.fields) ?? {}
-  return { name: ward.name, hospital: typeof fields['hospital'] === 'string' ? fields['hospital'] : null }
+/** The hospital's name kept in the ward's `fields` column, or null. */
+function hospitalOf(fieldsJson: string): string | null {
+  const fields = parseJson<Record<string, unknown>>(fieldsJson, {})
+  return typeof fields['hospital'] === 'string' ? fields['hospital'] : null
 }
 
-export async function renameWard(db: Db, user: Actor, name: string, hospital?: string | null) {
+/** The ward's name and its hospital's, for headers of printed journals and reports. */
+export async function wardInfo(db: Db): Promise<WardInfo> {
   const ward = await theWard(db)
-  const fields = { ...(parse<Record<string, unknown>>(ward.fields) ?? {}), ...(hospital !== undefined ? { hospital } : {}) }
+  return { name: ward.name, hospital: hospitalOf(ward.fields) }
+}
+
+/**
+ * Names the ward and its hospital.
+ * @param hospital left out keeps the hospital's name; null clears it
+ */
+export async function renameWard(db: Db, user: Actor, name: string, hospital?: string | null): Promise<Reply> {
+  const ward = await theWard(db)
+  const fields = { ...parseJson<Record<string, unknown>>(ward.fields, {}), ...(hospital !== undefined ? { hospital } : {}) }
   await db.updateTable('wards').set({ name, fields: JSON.stringify(fields) }).where('id', '=', ward.id).execute()
   await audit(db, { userId: user.id, action: 'update', object: 'ward', objectId: ward.id, data: { name, hospital } })
   return { message: t('plan.ward.saved') }
@@ -70,8 +89,11 @@ async function uniqueName(db: Db, wardId: WardId, name: string, except?: string)
   if (same && same.id !== except) throw new AppError(409, 'name_taken', t('plan.rooms.nameTaken', { room: name }), 'name')
 }
 
-/** Add a room with its beds numbered from 1. It appears in the rooms view at once; on the plan once placed. */
-export async function createRoom(db: Db, user: Actor, input: { name: string; kind: RoomKind; beds: number }) {
+/**
+ * Add a room with its beds numbered from 1. It appears in the rooms view at once; on the plan once placed.
+ * @throws AppError 409 `name_taken` for the name of another active room
+ */
+export async function createRoom(db: Db, user: Actor, input: { name: string; kind: RoomKind; beds: number }): Promise<Saved<{ id: string }>> {
   const ward = await theWard(db)
   await uniqueName(db, ward.id, input.name)
   const last = await db.selectFrom('rooms').select((eb) => eb.fn.max('sort').as('sort')).where('ward_id', '=', ward.id).executeTakeFirst()
@@ -86,7 +108,10 @@ export async function createRoom(db: Db, user: Actor, input: { name: string; kin
   return { id: id as string, message: t('plan.rooms.added', { room: input.name }) }
 }
 
-/** Rename a room or change its kind: only what the patch sends. Its shape and beds stay. */
+/**
+ * Rename a room or change its kind: only what the patch sends. Its shape and beds stay.
+ * @throws AppError 404, 409 `name_taken`
+ */
 export async function updateRoom(db: Db, user: Actor, id: string, patch: z.input<typeof roomPatch>) {
   const room = await requireRoom(db, id)
   const input = applyPatch(updateRoomInput, { name: room.name, kind: room.kind }, patch)
@@ -102,7 +127,10 @@ async function openStaysIn(db: Db, bedIds: string[]) {
   return Number(r.n)
 }
 
-/** Archive a room (and its beds) once nobody lies there; bring it back the same way. */
+/**
+ * Archive a room (and its beds) once nobody lies there; bring it back the same way.
+ * @throws AppError 409 `room_in_use` while a patient lies there, 409 `name_taken` when restoring a name another room now has
+ */
 export async function setRoomArchived(db: Db, user: Actor, id: string, archived: boolean) {
   const room = await requireRoom(db, id)
   const beds = await db.selectFrom('beds').select('id').where('room_id', '=', room.id).execute()
@@ -117,7 +145,8 @@ export async function setRoomArchived(db: Db, user: Actor, id: string, archived:
   return { message: t(archived ? 'plan.rooms.archived' : 'plan.rooms.restored', { room: room.name }) }
 }
 
-export async function reorderRooms(db: Db, user: Actor, sent: string[]) {
+/** Set the order of rooms on the board and in lists: the ids sent first, every other room after them in its old order. */
+export async function reorderRooms(db: Db, user: Actor, sent: string[]): Promise<Reply> {
   const ids = fullOrder((await getWard(db)).rooms.map((r) => r.id as string), sent)
   await db.transaction().execute(async (trx) => {
     for (const [i, id] of ids.entries()) await trx.updateTable('rooms').set({ sort: i }).where('id', '=', id as RoomId).execute()
@@ -129,6 +158,9 @@ export async function reorderRooms(db: Db, user: Actor, sent: string[]) {
 /**
  * Add beds to a room, numbered after the last one. On the plan each goes to the end of the
  * room's row of beds; a full room grows by a bed and moves the rooms beside it along.
+ * Numbers are never reused, archived beds included.
+ * @returns `{ message, beds }`: the new beds with their number and place
+ * @throws AppError 409 `room_archived`
  */
 export async function addBeds(db: Db, user: Actor, roomId: string, count: number) {
   const room = await requireRoom(db, roomId)
@@ -138,7 +170,6 @@ export async function addBeds(db: Db, user: Actor, roomId: string, count: number
   const sort = Math.max(-1, ...beds.map((b) => b.sort))
   const ids = Array.from({ length: count }, () => newId('bed'))
 
-  // The plan as it is, then with each new bed put in.
   const ward = await getWard(db)
   const live = ward.rooms.filter((r) => !r.archived)
   const before: PlanLayout = {
@@ -183,7 +214,11 @@ async function requireBed(db: Db, id: string) {
   return bed
 }
 
-/** Close a bed for a while (repair, cleaning) or open it again. A bed with a patient stays open. */
+/**
+ * Close a bed for a while (repair, cleaning) or open it again. A bed with a patient stays open.
+ * @param reason why it is closed, kept in the action log
+ * @throws AppError 409 `bed_occupied`
+ */
 export async function setBedInUse(db: Db, user: Actor, id: string, inUse: boolean, reason: string | null) {
   const bed = await requireBed(db, id)
   if (!inUse && (await openStaysIn(db, [bed.id]))) throw new AppError(409, 'bed_occupied', t('plan.beds.occupied'))
@@ -192,6 +227,10 @@ export async function setBedInUse(db: Db, user: Actor, id: string, inUse: boolea
   return { message: t(inUse ? 'plan.beds.opened' : 'plan.beds.closed', { bed: bedLabel(bed.room, bed.number) }) }
 }
 
+/**
+ * Remove a bed for good (archived) or bring it back. Other beds keep their numbers.
+ * @throws AppError 409 `bed_occupied`
+ */
 export async function setBedArchived(db: Db, user: Actor, id: string, archived: boolean) {
   const bed = await requireBed(db, id)
   if (archived && (await openStaysIn(db, [bed.id]))) throw new AppError(409, 'bed_occupied', t('plan.beds.occupied'))
@@ -206,7 +245,8 @@ export async function setBedArchived(db: Db, user: Actor, id: string, archived: 
  * Save the whole layout at once. An impossible layout is refused with the place that is wrong:
  * a room off the floor or over another room, a bed through a wall or over another bed, a door
  * longer than its wall. Things worth a look (a bed in a doorway, a room without a door) are
- * saved and returned as warnings.
+ * saved and returned as warnings. Only the rooms and beds sent change.
+ * @throws AppError 404 for a room or bed the ward hasn't, 422 `invalid_input` with every place that is wrong
  */
 export async function saveLayout(db: Db, user: Actor, input: LayoutInput): Promise<{ message: string; warnings: LayoutWarning[] }> {
   const ward = await getWard(db)
@@ -237,4 +277,3 @@ export async function suggestLayout(db: Db): Promise<LayoutInput> {
   const auto = autoLayout(live.map((r) => ({ id: r.id, beds: r.beds.filter((b) => !b.archived).map((b) => b.id) })))
   return { floorPlan: auto.floorPlan, rooms: auto.rooms, beds: auto.beds }
 }
-

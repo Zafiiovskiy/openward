@@ -10,9 +10,8 @@ const search = ref('')
 watch(open, (isOpen) => { if (isOpen) { picked.value = [...chosen]; search.value = '' } })
 
 const groups = computed(() => {
-  const q = search.value.trim().toLowerCase()
   const out = new Map<string, ReportColumn[]>()
-  for (const c of columns.filter((x) => !q || `${x.group} ${x.label}`.toLowerCase().includes(q))) out.set(c.group, [...(out.get(c.group) ?? []), c])
+  for (const c of columns.filter((x) => matchesText(search.value, x.group, x.label))) out.set(c.group, [...(out.get(c.group) ?? []), c])
   return [...out.entries()].map(([group, list]) => ({
     group,
     items: list.map((c) => ({ ...c, model: computed({ get: () => picked.value.includes(c.key), set: (on: boolean) => { picked.value = on ? [...picked.value, c.key] : picked.value.filter((k) => k !== c.key) } }) })),

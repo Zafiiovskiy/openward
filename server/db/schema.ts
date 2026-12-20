@@ -4,6 +4,7 @@ import type {
 } from '#shared/ids'
 import type { Role } from '#shared/permissions'
 import type { RoomKind } from '#shared/types/board'
+import type { MovementKind } from '#shared/types/stock'
 
 /**
  * Table types. Columns are only what code depends on (joins, constraints, totals, the journal).
@@ -14,7 +15,6 @@ type Json = string
 type Flag = 0 | 1
 
 export type { Role }
-export type MovementKind = 'receive' | 'administer' | 'correction' | 'adjust' | 'opening'
 
 export interface UsersTable {
   id: UserId
@@ -232,7 +232,6 @@ export interface ApiKeysTable {
   revoked_at: string | null
 }
 
-/** A ward computer that opens straight to "Хто працює?". Only the hash of its browser's key is stored. */
 /** Write-offs prepared for signing (by an agent or a person); signed ones point at their journal line. */
 export interface WriteoffDraftsTable {
   id: DraftId
@@ -251,6 +250,7 @@ export interface WriteoffDraftsTable {
   discarded_by: UserId | null
 }
 
+/** A ward computer that opens straight to "Хто працює?". Only the hash of its browser's key is stored. */
 export interface StationsTable {
   id: StationId
   name: string

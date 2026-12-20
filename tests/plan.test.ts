@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BedsOf, PlanLayout, RoomShape } from '#shared/types/ward'
-import { arrangeRoom, fitRoomToBeds, floorOf, layoutIssues, moveBed, moveRoom, nearestFree, placeBed, placeOpening, placeRoom, resizeRoom, turnBed, turnRoom, wallAt } from '#shared/utils/plan'
+import { arrangeRoom, fitRoomToBeds, floorOf, layoutIssues, moveBed, moveRoom, nearestFree, placeBed, placeOpening, placeRoom, resizeRoom, turnBed, turnRoom } from '#shared/utils/plan'
 
 /** Three rooms in a row sharing walls (a | b | c) and one across a corridor (d), as the automatic layout makes them. */
 const room = (x: number, y: number, w = 400, h = 500): RoomShape => ({ x, y, w, h, openings: [{ kind: 'door', edge: y === 0 ? 's' : 'n', offset: w - 130, width: 90 }] })
@@ -185,10 +185,6 @@ describe('turning a room', () => {
 
 describe('doors', () => {
   const shape = row().rooms['a']!
-  it('finds the wall nearest to a point', () => {
-    expect(wallAt(shape, { x: 380, y: 250 })).toEqual({ edge: 'e', along: 250 })
-    expect(wallAt(shape, { x: 120, y: -30 })).toEqual({ edge: 'n', along: 120 })
-  })
   it('moves a door to another wall, clear of the corners', () => {
     expect(placeOpening(shape, 0, 'w', 487)).toMatchObject({ edge: 'w', offset: 400 })
     expect(placeOpening(shape, 0, 'n', -40)).toMatchObject({ edge: 'n', offset: 10 })

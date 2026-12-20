@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** A problem with the whole form, dialog or page, at its top (`info` for a neutral notice); field problems go under the field. */
 const { tone = 'danger' } = defineProps<{ tone?: 'danger' | 'info' }>()
 </script>
 

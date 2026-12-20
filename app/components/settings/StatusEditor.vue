@@ -15,11 +15,9 @@ const schema = z.object({}).passthrough().superRefine((raw, ctx) => {
   const result = statusInput.safeParse(raw)
   if (!result.success) for (const i of result.error.issues) ctx.addIssue({ code: 'custom', path: [String(i.path[0])], message: i.message })
 })
-const { values, errors, formError, pending, submit } = useForm(schema, blank() as Record<string, unknown>, async () => {
+const { values, errors, formError, pending, submit, reset } = useForm(schema, blank() as Record<string, unknown>, async () => {
   const body = statusInput.parse(values)
-  const result = status
-    ? await $fetch<{ message: string }>(`/api/statuses/${status.id}`, { method: 'PATCH', body })
-    : await $fetch<{ message: string }>('/api/statuses', { method: 'POST', body })
+  const result = await saveRecord('/api/statuses', status?.id, body)
   toast.success(result.message)
   open.value = false
   emit('saved')
@@ -29,9 +27,7 @@ let keyTouched = false
 watch(open, (isOpen) => {
   if (!isOpen) return
   keyTouched = Boolean(status)
-  Object.assign(values, blank(), status ? { label: status.label, key: status.key, tone: status.tone, look: status.look, endsStay: status.endsStay, initial: status.initial, next: [...status.next] } : {})
-  errors.value = {}
-  formError.value = ''
+  reset({ ...blank(), ...(status ? { label: status.label, key: status.key, tone: status.tone, look: status.look, endsStay: status.endsStay, initial: status.initial, next: [...status.next] } : {}) })
 })
 watch(() => v.label, (label) => { if (!keyTouched) v.key = keyFromLabel(label) })
 

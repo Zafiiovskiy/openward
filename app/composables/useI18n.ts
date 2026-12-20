@@ -22,7 +22,10 @@ export function useI18n() {
     if (import.meta.client) localStorage.setItem(STORAGE_KEY, next.current)
   }
 
-  /** Saves the person's own language (`null`: follow the ward) and switches to it at once. */
+  /**
+   * Saves the person's own language (`null`: follow the ward) and switches to it at once.
+   * @returns the reply's message, for the toast
+   */
   async function choose(preference: Locale | null) {
     const result = await $fetch('/api/preferences', { method: 'PUT', body: { locale: preference } })
     apply(result)

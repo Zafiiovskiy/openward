@@ -2,6 +2,7 @@
 import type { NavItem } from '~/utils/navigation'
 import { Building2, ChevronsUpDown, CloudCheck, Moon, PanelLeft, Settings, Sun } from 'lucide-vue-next'
 import { ROLE_LABEL } from '#shared/permissions'
+import { HOME_PATH } from '#shared/routes'
 
 const route = useRoute()
 /**
@@ -30,11 +31,15 @@ watch(() => startCollapsed, () => (override.value = null))
 const auth = useAuth()
 const switching = ref(false)
 /** The ward's own name, as set in Settings › Відділення (shared with that page, so a rename shows here at once). */
-const { data: ward } = useFetch('/api/ward/info', { key: 'ward-info', default: () => ({ name: '', hospital: null as string | null }) })
+const { data: ward } = useWardInfo()
 const canSettings = computed(() => auth.can('accounts.manage') || auth.can('settings.manage') || auth.can('fields.manage'))
 const isCurrent = (to: string) => route.path === to || route.path.startsWith(`${to}/`)
 /* The backups card opens Settings › Резервні копії, which needs the same right as that page. */
 const canBackups = computed(() => auth.can('settings.manage'))
+/** The menu as this person may use it: items they can't open are left out, and so is a group left empty. */
+const groups = computed(() => NAV_GROUPS
+  .map((g) => ({ ...g, items: g.items.filter((i) => !i.can || auth.can(i.can)) }))
+  .filter((g) => g.items.length))
 /** Write-offs waiting for this nurse's signature: refreshed with the page's data on every change. */
 const drafts = useDrafts()
 const countOf = (item: NavItem) => (item.count === 'drafts' ? drafts.count.value : 0)
@@ -60,7 +65,7 @@ const words = computed(() => ['min-w-0 overflow-hidden whitespace-nowrap', ...fa
     <!-- Open: the mark and name on the left, the button on the right. Folded: the button slides under the mark. -->
     <div class="relative shrink-0 transition-[height]" :class="[glide, collapsed ? 'h-[92px]' : 'h-[52px]']">
       <NuxtLink
-        to="/beds"
+        :to="HOME_PATH"
         class="absolute top-1.5 left-1 flex items-center gap-2.5 text-ink no-underline transition-transform"
         :class="[glide, collapsed && 'w-8 translate-x-1.5 -translate-y-1.5']"
         :aria-label="t('menu.home')"
@@ -82,13 +87,13 @@ const words = computed(() => ['min-w-0 overflow-hidden whitespace-nowrap', ...fa
       </button>
     </div>
 
-    <div v-for="(group, index) in NAV_GROUPS" :key="group.id" class="flex flex-col gap-0.5 pt-2.5" :class="index > 0 && 'border-t border-line'">
+    <div v-for="(group, index) in groups" :key="group.id" class="flex flex-col gap-0.5 pt-2.5" :class="index > 0 && 'border-t border-line'">
       <span
         class="overflow-hidden px-3 text-[13px] leading-[26px] whitespace-nowrap text-muted transition-[height,margin,opacity,visibility]"
         :class="[glide, collapsed ? 'invisible -mb-0.5 h-0 opacity-0' : 'h-[30px]']"
       >{{ t(group.label) }}</span>
       <NuxtLink
-        v-for="item in group.items.filter((i) => !i.can || auth.can(i.can))"
+        v-for="item in group.items"
         :key="item.id"
         :to="item.to"
         :aria-label="collapsed || countOf(item) ? `${t(item.label)}${countOf(item) ? `: ${countOf(item)}` : ''}` : undefined"

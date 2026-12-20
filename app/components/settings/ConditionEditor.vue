@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MessageKey } from '#shared/i18n'
 import { normalizeCondition } from '#shared/fields/engine'
-import type { Condition, ConditionLeaf, FieldDef } from '#shared/fields/types'
+import { isChoice, type Condition, type ConditionLeaf, type ConditionOp, type FieldDef } from '#shared/fields/types'
 
 /**
  * Pick one simple condition: "<field> <is one of / is filled / …> <value>". Covers what
@@ -10,14 +10,16 @@ import type { Condition, ConditionLeaf, FieldDef } from '#shared/fields/types'
 const model = defineModel<Condition | null>({ required: true })
 const { defs, label } = defineProps<{ defs: FieldDef[]; label: string }>()
 
-type Op = 'in' | 'notIn' | 'eq' | 'gt' | 'lt' | 'notEmpty' | 'empty'
+/** The operators this editor writes: a part of CONDITION_OPS. */
+const EDITOR_OPS = ['in', 'notIn', 'eq', 'gt', 'lt', 'notEmpty', 'empty'] as const satisfies readonly ConditionOp[]
+type Op = (typeof EDITOR_OPS)[number]
 // A condition saved through the API ("equals x" on a choice) is shown in the form this editor writes ("one of [x]").
 const leaf = computed<ConditionLeaf | null>(() => {
   const cond = model.value && normalizeCondition(model.value, defs)
   return cond && 'field' in cond ? cond : null
 })
 const def = computed(() => defs.find((d) => d.key === leaf.value?.field))
-const op = computed<Op>(() => (['in', 'notIn', 'eq', 'gt', 'lt', 'notEmpty', 'empty'] as const).find((o) => leaf.value && leaf.value[o] !== undefined) ?? 'notEmpty')
+const op = computed<Op>(() => EDITOR_OPS.find((o) => leaf.value && leaf.value[o] !== undefined) ?? 'notEmpty')
 
 const OPS: Record<string, { value: Op; label: MessageKey }[]> = {
   select: [{ value: 'in', label: 'fields.conditionEditor.ops.in' }, { value: 'notIn', label: 'fields.conditionEditor.ops.notIn' }, { value: 'notEmpty', label: 'fields.conditionEditor.ops.notEmpty' }, { value: 'empty', label: 'fields.conditionEditor.ops.empty' }],
@@ -25,17 +27,20 @@ const OPS: Record<string, { value: Op; label: MessageKey }[]> = {
   number: [{ value: 'eq', label: 'fields.conditionEditor.ops.equals' }, { value: 'gt', label: 'fields.conditionEditor.ops.gt' }, { value: 'lt', label: 'fields.conditionEditor.ops.lt' }, { value: 'notEmpty', label: 'fields.conditionEditor.ops.notEmpty' }, { value: 'empty', label: 'fields.conditionEditor.ops.empty' }],
   text: [{ value: 'eq', label: 'fields.conditionEditor.ops.eq' }, { value: 'notEmpty', label: 'fields.conditionEditor.ops.notEmpty' }, { value: 'empty', label: 'fields.conditionEditor.ops.empty' }],
 }
-const opsFor = (d?: FieldDef) => OPS[d?.type === 'multiselect' || d?.type === 'staff' ? 'select' : d?.type === 'date' ? 'number' : d?.type === 'longtext' ? 'text' : d?.type ?? 'text'] ?? OPS['text']!
+const opsFor = (d?: FieldDef) => OPS[d && isChoice(d.type) ? 'select' : d?.type === 'date' ? 'number' : d?.type === 'longtext' ? 'text' : d?.type ?? 'text'] ?? OPS['text']!
 /** The operators for a field, in the reader's words. */
 const opOptions = (d?: FieldDef) => opsFor(d).map((o) => ({ value: o.value, label: t(o.label) }))
 
 function set(field: string, nextOp: Op, value?: unknown) {
   const d = defs.find((x) => x.key === field)
   if (!d) { model.value = null; return }
-  const v = nextOp === 'notEmpty' || nextOp === 'empty' ? true
-    : nextOp === 'in' || nextOp === 'notIn' ? (Array.isArray(value) ? value : [])
-    : d.type === 'boolean' ? value !== false
-    : d.type === 'number' ? Number(String(value ?? 0).replace(',', '.')) || 0 : String(value ?? '')
+  const v = nextOp === 'notEmpty' || nextOp === 'empty'
+    ? true
+    : nextOp === 'in' || nextOp === 'notIn'
+      ? (Array.isArray(value) ? value : [])
+      : d.type === 'boolean'
+        ? value !== false
+        : d.type === 'number' ? Number(String(value ?? 0).replace(',', '.')) || 0 : String(value ?? '')
   model.value = { field, [nextOp]: v } as ConditionLeaf
 }
 
@@ -45,7 +50,7 @@ const fieldModel = computed({
 })
 const opModel = computed({ get: () => op.value as string, set: (o: string) => set(leaf.value!.field, o as Op) })
 const valueModel = computed({
-  get: () => { const v = leaf.value?.[op.value]; return v === undefined || v === true && op.value !== 'eq' ? '' : String(v) },
+  get: () => { const v = leaf.value?.[op.value]; return v === undefined || (v === true && op.value !== 'eq') ? '' : String(v) },
   set: (v: string) => set(leaf.value!.field, op.value, def.value?.type === 'boolean' ? v === 'true' : v),
 })
 const picked = (value: string) => computed({

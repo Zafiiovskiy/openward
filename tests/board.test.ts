@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { migrate, openDb, type Db } from '../server/db/client'
 import { seedDemo } from '../server/db/seed'
-import { bedState, getBoard } from '../server/services/board'
+import { getBoard } from '../server/services/board'
+import { bedState } from '../shared/utils/beds'
 
 let db: Db
 beforeEach(async () => {
@@ -14,6 +15,7 @@ describe('bedState', () => {
     expect(bedState({ inUse: false, look: 'occupied' })).toBe('closed')
     expect(bedState({ inUse: true, look: null })).toBe('free')
     expect(bedState({ inUse: true, look: 'isolation' })).toBe('isolation')
+    expect(bedState({ inUse: true, occupied: true, look: null })).toBe('occupied')
     expect(bedState({ inUse: true, look: 'leaving' })).toBe('leaving')
   })
 })

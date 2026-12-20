@@ -8,8 +8,12 @@ import type { BedPlace, FloorPlan, RoomShape } from './ward'
  */
 export type BedState = 'occupied' | 'isolation' | 'leaving' | 'free' | 'closed'
 
-export type RoomKind = 'ward_room' | 'box'
+/** A room for the ward's patients, or an isolation box. */
+export const ROOM_KINDS = ['ward_room', 'box'] as const
+/** A ward room or an isolation box. */
+export type RoomKind = (typeof ROOM_KINDS)[number]
 
+/** The patient in a bed, as the board names them. */
 export interface BoardPatient {
   id: PatientId
   shortName: string
@@ -17,6 +21,7 @@ export interface BoardPatient {
   historyNo: string
 }
 
+/** A bed on the board: how it is drawn, and the stay on it. */
 export interface BoardBed {
   id: BedId
   number: number
@@ -28,6 +33,7 @@ export interface BoardBed {
   place: BedPlace | null
 }
 
+/** A room on the board: `taken` counts beds with a patient, `open` beds in use (not closed). */
 export interface BoardRoom {
   id: RoomId
   name: string
@@ -38,6 +44,7 @@ export interface BoardRoom {
   open: number
 }
 
+/** The bed board: every room with its beds; `taken` and `open` add up the rooms'. */
 export interface Board {
   ward: { id: WardId; name: string; floorPlan: FloorPlan | null }
   rooms: BoardRoom[]

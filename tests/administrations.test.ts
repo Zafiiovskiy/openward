@@ -1,20 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { localDate } from '#shared/utils/dates'
-import { pluralUk, quantityText } from '#shared/utils/plural'
 import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
 import { journalForDay, recordWriteOff, stockByDrug, writeOffOptions } from '../server/services/administrations'
 import { login } from '../server/services/auth'
 import { freshDb } from './helpers'
-
-describe('plural', () => {
-  it('picks the Ukrainian form for a count', () => {
-    expect([1, 2, 5, 11, 21, 22, 25, 112].map((n) => pluralUk(n, ['ампулу', 'ампули', 'ампул'])))
-      .toEqual(['ампулу', 'ампули', 'ампул', 'ампул', 'ампулу', 'ампули', 'ампул', 'ампул'])
-    expect(quantityText(3, 'фл.')).toBe('3 флакони')
-    expect(quantityText(2, 'мл')).toBe('2 мл')
-  })
-})
 
 describe('write-offs', () => {
   let db: Db

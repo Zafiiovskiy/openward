@@ -1,6 +1,7 @@
 import { newId, type DrugId, type UserId } from '#shared/ids'
 import type { Role } from '#shared/permissions'
 import type { RoomKind } from '#shared/types/board'
+import { daysAgoAt, MINUTE_MS } from '#shared/utils/dates'
 import type { Db } from './client'
 import { recordWriteOff } from '../services/administrations'
 import { SYSTEM } from '../services/audit'
@@ -53,16 +54,15 @@ const PATIENTS: [string, string, string, string, number, number, number, string,
   ['Гнатюк', 'Ярослава', 'Петрівна', '2010-02-11', 2, 5, 3, 'other', 46, 158],
 ]
 
+/**
+ * Fills an empty database with the clinic demo (`NUXT_DEMO=clinic`), through the same services as the app.
+ * @param passwords the people's shared password and the administrator's, from the environment
+ * @param headOfWard the head of the ward's name, from the environment; an invented one otherwise
+ */
 export async function seedClinicDemo(db: Db, passwords: { people: string; admin: string }, now = new Date(), headOfWard = 'Гончар Віра Степанівна'): Promise<void> {
-  const daysAgo = (days: number, hour = 9, minute = 0) => {
-    const d = new Date(now)
-    d.setDate(d.getDate() - days)
-    d.setHours(hour, minute, 0, 0)
-    return d
-  }
+  const daysAgo = (days: number, hour = 9, minute = 0) => daysAgoAt(now, days, hour, minute)
   const at = now.toISOString()
 
-  // People: the head of the ward, a head nurse, and an administrator (for whoever runs the demo).
   const shared = await hashSecret(passwords.people)
   const person = async (name: string, login: string, role: Role, pin: string | null, password = shared) => {
     const id: UserId = newId('user')
@@ -77,7 +77,6 @@ export async function seedClinicDemo(db: Db, passwords: { people: string; admin:
   const head = await person('Коваль Наталія Іванівна', 'starsha', 'head_nurse', '1111')
   const doctor = await person(headOfWard, 'zaviduvach', 'head_of_ward', '2222')
 
-  // The ward: a children's oncology template, six rooms along a corridor.
   await db.insertInto('wards').values({ id: newId('ward'), name: 'Відділення', floor_plan: null, fields: '{}' }).execute()
   await renameWard(db, admin, 'Відділення дитячої онкогематології, 5 поверх', null)
   await applyTemplate(db, SYSTEM, 'peds_onco')
@@ -103,7 +102,6 @@ export async function seedClinicDemo(db: Db, passwords: { people: string; admin:
     }
   }
 
-  // Patients in their beds, admitted on earlier days.
   const stays: string[] = []
   for (const [i, [lastName, firstName, patronymic, birthDate, days, room, bed, diagnosis, weight, height]] of PATIENTS.entries()) {
     const leukemia = diagnosis === 'all' || diagnosis === 'aml'
@@ -130,6 +128,6 @@ export async function seedClinicDemo(db: Db, passwords: { people: string; admin:
   for (const [days, hour, patient, drug, quantity] of doses) {
     const given = daysAgo(days, hour, 10 + patient * 3)
     if (given > now) continue
-    await recordWriteOff(db, head, { admissionId: stays[patient]!, drugId: drugIds[drug]!, quantity, givenAt: given.toISOString(), pin: '1111' }, new Date(given.getTime() + 5 * 60_000))
+    await recordWriteOff(db, head, { admissionId: stays[patient]!, drugId: drugIds[drug]!, quantity, givenAt: given.toISOString(), pin: '1111' }, new Date(given.getTime() + 5 * MINUTE_MS))
   }
 }

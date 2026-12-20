@@ -1,25 +1,22 @@
 import { strToU8, zipSync } from 'fflate'
 import type { ReportResult } from '#shared/types/reports'
-import { intlLocale, t } from '#shared/i18n'
-import { formatDay, formatPeriod } from '#shared/utils/dates'
+import { t } from '#shared/i18n'
+import { formatDateTime, formatDay, formatPeriod } from '#shared/utils/dates'
+
+const esc = (s: string) => s.replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]!)
+const colName = (i: number) => { let n = i + 1, s = ''; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26) } return s }
 
 /**
  * A minimal .xlsx (Office Open XML) with one sheet: title, period, a bold header and the rows.
  * Numbers stay numbers so sums work in Excel; dates are written as text in the reader's order
  * (19.12.2026 in Ukrainian, 19/12/2026 in English), and every word is in the reader's language.
  */
-const esc = (s: string) => s.replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]!)
-const colName = (i: number) => { let n = i + 1, s = ''; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26) } return s }
-const pad = (n: number) => String(n).padStart(2, '0')
-const sep = () => (intlLocale() === 'en-GB' ? '/' : '.')
-const when = (iso: string) => { const d = new Date(iso); return `${pad(d.getDate())}${sep()}${pad(d.getMonth() + 1)}${sep()}${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}` }
-
 export function reportToXlsx(r: ReportResult): Uint8Array {
   const text = (ref: string, v: string, style = 0) => `<c r="${ref}" t="inlineStr"${style ? ` s="${style}"` : ''}><is><t xml:space="preserve">${esc(v)}</t></is></c>`
   const num = (ref: string, v: number, style = 0) => `<c r="${ref}"${style ? ` s="${style}"` : ''}><v>${v}</v></c>`
   const lines: string[] = []
   lines.push(`<row r="1">${text('A1', r.name, 1)}</row>`)
-  lines.push(`<row r="2">${text('A2', t('reports.excel.info', { period: formatPeriod(r.from, r.to, r.fromTime, r.toTime), rows: t('reports.rows', { count: r.rows.length }), when: when(r.generatedAt) }))}</row>`)
+  lines.push(`<row r="2">${text('A2', t('reports.excel.info', { period: formatPeriod(r.from, r.to, r.fromTime, r.toTime), rows: t('reports.rows', { count: r.rows.length }), when: formatDateTime(r.generatedAt) }))}</row>`)
   lines.push(`<row r="4">${r.columns.map((c, i) => text(`${colName(i)}4`, c.label, 1)).join('')}</row>`)
   r.rows.forEach((row, ri) => {
     const n = ri + 5
@@ -28,7 +25,7 @@ export function reportToXlsx(r: ReportResult): Uint8Array {
       const ref = `${colName(i)}${n}`
       if (v === null || v === undefined) return ''
       if (typeof v === 'number') return num(ref, v)
-      if (c.kind === 'datetime') return text(ref, when(v))
+      if (c.kind === 'datetime') return text(ref, formatDateTime(v))
       if (c.kind === 'date') return text(ref, formatDay(v))
       return text(ref, v)
     }).join('')}</row>`)

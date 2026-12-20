@@ -26,6 +26,7 @@ export const PERMISSIONS = [
 ] as const
 export type Permission = (typeof PERMISSIONS)[number]
 
+/** Every role a person can have; each person has exactly one. */
 export const ROLES = ['nurse', 'head_nurse', 'doctor', 'head_of_ward', 'admin'] as const
 export type Role = (typeof ROLES)[number]
 
@@ -71,6 +72,7 @@ export const PERMISSION_LABEL: Record<Permission, MessageKey> = {
 const DOCTOR: Permission[] = ['beds.view', 'patients.view', 'patients.edit', 'patients.move', 'journal.view', 'stock.view', 'reports.run']
 const NURSE: Permission[] = ['beds.view', 'patients.view', 'patients.move', 'administrations.write', 'administrations.prepare', 'journal.view', 'stock.view', 'stock.receive']
 
+/** What each role may do; a person's extras are added by `permissionsFor`. */
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   nurse: NURSE,
   head_nurse: [...NURSE, 'administrations.correct', 'stock.recount', 'patients.edit', 'drugs.manage', 'reports.run'],
@@ -80,6 +82,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   admin: PERMISSIONS,
 }
 
+/** Is it one of `PERMISSIONS`? For values read from the database or a request. */
 export function isPermission(value: unknown): value is Permission {
   return typeof value === 'string' && (PERMISSIONS as readonly string[]).includes(value)
 }
@@ -105,6 +108,10 @@ export const SIGNED_BY_KEY: readonly Permission[] = ['stock.receive', 'stock.rec
 /** Permissions that come only with a role and can't be given as extras: destroying data is for administrators. */
 export const ROLE_ONLY: readonly Permission[] = ['config.delete']
 
+/**
+ * Everything a person may do: their role's permissions plus the extras they were given.
+ * Role-only permissions among the extras are dropped, whatever the database holds.
+ */
 export function permissionsFor(role: Role, extra: readonly Permission[] = []): Permission[] {
   return [...new Set([...ROLE_PERMISSIONS[role], ...extra.filter((p) => !ROLE_ONLY.includes(p))])]
 }

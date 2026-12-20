@@ -2,8 +2,9 @@
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import type { DrugDetail, MovementRow, StockRow } from '#shared/types/stock'
 import { intlLocale } from '#shared/i18n'
-import { localDate } from '#shared/utils/dates'
-import { unitText } from '#shared/utils/plural'
+import { isCorrection } from '#shared/types/stock'
+import { addMonths, formatMonth, formatShortDateTime, localMonth } from '#shared/utils/dates'
+import { shortQuantity, unitText } from '#shared/utils/plural'
 
 definePageMeta({ can: 'stock.view' })
 
@@ -12,8 +13,8 @@ const route = useRoute()
 const auth = useAuth()
 const fieldDefs = useFieldDefs()
 const id = computed(() => String(route.params['id']))
-const month = ref(typeof route.query['month'] === 'string' ? route.query['month'] : localDate().slice(0, 7))
-watch(month, (m) => navigateTo({ query: { month: m === localDate().slice(0, 7) ? undefined : m } }, { replace: true }))
+const month = ref(typeof route.query['month'] === 'string' ? route.query['month'] : localMonth())
+watch(month, (m) => navigateTo({ query: { month: m === localMonth() ? undefined : m } }, { replace: true }))
 // Typed explicitly: on a path built at run time Nuxt serializes branded ids into objects.
 const { data: d, error, refresh } = await useFetch<DrugDetail>(() => `/api/drugs/${id.value}`, { query: { month } })
 useHead({ title: () => d.value?.name ?? t('stock.drug.fallbackTitle') })
@@ -21,20 +22,13 @@ useHead({ title: () => d.value?.name ?? t('stock.drug.fallbackTitle') })
 const receiveOpen = ref(false)
 const adjustOpen = ref(false)
 const editOpen = ref(false)
-const toast = useToast()
 const { confirm } = useConfirm()
-const problem = ref('')
+const { problem, run } = useAction()
 /** Archive asks first and says what stays; the server refuses while any is on the shelf. */
 async function setArchived(archived: boolean) {
   problem.value = ''
   if (archived && !(await confirm({ title: t('stock.archive.title'), text: t('stock.archive.text', { drug: d.value!.name }), confirmLabel: t('stock.archive.action'), danger: true }))) return
-  try {
-    const result = await $fetch<{ message: string }>(`/api/drugs/${id.value}/archive`, { method: 'POST', body: { archived } })
-    toast.success(result.message)
-    await refresh()
-  } catch (e) {
-    problem.value = apiErrors(e)[0]?.message ?? genericError()
-  }
+  if (await run(() => $fetch<{ message: string }>(`/api/drugs/${id.value}/archive`, { method: 'POST', body: { archived } }))) await refresh()
 }
 
 /** "грудень 2026", "December 2026". */
@@ -42,22 +36,18 @@ const monthLabel = computed(() => {
   const [y = 0, m = 1] = month.value.split('-').map(Number)
   return `${new Intl.DateTimeFormat(intlLocale(), { month: 'long' }).format(new Date(y, m - 1, 1))} ${y}`
 })
-const shift = (by: number) => { const [y = 0, m = 1] = month.value.split('-').map(Number); const n = new Date(y, m - 1 + by, 1); month.value = localDate(n).slice(0, 7) }
-const isCurrent = computed(() => month.value >= localDate().slice(0, 7))
+const shift = (by: number) => { month.value = addMonths(month.value, by) }
+const isCurrent = computed(() => month.value >= localMonth())
 
 const STATE = { ok: { label: 'stock.state.ok', tone: 'neutral' }, low: { label: 'stock.state.low', tone: 'marigold' }, out: { label: 'stock.state.out', tone: 'danger' } } as const
 const KIND = { receive: { label: 'stock.kinds.receive', tone: 'ballpoint' }, administer: { label: 'stock.kinds.administer', tone: 'neutral' }, correction: { label: 'stock.kinds.correction', tone: 'marigold' }, adjust: { label: 'stock.kinds.adjust', tone: 'marigold' }, opening: { label: 'stock.kinds.opening', tone: 'ballpoint' } } as const
-const pad = (n: number) => String(n).padStart(2, '0')
-/** Ukrainian writes 19.12, English 19/12. */
-const sep = () => (intlLocale() === 'en-GB' ? '/' : '.')
-const when = (iso: string) => { const at = new Date(iso); return `${pad(at.getDate())}${sep()}${pad(at.getMonth() + 1)} ${pad(at.getHours())}:${pad(at.getMinutes())}` }
-const exp = (ym: string | null) => (ym ? `${ym.slice(5, 7)}${sep()}${ym.slice(0, 4)}` : t('stock.drug.noExpiry'))
+const exp = (ym: string | null) => formatMonth(ym, t('stock.drug.noExpiry'))
 
 /** For the receive dialog, which takes the stock list's rows. */
 const asRow = computed<StockRow[]>(() => (d.value ? [{ id: d.value.id, name: d.value.name, detail: d.value.detail, unit: d.value.unit, stock: d.value.stock, minStock: d.value.minStock, usedWeek: 0, daysLeft: null, nearestExpiry: null, state: d.value.state, active: true }] : []))
 
 const columns = computed(() => defineColumns<MovementRow>([
-  { key: 'when', label: t('stock.drug.columns.when'), width: '110px', value: (m) => when(m.at), sort: (m) => m.at, class: 'whitespace-nowrap tabular-nums' },
+  { key: 'when', label: t('stock.drug.columns.when'), width: '110px', value: (m) => formatShortDateTime(m.at), sort: (m) => m.at, class: 'whitespace-nowrap tabular-nums' },
   { key: 'kind', label: t('stock.drug.columns.kind'), width: '140px', sort: (m) => t(KIND[m.kind].label) },
   { key: 'who', label: t('stock.drug.columns.who'), sort: (m) => m.who },
   { key: 'qty', label: t('stock.drug.columns.quantity'), width: '100px', align: 'right', sort: (m) => m.quantity },
@@ -103,7 +93,7 @@ const summaryItems = computed(() => (d.value
           :columns="columns"
           :rows="d.movements"
           :row-key="(m) => m.id"
-          :row-class="(m) => (m.kind === 'correction' || m.kind === 'adjust' ? 'bg-bp-soft' : m.corrected ? 'text-muted' : undefined)"
+          :row-class="(m) => (isCorrection(m.kind) ? 'bg-bp-soft' : m.corrected ? 'text-muted' : undefined)"
           min-width="820px"
           :empty-text="t('stock.drug.noMovements')"
         >
@@ -125,7 +115,7 @@ const summaryItems = computed(() => (d.value
         <section class="rounded-2xl border border-line px-5 py-4">
           <h2 class="text-[13px] text-muted">{{ t('stock.drug.stock') }}</h2>
           <p class="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span class="text-[32px] leading-10 font-semibold tabular-nums">{{ d.stock }} {{ unitText(d.unit) }}</span>
+            <span class="text-[32px] leading-10 font-semibold tabular-nums">{{ shortQuantity(d.stock, d.unit) }}</span>
             <UiBadge :tone="STATE[d.state].tone">{{ t(STATE[d.state].label) }}</UiBadge>
           </p>
           <p class="text-[15px] text-muted">{{ t('stock.drug.minimum', { stock: d.minStock, unit: unitText(d.unit) }) }}</p>
@@ -140,7 +130,7 @@ const summaryItems = computed(() => (d.value
           <ul v-else class="mt-2 flex flex-col divide-y divide-line">
             <li v-for="b in d.batches" :key="`${b.batch}-${b.expiresOn}`" class="flex items-center gap-3 py-2">
               <span class="flex min-w-0 flex-1 flex-col"><span class="truncate font-medium">{{ b.batch ?? t('stock.drug.noBatch') }}</span><span class="text-[13px] text-muted">{{ b.expiresOn ? t('stock.drug.until', { date: exp(b.expiresOn) }) : exp(null) }}</span></span>
-              <span class="shrink-0 font-semibold tabular-nums">{{ b.left }} {{ unitText(d.unit) }}</span>
+              <span class="shrink-0 font-semibold tabular-nums">{{ shortQuantity(b.left, d.unit) }}</span>
             </li>
           </ul>
           <p class="mt-2 text-[13px] leading-[18px] text-muted">{{ t('stock.drug.firstExpiryFirst') }}</p>

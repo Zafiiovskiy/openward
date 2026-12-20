@@ -1,17 +1,22 @@
 import { hasMessage, t, type MessageKey } from '#shared/i18n'
-import type { AuditKind } from '#shared/schemas/audit'
+import type { AuditKind, AuditObject } from '#shared/schemas/audit'
+import type { CurrentUser } from '#shared/types/auth'
+import { drugPath, patientPath } from '#shared/routes'
 import type { AuditRow } from '#shared/types/audit'
+import { dayRange } from '#shared/utils/dates'
 import { fullName } from '#shared/utils/names'
 import type { Db } from '../db/client'
 import { currentContext } from './context'
+import { AppError } from './errors'
 import { publish } from './events'
 
 /** Who is acting: a signed-in person, or `system` for setup and seeding. */
 export interface Actor { id: string }
+/** The actor for setup, seeding and templates applied by OpenWard itself; the log shows it as OpenWard. */
 export const SYSTEM: Actor = { id: 'system' }
 
 /** Who did what to which record. Written for every sign-in and every change, by people and by keys. */
-export async function audit(db: Db, entry: { userId: string | null; action: string; object: string; objectId: string; data?: Record<string, unknown> }) {
+export async function audit(db: Db, entry: { userId: string | null; action: string; object: AuditObject; objectId: string; data?: Record<string, unknown> }) {
   await db.insertInto('audit_log').values({
     at: new Date().toISOString(),
     user_id: entry.userId as never,
@@ -24,12 +29,12 @@ export async function audit(db: Db, entry: { userId: string | null; action: stri
   publish({ object: entry.object, action: entry.action })
 }
 
-const KIND_OF: Record<string, AuditKind> = {
+const KIND_OF: Partial<Record<AuditObject, AuditKind>> = {
   patient: 'patients', administration: 'patients',
   drug: 'stock',
   user: 'people', invite: 'people', api_key: 'people', station: 'people',
 }
-const kindOf = (object: string): AuditKind => KIND_OF[object] ?? 'settings'
+const kindOf = (object: string): AuditKind => KIND_OF[object as AuditObject] ?? 'settings'
 
 /**
  * An action in the words a nurse or a manager would use (`admin.audit.actions.<object>.<action>`),
@@ -63,9 +68,9 @@ async function targets(db: Db, rows: { object: string; object_id: string }[]) {
     q(ids('api_key'), (l) => db.selectFrom('api_keys').select(['id', 'name']).where('id', 'in', l as never[]).execute()),
     q(ids('station'), (l) => db.selectFrom('stations').select(['id', 'name']).where('id', 'in', l as never[]).execute()),
   ])
-  for (const p of patients) put('patient', p.id, fullName(p.last_name, p.first_name), `/patients/${p.id}`)
-  for (const a of doses) put('administration', a.id, `${a.drug}, ${fullName(a.last_name, a.first_name)}`, `/patients/${a.patientId}`)
-  for (const d of drugs) put('drug', d.id, d.name, `/stock/${d.id}`)
+  for (const p of patients) put('patient', p.id, fullName(p.last_name, p.first_name), patientPath(p.id))
+  for (const a of doses) put('administration', a.id, `${a.drug}, ${fullName(a.last_name, a.first_name)}`, patientPath(a.patientId))
+  for (const d of drugs) put('drug', d.id, d.name, drugPath(d.id))
   for (const u of users) put('user', u.id, u.name)
   for (const r of rooms) put('room', r.id, r.name)
   for (const b of beds) put('bed', b.id, t('admin.audit.bed', { room: b.room, number: b.number }))
@@ -77,14 +82,18 @@ async function targets(db: Db, rows: { object: string; object_id: string }[]) {
   return out
 }
 
-const dayStart = (day: string) => new Date(`${day}T00:00:00`).toISOString()
-const dayEnd = (day: string) => { const d = new Date(`${day}T00:00:00`); d.setDate(d.getDate() + 1); return d.toISOString() }
-
-/** One day of the Журнал дій, newest first: who did what, in words, with the record's name and page. */
-export async function listAudit(db: Db, query: { date: string; userId?: string | undefined; kind?: AuditKind | undefined }): Promise<AuditRow[]> {
+/**
+ * One day of the Журнал дій, newest first: who did what, in words, with the record's name and page.
+ * The log names patients, so a key without the patient-data mark is refused.
+ * @param viewer who is reading it
+ * @throws AppError 403 `patient_data` for a key without patient data
+ */
+export async function listAudit(db: Db, viewer: Pick<CurrentUser, 'via'>, query: { date: string; userId?: string | undefined; kind?: AuditKind | undefined }): Promise<AuditRow[]> {
+  if (viewer.via && !viewer.via.patientData) throw new AppError(403, 'patient_data', t('admin.audit.needsPatientData'))
+  const [from, to] = dayRange(query.date)
   let q = db.selectFrom('audit_log').leftJoin('users', 'users.id', 'audit_log.user_id')
     .select(['audit_log.id', 'audit_log.at', 'audit_log.user_id', 'audit_log.action', 'audit_log.object', 'audit_log.object_id', 'audit_log.data', 'users.name as who'])
-    .where('audit_log.at', '>=', dayStart(query.date)).where('audit_log.at', '<', dayEnd(query.date))
+    .where('audit_log.at', '>=', from).where('audit_log.at', '<', to)
   if (query.userId) q = q.where('audit_log.user_id', '=', query.userId as never)
   const rows = (await q.orderBy('audit_log.at', 'desc').orderBy('audit_log.id', 'desc').limit(5000).execute())
     .filter((r) => !query.kind || kindOf(r.object) === query.kind)
@@ -94,7 +103,7 @@ export async function listAudit(db: Db, query: { date: string; userId?: string |
     // A sign-in or a PIN change is about the person who did it: no need to name them twice.
     const target = r.object === 'user' && r.object_id === r.user_id ? undefined : named.get(`${r.object}:${r.object_id}`)
     return {
-      id: r.id, at: r.at, userId: r.user_id, who: r.who ?? (r.user_id === 'system' ? 'OpenWard' : null),
+      id: r.id, at: r.at, userId: r.user_id, who: r.who ?? (r.user_id === SYSTEM.id ? 'OpenWard' : null),
       viaKey: typeof data['viaKeyName'] === 'string' ? data['viaKeyName'] : null,
       kind: kindOf(r.object), object: r.object, objectId: r.object_id, action: r.action,
       text: actionText(r.object, r.action, r.object_id),

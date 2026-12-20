@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
+import { updateAccount } from '../server/services/accounts'
 import { login } from '../server/services/auth'
 import { requestContext } from '../server/services/context'
 import { createKey, listKeys, revokeKey, userForKey } from '../server/services/keys'
@@ -50,5 +51,22 @@ describe('API keys', () => {
     const entry = await db.selectFrom('audit_log').select(['user_id', 'data']).where('object', '=', 'room').orderBy('id', 'desc').executeTakeFirstOrThrow()
     expect(entry.user_id).toBe(admin.id)
     expect(JSON.parse(entry.data)).toMatchObject({ viaKeyName: 'Агент' })
+  })
+
+  it('stops at its expiry and when its person is disabled, and loses what its person loses', async () => {
+    const { token } = await createKey(db, nurse, { name: 'Склад', permissions: ['stock.view', 'stock.receive'], patientData: false, expiresInDays: 30 })
+    expect(await userForKey(db, token, new Date(Date.now() + 31 * 86_400_000))).toBeNull()
+
+    const extra = await createKey(db, admin, { name: 'Звіти', permissions: ['reports.run'], patientData: true, expiresInDays: null })
+    await updateAccount(db, admin, nurse.id, { extraPermissions: ['reports.run'] })
+    nurse = (await login(db, { login: 'petrenko.o', password: DEMO_PASSWORD }, null)).user
+    const own = await createKey(db, nurse, { name: 'Звіти медсестри', permissions: ['reports.run'], patientData: true, expiresInDays: null })
+    expect((await userForKey(db, own.token))!.permissions).toEqual(['reports.run'])
+    await updateAccount(db, admin, nurse.id, { extraPermissions: [] })
+    expect((await userForKey(db, own.token))!.permissions).toEqual([])
+
+    await updateAccount(db, admin, nurse.id, { active: false })
+    expect(await userForKey(db, token)).toBeNull()
+    expect(await userForKey(db, extra.token)).not.toBeNull()
   })
 })

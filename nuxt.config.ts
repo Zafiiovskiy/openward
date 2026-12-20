@@ -1,3 +1,4 @@
+import { HOME_PATH } from './shared/routes'
 import tailwindcss from '@tailwindcss/vite'
 
 const strict = {
@@ -9,19 +10,23 @@ const strict = {
 }
 
 export default defineNuxtConfig({
-  compatibilityDate: '2026-12-01',
+  modules: ['@nuxt/eslint'],
   // Internal tool behind a login: no server rendering, the server only serves the app and the API.
   ssr: false,
   devtools: { enabled: false },
-  modules: ['@nuxt/eslint'],
-  css: ['~/assets/css/main.css'],
-  vite: { plugins: [tailwindcss()] },
-  typescript: { strict: true, tsConfig: { compilerOptions: strict } },
-  nitro: {
-    preset: 'node-server',
-    typescript: { tsConfig: { compilerOptions: strict } },
+  app: {
+    // A new page fades up inside the page card; signing in and out swaps the whole frame the
+    // same way. The styles (.page-*, .layout-*) are in main.css.
+    pageTransition: { name: 'page' },
+    layoutTransition: { name: 'layout', mode: 'out-in' },
+    head: {
+      title: 'OpenWard',
+      htmlAttrs: { lang: 'uk' },
+      meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }],
+      link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
+    },
   },
-  routeRules: { '/': { redirect: '/beds' } },
+  css: ['~/assets/css/main.css'],
   runtimeConfig: {
     // NUXT_DATA_DIR: where the SQLite database lives. /data in the container.
     dataDir: './.data',
@@ -42,16 +47,18 @@ export default defineNuxtConfig({
       demoNotice: '',
     },
   },
-  app: {
-    // A new page fades up inside the page card; signing in and out swaps the whole frame the
-    // same way. The styles (.page-*, .layout-*) are in main.css.
-    pageTransition: { name: 'page' },
-    layoutTransition: { name: 'layout', mode: 'out-in' },
-    head: {
-      title: 'OpenWard',
-      htmlAttrs: { lang: 'uk' },
-      meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }],
-      link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
+  routeRules: { '/': { redirect: HOME_PATH } },
+  compatibilityDate: '2026-12-01',
+  nitro: {
+    preset: 'node-server',
+    typescript: { tsConfig: { compilerOptions: strict } },
+  },
+  vite: { plugins: [tailwindcss()] },
+  typescript: { strict: true, tsConfig: { compilerOptions: strict } },
+  // One formatting for every file: `npm run lint:fix` rewrites it.
+  eslint: {
+    config: {
+      stylistic: { indent: 2, quotes: 'single', semi: false, commaDangle: 'always-multiline', braceStyle: '1tbs', arrowParens: true },
     },
   },
 })

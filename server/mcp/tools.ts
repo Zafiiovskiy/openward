@@ -1,24 +1,22 @@
 import { z } from 'zod'
 import type { Permission } from '#shared/permissions'
 import type { CurrentUser } from '#shared/types/auth'
-import { formatValue } from '#shared/fields/engine'
-import { FIELD_OBJECTS, type FieldDef, type FieldObject, type FieldValues } from '#shared/fields/types'
+import { FIELD_OBJECTS } from '#shared/fields/types'
 import { createFieldInput, fieldOrderInput, fieldPatch, statusInput, statusPatch } from '#shared/schemas/fields'
-import { discardDraftsInput, prepareInput } from '#shared/schemas/administrations'
+import { discardDraftsInput, journalQuery, prepareInput } from '#shared/schemas/administrations'
 import { admitInput, changeStatusInput, patientsQuery, transferInput, updatePatientInput, updateStayInput } from '#shared/schemas/patients'
 import { reportPatch, runReportInput, saveReportInput } from '#shared/schemas/reports'
 import { auditQuery } from '#shared/schemas/audit'
 import { addStaffInput } from '#shared/schemas/auth'
 import { securityInput } from '#shared/schemas/settings'
 import { localizationInput, preferencesInput } from '#shared/schemas/preferences'
-import { deliveryInput, drugInput, drugPatch, openingInput, recountInput } from '#shared/schemas/stock'
+import { deliveryInput, drugInput, drugPatch, drugQuery, openingInput, recountInput } from '#shared/schemas/stock'
 import { addBedsInput, archiveInput, createRoomInput, layoutInput, orderInput, roomPatch, wardInput } from '#shared/schemas/ward'
 import type { Db } from '../db/client'
 import { addStaff, listStaff } from '../services/accounts'
 import { listStations, revokeStation } from '../services/stations'
 import { discardDrafts, journalForDay, listDrafts, listSigners, prepareWriteOffs } from '../services/administrations'
 import { listAudit } from '../services/audit'
-import { AppError } from '../services/errors'
 import { getBoard } from '../services/board'
 import { createField, fieldUsage, listFieldDefs, reorderFields, setFieldArchived, updateField } from '../services/fields'
 import { admit, changeStatus, findPatients, freeBeds, getPatient, listPatients, transfer, updatePatient, updateStay } from '../services/patients'
@@ -28,9 +26,9 @@ import { securityOverview, setSecurity } from '../services/settings'
 import { getLocalization, localeInfo, setLocalization, setPreferences } from '../services/preferences'
 import { createDrug, findDrugs, getDrug, listStock, receiveDelivery, recount, setDrugArchived, setOpeningStock, updateDrug } from '../services/stock'
 import { applyTemplate, templateDetail, TEMPLATES } from '../services/templates'
-import { addBeds, createRoom, getWard, renameWard, wardInfo, reorderRooms, saveLayout, setBedArchived, setBedInUse, setRoomArchived, suggestLayout, updateRoom } from '../services/ward'
+import { addBeds, createRoom, getWard, renameWard, reorderRooms, saveLayout, setBedArchived, setBedInUse, setRoomArchived, suggestLayout, updateRoom } from '../services/ward'
 
-/**
+/*
  * OpenWard's MCP tools: the same services, schemas and permissions as the REST API, so an
  * agent can set a ward up from nothing and work with its data exactly as far as its key allows.
  * Not here, on purpose: signing doses given to patients and correcting them (the nurse who gave
@@ -38,38 +36,27 @@ import { addBeds, createRoom, getWard, renameWard, wardInfo, reorderRooms, saveL
  * in the app. Deliveries and counts can come from a key that was given stock.receive or
  * stock.recount: signed by the key, never by a PIN passed through it. Staff can be added, but without passwords: an administrator gives those out.
  */
+
+/** One MCP tool: its name and words for the agent, the permission it needs, its input schema and the service call. */
 export interface Tool {
   name: string
   title: string
   description: string
   can?: Permission
   input: z.ZodType
-  /** Only reads; changes nothing. */
+  /** Announced to clients as read-only and idempotent. */
   readOnly?: boolean
   run: (ctx: { db: Db; user: CurrentUser }, args: never) => Promise<unknown>
 }
 
 const id = z.object({ id: z.string().describe('The record’s id, e.g. pat_…, rom_…, bed_…') })
 const none = z.object({})
-/**
- * Field values as people read them ("ALL IC-BFM 2009", "24 кг", "10 років"), next to the raw
- * values (option keys, numbers): an agent reporting to a nurse shouldn't have to decode them.
- * Computed fields (age, body surface) appear here only; archived fields don't (their values stay in the raw ones).
- */
-function readable(defs: FieldDef[], object: FieldObject, values: FieldValues): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (const d of defs.filter((x) => x.object === object && !x.archived)) {
-    const text = formatValue(d, values)
-    if (text !== '—') out[d.key] = text
-  }
-  return out
-}
-
 const tool = <S extends z.ZodType>(t: Omit<Tool, 'input' | 'run'> & { input: S; run: (ctx: { db: Db; user: CurrentUser }, args: z.output<S>) => Promise<unknown> }): Tool => t as unknown as Tool
 
+/** Every tool, in the order tools/list gives them; `allowed` filters them by the key's permissions. */
 export const TOOLS: Tool[] = [
   /* ---- the ward ---- */
-  tool({ name: 'get_ward', title: 'Ward setup', can: 'settings.manage', readOnly: true, input: none, description: 'The ward and hospital names, rooms and beds with their floor-plan geometry (centimetres), archived ones included.', run: async ({ db }) => ({ ...(await getWard(db)), hospital: (await wardInfo(db)).hospital }) }),
+  tool({ name: 'get_ward', title: 'Ward setup', can: 'settings.manage', readOnly: true, input: none, description: 'The ward and hospital names, rooms and beds with their floor-plan geometry (centimetres), archived ones included.', run: ({ db }) => getWard(db) }),
   tool({ name: 'get_board', title: 'Bed board', can: 'beds.view', readOnly: true, input: none, description: 'Every room and bed now: who lies where, the stay status, free and closed beds.', run: ({ db }) => getBoard(db) }),
   tool({ name: 'list_free_beds', title: 'Free beds', can: 'patients.move', readOnly: true, input: none, description: 'Beds a patient can be admitted or transferred to now.', run: ({ db }) => freeBeds(db) }),
   tool({ name: 'rename_ward', title: 'Rename the ward', can: 'settings.manage', input: wardInput, description: 'Set the ward\'s name and the hospital\'s name (printed on the journal).', run: ({ db, user }, a) => renameWard(db, user, a.name, a.hospital) }),
@@ -97,10 +84,7 @@ export const TOOLS: Tool[] = [
   tool({
     name: 'list_audit', title: 'Who did what', can: 'settings.manage', readOnly: true, input: auditQuery,
     description: 'One day (date YYYY-MM-DD) of the action log, newest first: who, what in words, which record, via which key. Filter by userId or kind (patients, stock, settings, people). Names patients, so the key needs patient data.',
-    run: ({ db, user }, a) => {
-      if (user.via && !user.via.patientData) throw new AppError(403, 'patient_data', 'The action log names patients: this key is not allowed patient data.')
-      return listAudit(db, a)
-    },
+    run: ({ db, user }, a) => listAudit(db, user, a),
   }),
 
   /* ---- fields, statuses, templates ---- */
@@ -120,16 +104,8 @@ export const TOOLS: Tool[] = [
   tool({ name: 'apply_template', title: 'Apply a template', can: 'fields.manage', input: z.object({ template: z.string(), dryRun: z.boolean().optional() }), description: 'Add a template’s missing fields and statuses (matched by key; safe to apply twice). It may also add the new statuses to existing statuses’ next. With dryRun: true it only says what it would add and change.', run: ({ db, user }, a) => applyTemplate(db, user, a.template, { dryRun: a.dryRun }) }),
 
   /* ---- patients and stays ---- */
-  tool({ name: 'list_patients', title: 'Patients', can: 'patients.view', readOnly: true, input: patientsQuery, description: 'Patients on the ward (status "in"), discharged ("out") or all, with their field values: raw (fields, stayFields) and as people read them (fieldsText, stayFieldsText), computed ones like age included.', run: async ({ db }, a) => {
-      const defs = await listFieldDefs(db)
-      return (await listPatients(db, a.status)).map((p) => ({ ...p, fieldsText: readable(defs, 'patient', p.fields), stayFieldsText: readable(defs, 'admission', p.stayFields) }))
-    },
-  }),
-  tool({ name: 'get_patient', title: 'A patient', can: 'patients.view', readOnly: true, input: id, description: 'One patient: details, fields, current or last stay, its history, recent doses, changes.', run: async ({ db }, a) => {
-      const [p, defs] = await Promise.all([getPatient(db, a.id), listFieldDefs(db)])
-      return { ...p, fieldsText: readable(defs, 'patient', p.fields), ...(p.stay ? { stay: { ...p.stay, fieldsText: readable(defs, 'admission', p.stay.fields) } } : {}) }
-    },
-  }),
+  tool({ name: 'list_patients', title: 'Patients', can: 'patients.view', readOnly: true, input: patientsQuery, description: 'Patients on the ward (status "in"), discharged ("out") or all, with their field values: raw (fields, stayFields) and as people read them (fieldsText, stayFieldsText), computed ones like age included.', run: ({ db }, a) => listPatients(db, a.status) }),
+  tool({ name: 'get_patient', title: 'A patient', can: 'patients.view', readOnly: true, input: id, description: 'One patient: details, fields, current or last stay, its history, recent doses, changes.', run: ({ db }, a) => getPatient(db, a.id) }),
   tool({ name: 'find_patients', title: 'Find a patient', can: 'patients.view', readOnly: true, input: z.object({ query: z.string().trim().min(1) }), description: 'The patients a name, history number or bed means, best first, as a nurse says them: in any grammatical case and either order («Павленку Назару», «Аліна Шевчук»), half typed or with a typo, «1494», «501-2». Each with score, and when on the ward its admissionId (the stay, for write-offs, transfers and status changes), bed and status; those who left come too (readmit them by history number). Several close results: ask which.', run: ({ db }, a) => findPatients(db, a.query) }),
   tool({ name: 'admit_patient', title: 'Admit a patient', can: 'patients.move', input: admitInput, description: 'Admit to a free bed in the starting status. fields: patient fields; stayFields: admission fields (see list_fields), by key, choices by option value. A key no field has is refused; a value for a field that is hidden by its condition, archived or computed is not stored and comes back in ignored. A known history number re-admits that patient. admittedAt (ISO time, optional): when a patient already on the ward came, while setting up.', run: ({ db, user }, a) => admit(db, user, a) }),
   tool({ name: 'transfer_patient', title: 'Transfer a patient', can: 'patients.move', input: z.object({ admissionId: z.string() }).extend(transferInput.shape), description: 'Move a stay to another bed. A taken bed is refused, naming who is there; swap: true changes the two stays\' places in one step (one transfer each in their history). Returns the stay and its bed (and the other\'s, swapped), and warnings, e.g. a patient in isolation now sharing a room.', run: ({ db, user }, a) => transfer(db, user, a.admissionId, a.bedId, new Date(), { swap: a.swap }) }),
@@ -138,17 +114,13 @@ export const TOOLS: Tool[] = [
   tool({ name: 'update_stay', title: 'Change a stay', can: 'patients.edit', input: z.object({ admissionId: z.string() }).extend(updateStayInput.shape), description: 'Change some of an open stay’s fields: send only what changes. Returns the fields as saved and ignored values, as update_patient.', run: ({ db, user }, a) => updateStay(db, user, a.admissionId, { fields: a.fields }) }),
 
   /* ---- journal, stock, reports ---- */
-  tool({ name: 'get_journal', title: 'Write-off journal', can: 'journal.view', readOnly: true, input: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }), description: 'The write-off journal for one day, corrections included.', run: ({ db }, a) => journalForDay(db, a.date) }),
+  tool({ name: 'get_journal', title: 'Write-off journal', can: 'journal.view', readOnly: true, input: journalQuery, description: 'The write-off journal for one day, corrections included.', run: ({ db }, a) => journalForDay(db, a.date) }),
   tool({ name: 'prepare_writeoffs', title: 'Prepare write-offs to sign', can: 'administrations.prepare', input: prepareInput, description: 'Write down doses already given (a list a nurse dictates or photographs) for the nurse who gave them to sign with their PIN in the app («На підпис»); only then are they journal lines. lines: { admissionId (the stay, from get_board or list_patients), drugId (find_drugs), quantity in the drug\'s unit, givenAt (ISO time, within the last 72 hours), givenBy (the nurse\'s id, from list_signers, when the list names them: only they can sign it; left out, whoever signs it gave it), note }. Each line is checked as a journal line would be, and a dose already waiting or already in the journal (same stay, drug, quantity and minute) is refused. All lines or none. Returns the drafts in the order of the lines.', run: ({ db, user }, a) => prepareWriteOffs(db, user, a) }),
   tool({ name: 'list_signers', title: 'Who signs write-offs', can: 'administrations.prepare', readOnly: true, input: none, description: 'The people who can sign write-offs (id, name, role): a prepared write-off names the nurse who gave the dose by this id (givenBy).', run: ({ db }) => listSigners(db) }),
   tool({ name: 'list_writeoff_drafts', title: 'Write-offs to sign', can: 'journal.view', readOnly: true, input: none, description: 'Write-offs waiting to be signed, oldest dose first: patient, bed, drug, quantity, when given, who gave it, who prepared them; stale ones (past 72 hours, or the stay ended) can only be discarded.', run: ({ db }) => listDrafts(db) }),
   tool({ name: 'discard_writeoff_drafts', title: 'Discard prepared write-offs', can: 'administrations.prepare', input: discardDraftsInput, description: 'Discard prepared write-offs that were wrong (ids from list_writeoff_drafts); nothing reaches the journal.', run: ({ db, user }, a) => discardDrafts(db, user, a) }),
   tool({ name: 'list_stock', title: 'Stock', can: 'stock.view', readOnly: true, input: none, description: 'Every active drug: stock, minimum, week’s use, days left, nearest expiry.', run: ({ db }) => listStock(db) }),
-  tool({ name: 'get_drug', title: 'A drug', can: 'stock.view', readOnly: true, input: id.extend({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() }), description: 'One drug: stock, batches on the shelf, a month’s movements, its fields raw (fields) and as people read them (fieldsText).', run: async ({ db }, a) => {
-      const [d, defs] = await Promise.all([getDrug(db, a.id, a.month), listFieldDefs(db, 'drug')])
-      return { ...d, fieldsText: readable(defs, 'drug', d.fields) }
-    },
-  }),
+  tool({ name: 'get_drug', title: 'A drug', can: 'stock.view', readOnly: true, input: id.extend(drugQuery.shape), description: 'One drug: stock, batches on the shelf, a month’s movements, its fields raw (fields) and as people read them (fieldsText).', run: ({ db }, a) => getDrug(db, a.id, a.month) }),
   tool({ name: 'find_drugs', title: 'Find a drug', can: 'stock.view', readOnly: true, input: z.object({ name: z.string().trim().min(1), detail: z.string().optional() }), description: 'Before writing a drug down by name (a delivery note, a count, a new drug), find which of the ward\'s drugs it means: typos, Latin or Cyrillic spelling and units (мл/ml, МО/IU) don\'t matter. Returns candidates best first, each with match: same (that drug: use its id), other_strength (the same name with another strength: a drug of its own, or the same one written fuller: ask), similar (worth a look). An archived drug (active: false) is restored, not added again. No candidates: the ward has no such drug yet. Two «same» drugs of one name differ by strength (detail): pick by the strength written, or ask.', run: ({ db }, a) => findDrugs(db, a) }),
   tool({ name: 'create_drug', title: 'Add a drug', can: 'drugs.manage', input: drugInput, description: 'Add a drug: name, unit (амп., фл., табл., капс., шпр., пак.), minimum stock, drug fields (by key; see list_fields with object drug). Refused (similar_drug, with the drugs it matched) when the ward already has that drug under another spelling; find_drugs first, and send allowSimilar: true only when it really is another drug. Returns its id and any close drugs in similar.', run: ({ db, user }, a) => createDrug(db, user, a) }),
   tool({ name: 'archive_drug', title: 'Archive a drug', can: 'drugs.manage', input: id.extend(archiveInput.shape), description: 'Take a drug off the ward\'s list (archived: true: a drug added by mistake, or no longer used) or bring an archived one back (false: find_drugs shows them with active: false). Refused while any is on the shelf. Its history stays.', run: ({ db, user }, a) => setDrugArchived(db, user, a.id, a.archived) }),
@@ -156,7 +128,7 @@ export const TOOLS: Tool[] = [
   tool({ name: 'recount_stock', title: 'Record a count', can: 'stock.recount', input: recountInput.omit({ pin: true }), description: 'After counting the shelf (an inventory): counts { drugId, actual, reason } for the drugs counted. A count that matches the books is listed as unchanged; the rest are corrected in one go. Signed by this key, like receive_delivery. Returns what changed (from, to) and what matched.', run: ({ db, user }, a) => recount(db, user, a) }),
   tool({ name: 'set_opening_stock', title: 'Opening stock', can: 'drugs.manage', input: openingInput, description: 'What is on the shelf when the ward starts using OpenWard: batches with quantity, expiry month (YYYY-MM) and batch number if known. Only for a drug with nothing recorded yet; afterwards stock changes by deliveries, write-offs and recounts, which nurses sign in the app.', run: ({ db, user }, a) => setOpeningStock(db, user, a) }),
   tool({ name: 'update_drug', title: 'Change a drug', can: 'drugs.manage', input: id.extend(drugPatch.shape), description: 'Change a drug: send only what changes (name, unit, minStock, and of its fields only the keys sent). Returns the drug as saved and any values not stored (ignored).', run: ({ db, user }, { id: drugId, ...a }) => updateDrug(db, user, drugId, a) }),
-  tool({ name: 'report_catalog', title: 'Report columns', can: 'reports.run', readOnly: true, input: none, description: 'What reports can show: sources (administrations: one row per write-off; stock: one row per drug, opening, received, written off, corrections, closing; stays: one row per stay in the period) and their columns: key, label, kind (text, number, date, datetime), summable, and options for choice columns (filter by value, results show the label). Field columns are patient.<field key>, stay.<field key>, drug.<field key>.' , run: ({ db }) => reportCatalog(db) }),
+  tool({ name: 'report_catalog', title: 'Report columns', can: 'reports.run', readOnly: true, input: none, description: 'What reports can show: sources (administrations: one row per write-off; stock: one row per drug, opening, received, written off, corrections, closing; stays: one row per stay in the period) and their columns: key, label, kind (text, number, date, datetime), summable, and options for choice columns (filter by value, results show the label). Field columns are patient.<field key>, stay.<field key>, drug.<field key>.', run: ({ db }) => reportCatalog(db) }),
   tool({ name: 'list_reports', title: 'Saved reports', can: 'reports.run', readOnly: true, input: none, description: 'Built-in (builtin:…, run or copy them) and saved reports (rpt_…) with their definitions.', run: ({ db }) => listReports(db) }),
   tool({ name: 'run_report', title: 'Run a report', can: 'reports.run', readOnly: true, input: runReportInput, description: 'Run a saved report by reportId, or a definition { source, columns, filters, groupBy }, for a period: from/to (YYYY-MM-DD) and, optionally, fromTime/toTime (HH:MM): the period starts on from at fromTime and ends on to at toTime, in the ward’s time zone (one stretch, not a window every day). Filters: { column, op, value } with the operators of field conditions (eq, neq, in, notIn, gt, gte, lt, lte, empty, notEmpty); choices by option value. An unknown column, grouping or filter, or a choice that isn’t an option, is refused. Returns rows (cells: labels for choices, numbers, ISO dates; datetimes are UTC instants, timeZone says the ward’s zone), count, totals of summable columns, and with groupBy one entry per group with its count and totals; rows: false leaves the rows out (for counts and sums). summary says in words what was run.', run: ({ db }, a) => runReport(db, a) }),
   tool({ name: 'create_report', title: 'Save a report', can: 'reports.run', input: saveReportInput, description: 'Save a report definition under a name of its own (names are unique), checked like run_report. To copy a built-in report, save its definition under a new name. Returns its id (rpt_…) and the report.', run: ({ db, user }, a) => saveReport(db, user, a) }),

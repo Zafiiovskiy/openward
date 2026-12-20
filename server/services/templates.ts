@@ -5,7 +5,7 @@ import { t, type MessageKey } from '#shared/i18n'
 import type { z } from 'zod'
 import type { Db } from '../db/client'
 import { audit } from './audit'
-import { AppError } from './errors'
+import { notFound } from './errors'
 import { createField, listFieldDefs } from './fields'
 import { createStatus, listStatuses, updateStatus } from './statuses'
 
@@ -19,7 +19,9 @@ import { createStatus, listStatuses, updateStatus } from './statuses'
  * in English gets English labels, a Ukrainian ward Ukrainian ones. What is created is then the
  * ward's own data and stays as written. Keys never change.
  */
+
 type FieldRulesInput = NonNullable<CreateFieldInput['rules']>
+/** A template's field: like `create_field`'s input, with message keys for its words. */
 export interface TemplateField extends Omit<CreateFieldInput, 'label' | 'help' | 'section' | 'options' | 'rules'> {
   label: MessageKey
   help?: MessageKey
@@ -27,8 +29,10 @@ export interface TemplateField extends Omit<CreateFieldInput, 'label' | 'help' |
   options?: { value: string; label: MessageKey }[]
   rules?: Omit<FieldRulesInput, 'unit'> & { unit?: MessageKey }
 }
+/** A template's status: like `create_status`'s input, with a message key for its label. */
 export type TemplateStatus = Omit<z.input<typeof statusInput>, 'label'> & { label: MessageKey }
 
+/** A ready-made setup for one kind of ward. */
 export interface ClinicTemplate {
   key: string
   name: MessageKey
@@ -82,6 +86,7 @@ const BASE_STATUSES: TemplateStatus[] = [
 
 const ACUTE_LEUKEMIA = { field: 'diagnosis', in: ['all', 'aml'] }
 
+/** The templates on offer, at first setup and in Settings › Поля. */
 export const TEMPLATES: ClinicTemplate[] = [
   {
     key: 'base',
@@ -134,14 +139,17 @@ export const TEMPLATES: ClinicTemplate[] = [
 
 const findTemplate = (key: string) => {
   const template = TEMPLATES.find((x) => x.key === key)
-  if (!template) throw new AppError(404, 'not_found', t('fields.templates.notFound'), 'template')
+  if (!template) throw notFound({ message: t('fields.templates.notFound'), field: 'template' })
   return localized(template)
 }
 
 /** Every template's key, name and description, in the reader's language. */
 export const templateSummaries = () => TEMPLATES.map((x) => ({ key: x.key, name: t(x.name), description: t(x.description) }))
 
-/** A template in full: every field and status it brings, as an agent or a manager would check before applying. */
+/**
+ * A template in full: every field and status it brings, as an agent or a manager would check before applying.
+ * @throws AppError 404 `not_found` on the `template` field for an unknown key
+ */
 export function templateDetail(key: string) {
   const tpl = findTemplate(key)
   return {
@@ -187,7 +195,11 @@ function describePlan(plan: Awaited<ReturnType<typeof planTemplate>>) {
   }
 }
 
-/** Apply a template: adds what is missing, matched by key; `dryRun` only says what it would do. */
+/**
+ * Apply a template: adds what is missing, matched by key; `dryRun` only says what it would do.
+ * The ward's existing initial status stays initial.
+ * @returns `{ fields, statuses, message }`: how many were added
+ */
 export async function applyTemplate(db: Db, user: Actor, key: string, opts: { dryRun?: boolean } = {}) {
   const plan = await planTemplate(db, key)
   if (opts.dryRun) return describePlan(plan)

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowLeft } from 'lucide-vue-next'
 import type { DialogSize } from '~/utils/dialog'
+import { DEFAULT_PIN_LENGTH } from '#shared/schemas/auth'
 
 /**
  * Anything signed with a PIN (write-off, delivery, recount, correction): the same dialog,
@@ -28,7 +29,7 @@ const { size = 'md', pinError, formError, pending = false } = defineProps<{
 }>()
 const emit = defineEmits<{ next: []; sign: [pin: string] }>()
 const auth = useAuth()
-const length = computed(() => auth.user.value?.pinLength ?? 4)
+const length = computed(() => auth.user.value?.pinLength ?? DEFAULT_PIN_LENGTH)
 const pin = ref('')
 const pinStep = ref<{ focus: () => void }>()
 const formId = useId()

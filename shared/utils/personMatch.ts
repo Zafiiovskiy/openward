@@ -14,6 +14,13 @@ export interface PersonText {
   beds?: string[]
 }
 
+/**
+ * What a patient row offers the matcher: the name, the history number, and the bed's code and label.
+ * @param row a patient list row, or anything shaped like one
+ */
+export const personText = (row: { name: string; historyNo?: string | null; bed?: { code: string; label: string } | null }): PersonText =>
+  ({ name: row.name, historyNo: row.historyNo, beds: row.bed ? [row.bed.code, row.bed.label] : [] })
+
 const norm = (s: string) => s.toLowerCase().normalize('NFKC').replace(/[’'ʼ`]/g, '').replace(/ё/g, 'е')
 
 /** Case endings of Ukrainian names, longest first: «Павленку» and «Павленко» share «павленк». */

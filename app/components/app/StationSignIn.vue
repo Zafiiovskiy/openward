@@ -3,6 +3,8 @@ import { ArrowLeft } from 'lucide-vue-next'
 import { ROLE_LABEL } from '#shared/permissions'
 import type { StationUser } from '#shared/types/auth'
 import type { ThisStation } from '#shared/types/stations'
+import { safeNext } from '#shared/routes'
+import { DEFAULT_PIN_LENGTH } from '#shared/schemas/auth'
 
 /**
  * Signing in at a station (a ward computer made one in Settings › Пости): "Хто працює?", the
@@ -22,7 +24,7 @@ const pin = ref('')
 const error = ref('')
 const pending = ref(false)
 const pinStep = ref<{ focus: () => void }>()
-const length = computed(() => chosen.value?.pinLength ?? 4)
+const length = computed(() => chosen.value?.pinLength ?? DEFAULT_PIN_LENGTH)
 
 async function load() {
   try {
@@ -51,10 +53,9 @@ async function signIn() {
     await $fetch('/api/station/sign-in', { method: 'POST', body: { userId: chosen.value.id, pin: pin.value } })
     await auth.refresh()
     toast.success(t('app.switchUser.done', { name: displayName(auth.user.value?.name ?? chosen.value.name) }))
-    const next = typeof route.query['next'] === 'string' && route.query['next'].startsWith('/') ? route.query['next'] : '/beds'
-    await navigateTo(next)
+    await navigateTo(safeNext(route.query['next']))
   } catch (failure) {
-    error.value = apiErrors(failure)[0]?.message ?? genericError()
+    error.value = firstError(failure)
     pin.value = ''
     nextTick(() => pinStep.value?.focus())
   } finally {

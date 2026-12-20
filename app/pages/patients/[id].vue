@@ -3,7 +3,10 @@ import { formatValue, sections } from '#shared/fields/engine'
 import type { FieldDef } from '#shared/fields/types'
 import type { BoardBed } from '#shared/types/board'
 import type { PatientDetail } from '#shared/types/patients'
+import { bedState } from '#shared/utils/beds'
+import { fullName, shortName } from '#shared/utils/names'
 import type { StayRef } from '~/composables/usePatientActions'
+import { stayDays } from '#shared/utils/dates'
 
 definePageMeta({ can: 'patients.view' })
 
@@ -14,23 +17,21 @@ const { statusItems } = usePatientActions()
 const id = computed(() => String(route.params['id']))
 // Typed explicitly: on a path built at run time Nuxt serializes branded ids into objects.
 const { data: p, error, refresh } = await useFetch<PatientDetail>(() => `/api/patients/${id.value}`)
-useHead({ title: () => (p.value ? `${p.value.lastName} ${p.value.firstName}` : t('ward.patient.title')) })
+useHead({ title: () => (p.value ? fullName(p.value.lastName, p.value.firstName) : t('ward.patient.title')) })
 
 const problem = ref('')
 const onWard = computed(() => Boolean(p.value?.stay && !p.value.stay.dischargedAt))
 /** Surname, first name and, if the clinic records it, the patronymic: the full name lives here. */
-const fullName = computed(() => (p.value ? [p.value.lastName, p.value.firstName, p.value.fields['patronymic']].filter((x) => typeof x === 'string' && x).join(' ') : ''))
-const shortFull = computed(() => (p.value ? `${p.value.lastName} ${p.value.firstName}` : ''))
+const nameWithPatronymic = computed(() => (p.value ? [p.value.lastName, p.value.firstName, p.value.fields['patronymic']].filter((x) => typeof x === 'string' && x).join(' ') : ''))
+const shortFull = computed(() => (p.value ? fullName(p.value.lastName, p.value.firstName) : ''))
 const listFields = (defs: FieldDef[], values: Record<string, unknown>) =>
   defs.filter((d) => d.showInList).map((d) => formatValue(d, values as never)).filter((v) => v !== '—')
 const metaLine = computed(() => (p.value
   ? [t('ward.patient.historyNo', { number: p.value.historyNo }), ...listFields(fieldDefs.of('patient'), p.value.fields), onWard.value && p.value.stay?.bed?.label].filter(Boolean).join(', ')
   : ''))
-const stayDays = computed(() => {
+const daysOnWard = computed(() => {
   const stay = p.value?.stay
-  if (!stay) return null
-  const end = stay.dischargedAt ? Date.parse(stay.dischargedAt) : Date.now()
-  return Math.max(0, Math.floor((end - Date.parse(stay.admittedAt)) / 86_400_000))
+  return stay ? stayDays(stay.admittedAt, stay.dischargedAt) : null
 })
 
 /* ---- actions ---- */
@@ -42,8 +43,8 @@ const boardBed = computed<BoardBed | null>(() => {
   const stay = p.value?.stay
   if (!p.value || !stay?.bed || !onWard.value) return null
   return {
-    id: stay.bed.id, number: stay.bed.number, state: stay.status?.look ?? 'occupied', admissionId: stay.id, status: stay.status, place: null,
-    patient: { id: p.value.id, shortName: `${p.value.lastName} ${p.value.firstName.charAt(0)}.`, fullName: shortFull.value, historyNo: p.value.historyNo },
+    id: stay.bed.id, number: stay.bed.number, state: bedState({ inUse: true, occupied: true, look: stay.status?.look }), admissionId: stay.id, status: stay.status, place: null,
+    patient: { id: p.value.id, shortName: shortName(p.value.lastName, p.value.firstName), fullName: shortFull.value, historyNo: p.value.historyNo },
   }
 })
 const nextStatuses = computed(() => (stayRef.value && p.value?.stay
@@ -73,7 +74,7 @@ const stayItems = computed(() => {
   if (!s) return []
   return [
     { label: t('ward.patient.bed'), value: s.bed?.label },
-    { label: t('ward.patient.admitted'), value: formatDate(s.admittedAt), note: stayDays.value !== null ? t('ward.patient.days', { count: stayDays.value }) : undefined },
+    { label: t('ward.patient.admitted'), value: formatDate(s.admittedAt), note: daysOnWard.value !== null ? t('ward.patient.days', { count: daysOnWard.value }) : undefined },
     ...(s.dischargedAt ? [{ label: t('ward.patient.discharged'), value: formatDate(s.dischargedAt) }] : []),
     { label: t('ward.patient.status'), value: s.status?.label },
   ]
@@ -87,7 +88,7 @@ const saveStay = (body: { fields: Record<string, unknown> }) =>
 </script>
 
 <template>
-  <AppPage :title="fullName || t('ward.patient.title')" :back="{ to: '/patients', label: t('ward.patients.title') }">
+  <AppPage :title="nameWithPatronymic || t('ward.patient.title')" :back="{ to: '/patients', label: t('ward.patients.title') }">
     <template v-if="p" #subtitle>
       <span>{{ metaLine }}</span>
       <UiBadge v-if="p.stay?.status && !p.stay.status.initial" :tone="p.stay.status.tone">{{ p.stay.status.label }}</UiBadge>

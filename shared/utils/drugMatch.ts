@@ -12,7 +12,9 @@
 
 import { likeness } from './similarity'
 
+/** How a ward drug relates to a name asked about: see `matchDrugs`. */
 export type MatchKind = 'same' | 'other_strength' | 'similar'
+/** A ward drug a name may mean: `score` is how alike the names are, 0 to 1. */
 export interface DrugMatch<T> { drug: T; score: number; kind: MatchKind }
 
 const CYR: Record<string, string> = {
@@ -42,9 +44,14 @@ const FORM_WORDS = new Set([
   'amp', 'vial', 'tab', 'tabs', 'caps', 'solution', 'sol', 'inj', 'injection', 'powder', 'syrup', 'drops', 'for', 'і', 'та', 'and', 'по', 'x', 'х',
 ])
 
+/** What the matcher reads of a drug: its name and the words shown beside it (dosage, form). */
 export interface DrugText { name: string; detail?: string | null }
 
-/** A drug's words and strengths as the matcher reads them. */
+/**
+ * A drug's words and strengths as the matcher reads them.
+ * @returns `words`: the name in Latin letters, form words left out; `strengths`: "5000iu/ml",
+ * "0.9%", sorted; `numbers`: numbers given without a unit
+ */
 export function readDrug({ name, detail }: DrugText): { words: string[]; strengths: string[]; numbers: number[] } {
   const text = `${name} ${detail ?? ''}`.toLowerCase().normalize('NFKC').replace(/(\d)\s+(?=\d{3}\b)/g, '$1').replace(/(\d),(\d)/g, '$1.$2')
   const strengths: string[] = []
@@ -75,6 +82,7 @@ export function nameScore(a: string[], b: string[]): number {
   return covered * (1 - 0.04 * (long.length - short.length))
 }
 
+/** Name scores from which a drug is the same one, or worth a look. */
 const SAME = 0.8
 const SIMILAR = 0.6
 

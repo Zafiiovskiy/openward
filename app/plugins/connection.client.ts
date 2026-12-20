@@ -1,3 +1,5 @@
+import { safeNext } from '#shared/routes'
+
 /**
  * Keeps track of the connection to the server and keeps the app usable when it drops:
  * - asks /api/health every 30 s, every 3 s while the server is out of reach, and at once when
@@ -44,7 +46,7 @@ export default defineNuxtPlugin(() => {
     await auth.refresh().catch(() => {})
     window.dispatchEvent(new Event('openward:reconnected'))
     const route = useRoute()
-    if (auth.user.value && route.meta.public) await navigateTo(typeof route.query['next'] === 'string' ? route.query['next'] : '/beds')
+    if (auth.user.value && route.meta.public) await navigateTo(safeNext(route.query['next']))
     else await refreshNuxtData()
   }
 

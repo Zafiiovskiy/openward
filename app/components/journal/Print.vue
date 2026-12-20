@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { JournalRow } from '#shared/types/administrations'
-import { formatDay, localDate } from '#shared/utils/dates'
-import { unitText } from '#shared/utils/plural'
+import { formatDateTime, formatTime } from '#shared/utils/dates'
+import { shortQuantity } from '#shared/utils/plural'
 
 /**
  * The journal as the paper journal: hospital and ward, the day, numbered lines, who signed.
@@ -9,12 +9,10 @@ import { unitText } from '#shared/utils/plural'
  * correction right under it, as a correction is made on paper.
  */
 const { rows, date } = defineProps<{ rows: JournalRow[]; date: string }>()
-const { data: ward } = await useFetch('/api/ward/info', { key: 'ward-info', default: () => ({ name: '', hospital: null as string | null }) })
+const { data: ward } = await useWardInfo()
 /** The paper journal's columns, in order. */
 const COLUMNS = ['no', 'time', 'patient', 'historyNo', 'bed', 'drug', 'quantity', 'signedBy'] as const
-const pad = (n: number) => String(n).padStart(2, '0')
-const time = (iso: string) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}` }
-const printedAt = computed(() => { const d = new Date(); return `${formatDay(localDate(d))} ${time(d.toISOString())}` })
+const printedAt = computed(() => formatDateTime(new Date().toISOString()))
 /** Oldest first, as the paper journal is written; each correction stays under its line. */
 const lines = computed(() => {
   const groups: JournalRow[][] = []
@@ -38,15 +36,15 @@ const lines = computed(() => {
       <tbody>
         <tr v-for="(r, i) in lines" :key="r.id" :class="r.correctedAt && 'struck'">
           <td>{{ i + 1 }}</td>
-          <td>{{ time(r.givenAt) }}</td>
+          <td>{{ formatTime(r.givenAt) }}</td>
           <td>{{ r.patientName }}</td>
           <td>{{ r.historyNo }}</td>
           <td>{{ r.bed }}</td>
           <td>
             {{ r.drug }}<template v-if="r.drugDetail">, {{ r.drugDetail }}</template>
-            <div v-if="r.original" class="note">{{ t('ward.print.correction', { time: time(r.original.recordedAt), from: r.original.quantity, to: r.quantity }) }} {{ r.reason }}</div>
+            <div v-if="r.original" class="note">{{ t('ward.print.correction', { time: formatTime(r.original.recordedAt), from: r.original.quantity, to: r.quantity }) }} {{ r.reason }}</div>
           </td>
-          <td>{{ r.quantity }} {{ unitText(r.unit) }}</td>
+          <td>{{ shortQuantity(r.quantity, r.unit) }}</td>
           <td>{{ r.signedBy }}</td>
         </tr>
         <tr v-if="!rows.length"><td colspan="8" class="text-center">{{ t('ward.print.empty') }}</td></tr>

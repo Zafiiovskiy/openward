@@ -6,6 +6,7 @@ import type { BedRef } from '#shared/types/patients'
 import { bedCode, bedLabel } from '#shared/utils/beds'
 import type { StayRef } from '~/composables/usePatientActions'
 import type { MenuItem } from '~/utils/menu'
+import { patientPath } from '#shared/routes'
 
 useHead({ title: () => t('ward.beds.title') })
 
@@ -15,12 +16,11 @@ interface BedRow { room: BoardRoom; bed: BoardBed }
 const auth = useAuth()
 const { statusItems } = usePatientActions()
 const { confirm } = useConfirm()
-const toast = useToast()
 const { nextFor } = useStatuses()
 const view = ref<View>('rooms')
 const search = ref('')
 const selectedBedId = ref<string | null>(null)
-const problem = ref('')
+const { problem, run } = useAction()
 
 const writeOffOpen = ref(false)
 const writeOffBed = ref<{ bed: BoardBed; room: BoardRoom } | null>(null)
@@ -40,7 +40,7 @@ function select(bed: BoardBed, room: BoardRoom) {
     if (auth.can('administrations.write')) {
       writeOffBed.value = { bed, room }
       writeOffOpen.value = true
-    } else if (auth.can('patients.view')) navigateTo(`/patients/${bed.patient.id}`)
+    } else if (auth.can('patients.view')) navigateTo(patientPath(bed.patient.id))
   } else if (bed.state === 'free' && auth.can('patients.move')) {
     admitBed.value = refOf(bed, room)
     admitOpen.value = true
@@ -55,14 +55,7 @@ async function reopen(bed: BoardBed, room: BoardRoom) {
   await setInUse(bed, true)
 }
 async function setInUse(bed: BoardBed, inUse: boolean) {
-  problem.value = ''
-  try {
-    const result = await $fetch<{ message: string }>(`/api/beds/${bed.id}`, { method: 'PATCH', body: { inUse } })
-    toast.success(result.message)
-    await refresh()
-  } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? genericError()
-  }
+  if (await run(() => $fetch<{ message: string }>(`/api/beds/${bed.id}`, { method: 'PATCH', body: { inUse } }))) await refresh()
 }
 
 function startTransfer(bed: BoardBed, room: BoardRoom) {
@@ -84,14 +77,16 @@ const rows = computed<BedRow[]>(() => rooms.value.flatMap((room) => room.beds.fi
 const rowActions = (bed: BoardBed, room: BoardRoom): MenuItem[] => {
   const stay = stayOf(bed, room)
   return [
-    ...(bed.patient && auth.can('patients.view') ? [{ label: t('ward.beds.patientCard'), select: () => navigateTo(`/patients/${bed.patient!.id}`) }] : []),
-    ...(stay && auth.can('patients.move') ? [
-      { label: t('ward.transferAction'), select: () => startTransfer(bed, room) },
-      ...statusItems(stay, nextFor(bed.status?.key), async (result) => {
-        problem.value = result.error ?? ''
-        if (result.done) await refresh()
-      }),
-    ] : []),
+    ...(bed.patient && auth.can('patients.view') ? [{ label: t('ward.beds.patientCard'), select: () => navigateTo(patientPath(bed.patient!.id)) }] : []),
+    ...(stay && auth.can('patients.move')
+      ? [
+          { label: t('ward.transferAction'), select: () => startTransfer(bed, room) },
+          ...statusItems(stay, nextFor(bed.status?.key), async (result) => {
+            problem.value = result.error ?? ''
+            if (result.done) await refresh()
+          }),
+        ]
+      : []),
   ]
 }
 

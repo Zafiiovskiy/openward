@@ -17,10 +17,7 @@ const tab = ref<Tab>('active')
 const search = ref('')
 const active = computed(() => accounts.value.filter((a) => a.active))
 const disabled = computed(() => accounts.value.filter((a) => !a.active))
-const rows = computed(() => {
-  const q = search.value.trim().toLowerCase()
-  return (tab.value === 'off' ? disabled.value : active.value).filter((a) => !q || a.name.toLowerCase().includes(q) || a.login.includes(q))
-})
+const rows = computed(() => (tab.value === 'off' ? disabled.value : active.value).filter((a) => matchesText(search.value, a.name, a.login)))
 const tabs = computed(() => [
   { value: 'active' as const, label: t('admin.accounts.tabs.active'), count: active.value.length },
   { value: 'invites' as const, label: t('admin.accounts.tabs.invites'), count: invites.value.length },
@@ -42,13 +39,13 @@ const columns = computed(() => defineColumns<AccountRow>([
 
 /** One place that sends account changes: success as a toast, a refusal as the page alert. */
 const problem = ref('')
-async function update(account: AccountRow, body: { role?: Role; extraPermissions?: Permission[]; active?: boolean }, done: string) {
+async function update(account: AccountRow, body: { role?: Role; extraPermissions?: Permission[]; active?: boolean }) {
   problem.value = ''
   try {
-    await $fetch(`/api/accounts/${account.id}`, { method: 'PATCH', body })
-    toast.success(done)
+    const { message } = await $fetch(`/api/accounts/${account.id}`, { method: 'PATCH', body })
+    toast.success(message)
   } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? genericError()
+    problem.value = firstError(error)
   } finally {
     await refreshAccounts()
   }
@@ -61,7 +58,7 @@ async function disable(a: AccountRow) {
     confirmLabel: t('admin.accounts.disable.label'),
     danger: true,
   })
-  if (ok) await update(a, { active: false }, t('admin.accounts.disable.done', { name: a.name }))
+  if (ok) await update(a, { active: false })
 }
 
 const shown = ref<{ title: string; text: string; value: string; label: string } | null>(null)
@@ -88,7 +85,7 @@ const menu = (a: AccountRow) => [
   { label: t(a.hasPassword ? 'admin.accounts.password.reset' : 'admin.accounts.password.give'), select: () => reset(a) },
   a.active
     ? { label: t('admin.accounts.disable.label'), danger: true, select: () => disable(a) }
-    : { label: t('admin.accounts.enable.label'), select: () => update(a, { active: true }, t('admin.accounts.enable.done', { name: a.name })) },
+    : { label: t('admin.accounts.enable.label'), select: () => update(a, { active: true }) },
 ]
 
 /** Extra permissions on top of a role. */
@@ -104,7 +101,7 @@ async function saveExtras() {
   if (!extrasFor.value) return
   const a = extrasFor.value
   extrasFor.value = null
-  await update(a, { extraPermissions: extrasChosen.value }, t('admin.accounts.extras.saved', { name: displayName(a.name) }))
+  await update(a, { extraPermissions: extrasChosen.value })
 }
 
 /** Invite: a link people open themselves, or an account made by hand for staff without email. */
@@ -137,7 +134,7 @@ async function createLink() {
     createdLink.value = result.url
     await refreshInvites()
   } catch (error) {
-    linkError.value = apiErrors(error)[0]?.message ?? genericError()
+    linkError.value = firstError(error)
   } finally {
     linkPending.value = false
   }
@@ -159,8 +156,8 @@ async function revoke(id: string) {
     danger: true,
   })
   if (!ok) return
-  await $fetch(`/api/invites/${id}`, { method: 'DELETE' })
-  toast.success(t('admin.accounts.invites.revoked'))
+  const { message } = await $fetch<{ message: string }>(`/api/invites/${id}`, { method: 'DELETE' })
+  toast.success(message)
   await refreshInvites()
 }
 const usesText = (used: number, max: number | null) => (max === null ? t('admin.accounts.invites.usesUnlimited', { used }) : t('admin.accounts.invites.usesOf', { used, max }))
@@ -196,7 +193,7 @@ const inviteName = (invite: { label: string | null; role: Role }) => invite.labe
             :options="roleOptions"
             size="sm"
             :aria-label="t('admin.accounts.roleOf', { name: row.name })"
-            @update:model-value="(role) => update(row, { role }, t('admin.accounts.roleChanged', { name: row.name }))"
+            @update:model-value="(role) => update(row, { role })"
           />
         </template>
         <template #cell-signin="{ row }">

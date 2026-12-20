@@ -1,4 +1,5 @@
 import { t, type MessageKey } from '#shared/i18n'
+import type { StatusTone } from '#shared/fields/types'
 import type { BedState, BoardBed } from '#shared/types/board'
 
 /** Words shown next to a bed; colour alone never carries the state. Translate with `t` where shown. */
@@ -29,9 +30,8 @@ export function bedAriaLabel(roomName: string, bed: Pick<BoardBed, 'number' | 's
   return `${t('ward.bed.label', { room: roomName, number: bed.number })}, ${who}${note}`
 }
 
-export type Tone = 'neutral' | 'ballpoint' | 'marigold' | 'danger'
-
-export const BED_STATE_TONE: Record<BedState, Tone> = {
+/** The UiBadge tone for a bed state's words; only the states that need attention get a colour. */
+export const BED_STATE_TONE: Record<BedState, StatusTone> = {
   occupied: 'neutral',
   isolation: 'marigold',
   leaving: 'ballpoint',
@@ -40,4 +40,4 @@ export const BED_STATE_TONE: Record<BedState, Tone> = {
 }
 
 /** Text colour for a status's words, by its tone. */
-export const TONE_TEXT: Record<Tone, string> = { neutral: 'text-muted', ballpoint: 'text-bp', marigold: 'text-mari-ink', danger: 'text-danger' }
+export const TONE_TEXT: Record<StatusTone, string> = { neutral: 'text-muted', ballpoint: 'text-bp', marigold: 'text-mari-ink', danger: 'text-danger' }

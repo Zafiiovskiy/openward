@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import type { Tone } from '~/utils/beds'
+import type { StatusTone } from '#shared/fields/types'
 
-const { tone = 'neutral' } = defineProps<{ tone?: Tone }>()
-const TONE: Record<Tone, string> = {
+/** A short status in words (a bed state, a stay status) in its tone's colour; the words always carry the meaning. */
+const { tone = 'neutral' } = defineProps<{ tone?: StatusTone }>()
+const TONE: Record<StatusTone, string> = {
   neutral: 'text-muted',
   ballpoint: 'bg-bp-soft text-bp',
   marigold: 'bg-mari text-on-mari',

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Plus, X } from 'lucide-vue-next'
 import { z } from 'zod'
-import { DAY_END, DAY_START, reportDefinition, type ReportDefinition, type ReportFilter, type ReportSource } from '#shared/schemas/reports'
+import { hhmm } from '#shared/schemas/common'
+import { DAY_END, DAY_START, periodInOrder, reportDefinition, reportPeriod, type ReportDefinition, type ReportFilter, type ReportSource } from '#shared/schemas/reports'
 import type { ReportSourceInfo, SavedReport } from '#shared/types/reports'
 import { formatPeriod } from '#shared/utils/dates'
 import type { PeriodPreset } from '~/utils/reports'
@@ -30,27 +31,16 @@ const blankDefinition = (source: ReportSource = 'administrations'): ReportDefini
 
 const preset = ref<PeriodPreset>('this')
 const selectedId = ref<string>('new')
-const DAY = /^\d{4}-\d{2}-\d{2}$/
-const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 const wholeDays = { fromTime: DAY_START, toTime: DAY_END }
-const schema = z.object({ name: z.string(), definition: reportDefinition, from: z.string(), to: z.string(), fromTime: z.string(), toTime: z.string() })
+const validTime = hhmm()
+const schema = reportPeriod.extend({ name: z.string(), definition: reportDefinition })
   .superRefine((p, ctx) => {
-    if (!DAY.test(p.from)) ctx.addIssue({ code: 'custom', message: t('reports.validation.date'), path: ['from'] })
-    if (!DAY.test(p.to)) ctx.addIssue({ code: 'custom', message: t('reports.validation.date'), path: ['to'] })
-    if (!TIME.test(p.fromTime)) ctx.addIssue({ code: 'custom', message: t('reports.validation.time'), path: ['fromTime'] })
-    if (!TIME.test(p.toTime)) ctx.addIssue({ code: 'custom', message: t('reports.validation.time'), path: ['toTime'] })
     // On the same day it is the time that is wrong, so the message goes under the time.
-    else if (`${p.from}T${p.fromTime}` > `${p.to}T${p.toTime}`) ctx.addIssue({ code: 'custom', message: t('reports.validation.endBeforeStart'), path: [p.from === p.to ? 'toTime' : 'to'] })
+    if (validTime.safeParse(p.toTime).success && !periodInOrder(p)) ctx.addIssue({ code: 'custom', message: t('reports.validation.endBeforeStart'), path: [p.from === p.to ? 'toTime' : 'to'] })
   })
 const form = useForm(schema, { name: t('reports.setup.newReport'), definition: blankDefinition(), ...periodFor('this'), ...wholeDays }, async (data) => {
-  const query: Record<string, string> = { from: data.from, to: data.to, name: data.name }
-  // Times travel only when they narrow the days, so a whole-days link stays short.
-  if (data.fromTime !== DAY_START) query['fromTime'] = data.fromTime
-  if (data.toTime !== DAY_END) query['toTime'] = data.toTime
   const savedOne = saved.value.find((r) => r.id === selectedId.value)
-  if (savedOne && !dirty.value) query['report'] = savedOne.id
-  else query['def'] = encodeDefinition(data.definition)
-  if (selectedId.value !== 'new') query['from_report'] = selectedId.value
+  const query = reportQuery(data, savedOne && !dirty.value ? savedOne.id : null, selectedId.value !== 'new' ? selectedId.value : null)
   await navigateTo({ path: '/reports/result', query })
 })
 const v = form.values as { name: string; definition: ReportDefinition; from: string; to: string; fromTime: string; toTime: string }
@@ -61,10 +51,8 @@ const dirty = computed(() => JSON.stringify(v.definition) !== loaded.value)
 
 function load(id: string, definition: ReportDefinition, name: string) {
   selectedId.value = id
-  v.definition = JSON.parse(JSON.stringify(definition)) as ReportDefinition
-  v.name = name
+  form.reset({ definition: JSON.parse(JSON.stringify(definition)) as ReportDefinition, name })
   loaded.value = JSON.stringify(v.definition)
-  form.errors.value = {}
 }
 async function choose(id: string) {
   // A saved report that is already open stays as it is; "Новий звіт" always starts again from a blank sheet.
@@ -77,15 +65,12 @@ async function choose(id: string) {
 
 // Coming back from the results page restores what was run.
 onMounted(() => {
-  const from = typeof route.query['from'] === 'string' ? route.query['from'] : null
-  const to = typeof route.query['to'] === 'string' ? route.query['to'] : null
-  const time = (k: string, fallback: string) => (typeof route.query[k] === 'string' ? route.query[k] : fallback)
-  if (from && to) { preset.value = 'custom'; Object.assign(v, { from, to, fromTime: time('fromTime', DAY_START), toTime: time('toTime', DAY_END) }) }
-  const id = typeof route.query['report'] === 'string' ? route.query['report'] : typeof route.query['from_report'] === 'string' ? route.query['from_report'] : null
+  const address = readReportQuery(route.query)
+  if (address.from && address.to) { preset.value = 'custom'; Object.assign(v, { from: address.from, to: address.to, fromTime: address.fromTime || DAY_START, toTime: address.toTime || DAY_END }) }
+  const id = address.report || address.fromReport
   const r = id ? saved.value.find((x) => x.id === id) : undefined
   if (r) load(r.id, r.definition, r.name)
-  const def = typeof route.query['def'] === 'string' ? reportDefinition.safeParse(decodeDefinition(route.query['def'])) : null
-  if (def?.success) { v.definition = def.data; if (typeof route.query['name'] === 'string') v.name = route.query['name'] }
+  if (address.definition) { v.definition = address.definition; if (address.name) v.name = address.name }
 })
 
 const source = computed(() => catalog.value.find((s) => s.key === v.definition.source))
@@ -122,17 +107,22 @@ async function save(name: string) {
     await refreshSaved()
     load(result.id, v.definition, name)
   } catch (error) {
-    form.formError.value = apiErrors(error)[0]?.message ?? genericError()
+    form.formError.value = firstError(error)
   }
 }
 async function archive() {
   const r = selectedSaved.value
   if (!r || r.builtIn) return
   if (!(await confirm({ title: t('reports.setup.archiveConfirm.title'), text: t('reports.setup.archiveConfirm.text', { name: r.name }), confirmLabel: t('reports.setup.archiveConfirm.confirm'), danger: true }))) return
-  const result = await $fetch<{ message: string }>(`/api/reports/${r.id}/archive`, { method: 'POST' })
-  toast.success(result.message)
-  await refreshSaved()
-  load('new', blankDefinition(), t('reports.setup.newReport'))
+  form.formError.value = ''
+  try {
+    const result = await $fetch<{ message: string }>(`/api/reports/${r.id}/archive`, { method: 'POST' })
+    toast.success(result.message)
+    await refreshSaved()
+    load('new', blankDefinition(), t('reports.setup.newReport'))
+  } catch (error) {
+    form.formError.value = firstError(error)
+  }
 }
 /** "Списання", or "Списання, готовий" for a built-in report. */
 const savedSubtitle = (r: SavedReport) => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { receiveDetails, SOURCE_LABEL, SOURCES, type Source } from '#shared/schemas/stock'
+import { MAX_RECEIVE_QUANTITY, receiveDetails, SOURCE_LABEL, SOURCES, type Source } from '#shared/schemas/stock'
 import type { StockRow } from '#shared/types/stock'
 import { quantityText, unitText } from '#shared/utils/plural'
 
@@ -44,7 +44,7 @@ const source = computed({ get: () => v.source, set: (s: Source) => { v.source = 
     </UiField>
     <div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
       <UiField v-slot="fl" :label="t('stock.receive.quantity')" :error="f.errors.value['quantity']">
-        <UiStepper :id="fl.id" v-model="quantity" :label="t('stock.receive.quantity')" :max="10000" />
+        <UiStepper :id="fl.id" v-model="quantity" :label="t('stock.receive.quantity')" :max="MAX_RECEIVE_QUANTITY" />
       </UiField>
       <UiField v-slot="fl" :label="t('stock.receive.expiresOn')" :error="f.errors.value['expiresOn']" :help="t('stock.receive.expiresHelp')">
         <UiInput :id="fl.id" v-model="v.expiresOn" type="month" :invalid="fl.invalid" :aria-describedby="fl.describedBy" />

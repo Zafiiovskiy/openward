@@ -1,21 +1,20 @@
-import type { FieldValues } from '#shared/fields/types'
 import type { z } from 'zod'
 import { sql } from 'kysely'
-import { intlLocale, t } from '#shared/i18n'
+import { t } from '#shared/i18n'
 import { newId, type DrugId, type UserId } from '#shared/ids'
 import type { CurrentUser } from '#shared/types/auth'
 import { SOURCE_LABEL, drugInput, type Source, type drugPatch } from '#shared/schemas/stock'
 import { matchDrugs } from '#shared/utils/drugMatch'
-import type { Batch, DrugCandidate, DrugDetail, MovementRow, StockRow, StockState } from '#shared/types/stock'
+import { isCorrection, isIncoming, type Batch, type DrugCandidate, type DrugDetail, type MovementRow, type StockRow, type StockState } from '#shared/types/stock'
 import { bedCode } from '#shared/utils/beds'
-import { localDate } from '#shared/utils/dates'
+import { DAY_MS, formatMonth, formatShortDateTime, localMonth, monthRange } from '#shared/utils/dates'
 import { fullName } from '#shared/utils/names'
 import { quantityText, unitText } from '#shared/utils/plural'
 import type { Db } from '../db/client'
 import { audit } from './audit'
-import { verifyPin } from './auth'
+import { requirePin } from './auth'
 import { AppError, ValidationError, applyPatch, notFound } from './errors'
-import { checkFields, drugDetail, listFieldDefs, readFields } from './fields'
+import { checkFields, drugDetail, listFieldDefs, readFields, readableFields } from './fields'
 
 const stateOf = (stock: number, min: number): StockState => (stock <= 0 ? 'out' : stock < min ? 'low' : 'ok')
 
@@ -30,7 +29,7 @@ export function batchesLeft(moves: Move[]): Batch[] {
   const shelf: Batch[] = []
   const byExpiry = () => shelf.sort((a, b) => (a.expiresOn ?? '9999').localeCompare(b.expiresOn ?? '9999'))
   for (const m of moves) {
-    if (m.kind === 'receive' || m.kind === 'opening') {
+    if (isIncoming(m.kind)) {
       const same = shelf.find((b) => b.batch === m.batch && b.expiresOn === m.expiresOn)
       if (same) same.left += m.quantity
       else shelf.push({ batch: m.batch, expiresOn: m.expiresOn, left: m.quantity })
@@ -58,14 +57,17 @@ async function ledger(db: Db, drugId?: string) {
   return q.orderBy('created_at').orderBy(sql`rowid`).execute()
 }
 
-/** The stock page: every active drug with what is left, how fast it goes and what expires first. */
+/**
+ * The stock page: every active drug with what is left, how fast it goes and what expires first.
+ * @param now the clock, for the week's use
+ */
 export async function listStock(db: Db, now = new Date()): Promise<StockRow[]> {
   const [drugs, moves, defs] = await Promise.all([
     db.selectFrom('drugs').selectAll().orderBy('name').execute(),
     ledger(db),
     listFieldDefs(db, 'drug'),
   ])
-  const weekAgo = new Date(now.getTime() - 7 * 86_400_000).toISOString()
+  const weekAgo = new Date(now.getTime() - 7 * DAY_MS).toISOString()
   return drugs.filter((d) => d.active === 1).map((d): StockRow => {
     const own = moves.filter((m) => m.drug_id === d.id)
     const stock = own.reduce((sum, m) => sum + m.quantity, 0)
@@ -81,23 +83,17 @@ export async function listStock(db: Db, now = new Date()): Promise<StockRow[]> {
   })
 }
 
-const monthRange = (month: string): [string, string] => {
-  const [y = 0, m = 1] = month.split('-').map(Number)
-  return [new Date(y, m - 1, 1).toISOString(), new Date(y, m, 1).toISOString()]
-}
 /** A delivery's source in the reader's language; an unknown stored value stays as written. */
 const sourceText = (source: string | null) => {
   const key = SOURCE_LABEL[(source ?? 'other') as Source]
   return key ? t(key) : source ?? ''
 }
-const pad = (n: number) => String(n).padStart(2, '0')
-/** Ukrainian writes 19.12, English 19/12. */
-const sep = () => (intlLocale() === 'en-GB' ? '/' : '.')
-const shortWhen = (iso: string) => { const d = new Date(iso); return `${pad(d.getDate())}${sep()}${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}` }
-const monthYear = (ym: string | null) => (ym ? `${ym.slice(5, 7)}${sep()}${ym.slice(0, 4)}` : '')
 
-/** One drug: its data, stock and batches, and every movement of one month with the running balance. */
-export async function getDrug(db: Db, id: string, month = localDate().slice(0, 7)): Promise<DrugDetail> {
+/**
+ * One drug: its data, stock and batches, and every movement of one month with the running balance.
+ * @param month YYYY-MM, this month by default
+ */
+export async function getDrug(db: Db, id: string, month = localMonth()): Promise<DrugDetail> {
   const d = await db.selectFrom('drugs').selectAll().where('id', '=', id as DrugId).executeTakeFirst()
   if (!d) throw notFound(t('stock.nouns.drug'))
   const [rows, defs] = await Promise.all([
@@ -126,10 +122,10 @@ export async function getDrug(db: Db, id: string, month = localDate().slice(0, 7
     const patient = r.last_name && r.first_name ? fullName(r.last_name, r.first_name) : ''
     const bed = r.room && r.bedNumber ? t('stock.movement.bed', { bed: bedCode(r.room, r.bedNumber) }) : ''
     const kind = r.kind
-    const note = kind === 'receive' || kind === 'opening'
-      ? [r.document && t('stock.movement.document', { document: r.document }), r.batch && t('stock.movement.batch', { batch: r.batch }), r.expires_on && t('stock.movement.until', { date: monthYear(r.expires_on) })].filter(Boolean).join(', ')
+    const note = isIncoming(kind)
+      ? [r.document && t('stock.movement.document', { document: r.document }), r.batch && t('stock.movement.batch', { batch: r.batch }), r.expires_on && t('stock.movement.until', { date: formatMonth(r.expires_on, '') })].filter(Boolean).join(', ')
       : kind === 'correction'
-        ? `${t('stock.movement.correction', { when: r.origRecorded ? shortWhen(r.origRecorded) : '', from: r.origQuantity ?? '?', to: (r.origQuantity ?? 0) - r.quantity, unit: unitText(d.unit) })}${r.reason ? `. ${r.reason}` : ''}`
+        ? `${t('stock.movement.correction', { when: r.origRecorded ? formatShortDateTime(r.origRecorded) : '', from: r.origQuantity ?? '?', to: (r.origQuantity ?? 0) - r.quantity, unit: unitText(d.unit) })}${r.reason ? `. ${r.reason}` : ''}`
         : kind === 'adjust' ? String(readFields(r.fields)['reason'] ?? '') : bed
     return {
       id: r.id, at: r.created_at, kind, who: kind === 'receive' ? sourceText(r.source) : kind === 'adjust' ? t('stock.movement.recount') : kind === 'opening' ? t('stock.movement.opening') : patient,
@@ -146,8 +142,9 @@ export async function getDrug(db: Db, id: string, month = localDate().slice(0, 7
     summary: {
       received: inMonth.filter((m) => m.kind === 'receive').reduce((s, m) => s + m.quantity, 0),
       writtenOff: -inMonth.filter((m) => m.kind === 'administer').reduce((s, m) => s + m.quantity, 0),
-      corrections: inMonth.filter((m) => m.kind === 'correction' || m.kind === 'adjust').length,
+      corrections: inMonth.filter((m) => isCorrection(m.kind)).length,
     },
+    fieldsText: readableFields(defs, 'drug', readFields(d.fields)),
   }
 }
 
@@ -163,7 +160,7 @@ async function activeDrug(db: Db, id: string) {
  */
 async function signed(db: Db, user: CurrentUser, pin: string | undefined) {
   if (user.via) return
-  if (!pin || !(await verifyPin(db, user.id as UserId, pin))) throw new AppError(401, 'invalid_pin', t('stock.errors.invalidPin'), 'pin')
+  await requirePin(db, user.id as UserId, pin)
 }
 const stockOf = async (db: Db, drugId: string) => (await ledger(db, drugId)).reduce((s, m) => s + m.quantity, 0)
 
@@ -184,6 +181,9 @@ type DeliveryLine = { drugId: string; quantity: number; expiresOn: string; batch
  * A delivery onto the ward's shelf: one document (the invoice), one source, its lines. All or
  * nothing: a line whose drug isn't there stops the whole delivery. Signed with the receiver's
  * PIN in the app, or by a key (an agent reading the invoice).
+ * @param input.pin the receiver's PIN; left out when a key signs
+ * @returns `{ message, lines }`: each line with the drug's stock after it
+ * @throws ValidationError 422 `not_found` for every line whose drug isn't active, 401 `invalid_pin`
  */
 export async function receiveDelivery(db: Db, user: CurrentUser, input: { document: string | null; source: Source; lines: DeliveryLine[]; pin?: string }) {
   const drugs = await lineDrugs(db, input.lines, 'lines')
@@ -211,7 +211,10 @@ export async function receive(db: Db, user: CurrentUser, input: DeliveryLine & {
   return receiveDelivery(db, user, { document, source, pin, lines: [line] })
 }
 
-/** After counting the shelf: record the difference, with a reason, signed. */
+/**
+ * After counting one drug on the shelf: record the difference, with a reason, signed.
+ * @throws AppError 404, 422 `no_change` when the count matches the books, 401 `invalid_pin`
+ */
 export async function adjust(db: Db, user: CurrentUser, input: { drugId: string; actual: number; reason: string; pin?: string }) {
   const d = await activeDrug(db, input.drugId)
   const current = (await ledger(db, d.id)).reduce((s, m) => s + m.quantity, 0)
@@ -229,6 +232,8 @@ export async function adjust(db: Db, user: CurrentUser, input: { drugId: string;
  * An inventory: what was counted on the shelf, drug by drug, each with a reason. A drug whose
  * count matches the books is listed as unchanged; the rest get a correction in one go. Signed with
  * a PIN in the app, or by a key with stock.recount.
+ * @returns `{ message, changed, unchanged }`
+ * @throws ValidationError 422 `counted_twice`, `not_found`; 401 `invalid_pin`
  */
 export async function recount(db: Db, user: CurrentUser, input: { counts: { drugId: string; actual: number; reason: string }[]; pin?: string }) {
   const twice = input.counts.map((c, i) => (input.counts.findIndex((x) => x.drugId === c.drugId) !== i ? { field: `counts.${i}.drugId`, code: 'counted_twice', message: t('stock.validation.countedTwice') } : null)).filter((e) => e !== null)
@@ -257,6 +262,7 @@ export async function recount(db: Db, user: CurrentUser, input: { counts: { drug
 /**
  * Take a drug off the ward's list (archived: true) or bring it back (false). Refused while any is
  * on the shelf: recount or use it up first. Its history, journal lines and reports stay.
+ * @throws AppError 409 `drug_in_stock`
  */
 export async function setDrugArchived(db: Db, user: CurrentUser, id: string, archived: boolean) {
   const d = await db.selectFrom('drugs').select(['id', 'name', 'unit']).where('id', '=', id as DrugId).executeTakeFirst()
@@ -268,7 +274,10 @@ export async function setDrugArchived(db: Db, user: CurrentUser, id: string, arc
   return { message: t(archived ? 'stock.archive.done' : 'stock.archive.restored', { drug: d.name }) }
 }
 
-/** The shelf as it is when the ward starts: one movement per batch, for a drug with no history. */
+/**
+ * The shelf as it is when the ward starts: one movement per batch, for a drug with no history.
+ * @throws AppError 409 `has_history` once anything is recorded for the drug
+ */
 export async function setOpeningStock(db: Db, user: CurrentUser, input: { drugId: string; batches: { quantity: number; expiresOn: string | null; batch: string | null }[] }) {
   const d = await activeDrug(db, input.drugId)
   const any = await db.selectFrom('stock_movements').select('id').where('drug_id', '=', d.id).executeTakeFirst()
@@ -284,7 +293,6 @@ export async function setOpeningStock(db: Db, user: CurrentUser, input: { drugId
 }
 
 type DrugInput = { name: string; unit: string; minStock: number; fields: Record<string, unknown>; allowSimilar?: boolean | undefined }
-
 
 /**
  * The ward's drugs a typed, dictated or photographed name may mean, best first (see
@@ -317,6 +325,11 @@ async function checkNotDuplicate(db: Db, name: string, fieldsJson: string, allow
   return found
 }
 
+/**
+ * Adds a drug to the ward's list.
+ * @returns `{ id, message, ignored, similar }`: `similar`, the close drugs it was checked against
+ * @throws ValidationError 422 `similar_drug` when the ward has it already under another spelling, unless `allowSimilar`
+ */
 export async function createDrug(db: Db, user: CurrentUser, input: DrugInput) {
   const id = newId('drug')
   const { json: fields, ignored } = await checkFields(db, 'drug', input.fields)
@@ -326,14 +339,18 @@ export async function createDrug(db: Db, user: CurrentUser, input: DrugInput) {
   return { id, message: t('stock.editor.created', { name: input.name }), ignored, similar }
 }
 
-/** Change a drug: only what the patch sends; of its fields, only the keys sent. */
+/**
+ * Change a drug: only what the patch sends; of its fields, only the keys sent.
+ * @returns the name, unit, minimum and fields as saved, and `ignored`
+ * @throws AppError 404, ValidationError 422 `similar_drug` for a new name or strength the ward has already
+ */
 export async function updateDrug(db: Db, user: CurrentUser, id: string, patch: z.input<typeof drugPatch>) {
   const d = await db.selectFrom('drugs').selectAll().where('id', '=', id as DrugId).executeTakeFirst()
   if (!d) throw notFound(t('stock.nouns.drug'))
   const input = applyPatch(drugInput, { name: d.name, unit: d.unit, minStock: d.min_stock, fields: {} }, patch)
-  const { json: fields, ignored } = await checkFields(db, 'drug', input.fields, readFields(d.fields), { only: new Set(Object.keys(input.fields)) })
+  const { json: fields, values, ignored } = await checkFields(db, 'drug', input.fields, readFields(d.fields), { only: new Set(Object.keys(input.fields)) })
   if (input.name !== d.name || fields !== d.fields) await checkNotDuplicate(db, input.name, fields, patch.allowSimilar, d.id)
   await db.updateTable('drugs').set({ name: input.name, unit: input.unit, min_stock: input.minStock, fields }).where('id', '=', d.id).execute()
   await audit(db, { userId: user.id, action: 'update', object: 'drug', objectId: d.id, data: { name: input.name } })
-  return { message: t('stock.editor.saved'), name: input.name, unit: input.unit, minStock: input.minStock, fields: JSON.parse(fields) as FieldValues, ignored }
+  return { message: t('stock.editor.saved'), name: input.name, unit: input.unit, minStock: input.minStock, fields: values, ignored }
 }

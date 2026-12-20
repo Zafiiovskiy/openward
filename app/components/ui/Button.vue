@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** Every button; with `to` it is a link that looks the same. `primary` for the one main action, `danger` for destructive ones. */
 type Variant = 'primary' | 'default' | 'quiet' | 'danger'
 const { variant = 'default', size = 'md', type = 'button', to } = defineProps<{
   variant?: Variant

@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { z } from 'zod'
-import { msg } from '#shared/zod'
+import { reportName } from '#shared/schemas/reports'
 
 /** Name a report before saving it. */
 const open = defineModel<boolean>('open', { required: true })
 const { name = '', title } = defineProps<{ name?: string; title?: string }>()
 const emit = defineEmits<{ save: [name: string] }>()
-const form = useForm(z.object({ name: z.string().trim().min(1, msg('reports.validation.name')).max(80, msg('reports.validation.nameLength')) }), { name: '' }, async (data) => {
+const form = useForm(z.object({ name: reportName }), { name: '' }, async (data) => {
   emit('save', data.name)
   open.value = false
 })
-watch(open, (isOpen) => { if (isOpen) { form.values.name = name; form.errors.value = {} } })
+watch(open, (isOpen) => { if (isOpen) form.reset({ name }) })
 </script>
 
 <template>

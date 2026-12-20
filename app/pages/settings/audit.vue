@@ -2,7 +2,7 @@
 import { AUDIT_KIND_LABEL, AUDIT_KINDS, type AuditKind } from '#shared/schemas/audit'
 import type { AuditRow } from '#shared/types/audit'
 import type { AccountRow } from '#shared/types/auth'
-import { localDate } from '#shared/utils/dates'
+import { formatTime, localDate } from '#shared/utils/dates'
 
 definePageMeta({ can: 'settings.manage' })
 useHead({ title: () => t('admin.audit.title') })
@@ -21,11 +21,8 @@ const { data: rows, error } = await useFetch<AuditRow[]>('/api/audit', { query, 
 const { data: people } = await useFetch<AccountRow[]>('/api/accounts', { default: () => [], immediate: auth.can('accounts.manage') })
 const personOptions = computed(() => [{ value: '', label: t('admin.audit.allPeople') }, ...people.value.map((p) => ({ value: p.id, label: p.name }))])
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const time = (iso: string) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}` }
-
 const columns = computed(() => defineColumns<AuditRow>([
-  { key: 'time', label: t('admin.audit.columns.time'), width: '100px', value: (r) => time(r.at), sort: (r) => r.at, class: 'tabular-nums' },
+  { key: 'time', label: t('admin.audit.columns.time'), width: '100px', value: (r) => formatTime(r.at, { seconds: true }), sort: (r) => r.at, class: 'tabular-nums' },
   { key: 'who', label: t('admin.audit.columns.who'), sort: (r) => (r.who ? displayName(r.who) : null) },
   { key: 'what', label: t('admin.audit.columns.what'), sort: (r) => r.text },
   { key: 'target', label: t('admin.audit.columns.target'), sort: (r) => r.target },

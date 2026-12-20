@@ -1,4 +1,4 @@
-import { BED_H, BED_W, GRID, MIN_ROOM, WALL_GAP, footprint, type BedPlace, type BedsOf, type Edge, type FloorPlan, type LayoutWarning, type Opening, type PlanLayout, type RoomShape, type Rotation } from '../types/ward'
+import { BED_GAP, BED_H, BED_W, GRID, MIN_ROOM, WALL_GAP, footprint, type BedPlace, type BedsOf, type Edge, type FloorPlan, type LayoutWarning, type Opening, type PlanLayout, type RoomShape, type Rotation } from '../types/ward'
 import { t } from '../i18n'
 import { bedLabel } from './beds'
 import { edgeLength, overlaps } from './layout'
@@ -14,8 +14,6 @@ export interface Rect { x: number; y: number; w: number; h: number }
 export interface Guide { axis: 'x' | 'y'; at: number; from: number; to: number; wall?: boolean }
 interface Bounds { minX: number; minY: number; maxX: number; maxY: number }
 
-/** Beds in a row stand this far apart, and from the side walls. */
-export const BED_GAP = 70
 const snap = (n: number) => Math.round(n / GRID) * GRID
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 const clamp = (n: number, min: number, max: number) => Math.min(Math.max(n, min), max)
@@ -64,7 +62,10 @@ function stick(lo: number, size: number, lines: number[], reach: number) {
   return best
 }
 
-/** Lines to draw for a rectangle that lines up with others: shared walls first, then edges in line. */
+/**
+ * Lines to draw for a rectangle that lines up with others: shared walls first, then edges in line.
+ * @param walls whether touching edges count as shared walls (rooms) rather than edges in line (beds)
+ */
 export function guidesFor(rect: Rect, others: Rect[], walls: boolean): Guide[] {
   const guides = new Map<string, Guide>()
   const add = (g: Guide) => {
@@ -91,6 +92,7 @@ export function guidesFor(rect: Rect, others: Rect[], walls: boolean): Guide[] {
  * Move a room towards `to`: its walls stick to other rooms' walls within `reach`, otherwise
  * to the grid; if that place is taken it goes to the nearest free one. `blockedBy` names the
  * rooms that were in the way.
+ * @param reach how near, in centimetres, a wall must come to another to stick to it (0: grid only)
  */
 export function moveRoom(rooms: Record<string, Rect | null>, id: string, to: { x: number; y: number }, reach: number) {
   const me = rooms[id]!
@@ -110,6 +112,7 @@ export function moveRoom(rooms: Record<string, Rect | null>, id: string, to: { x
  * Move a bed inside its room (coordinates from the room's corner): it keeps `WALL_GAP` from
  * the walls, lines up with other beds within `reach`, and never lies over another bed.
  * `stop` says what held it back; null as a result means the room has no free place for it.
+ * @param reach how near, in centimetres, it must come to another bed's line to stick to it
  */
 export function moveBed(room: Pick<RoomShape, 'w' | 'h'>, others: BedPlace[], bed: BedPlace, to: { x: number; y: number }, reach: number) {
   const f = footprint(bed)
@@ -158,6 +161,7 @@ export function doorSwing(shape: Pick<RoomShape, 'w' | 'h'>, o: Opening): Rect {
   return { x: shape.w - o.width, y: o.offset, w: o.width, h: o.width }
 }
 
+/** What held a wall back: the beds, the smallest room, or the floor's edge; null when nothing did. */
 export type ResizeStop = 'beds' | 'small' | 'floor' | null
 
 /**
@@ -201,7 +205,7 @@ export function resizeRoom(layout: PlanLayout, bedsOf: BedsOf, id: string, edge:
 
   const delta = far ? room[size] - before[size] : room[lo] - before[lo]
   const ids = Object.keys(next.rooms).filter((k) => k !== id && next.rooms[k])
-  if (delta !== 0 && far === delta > 0) {
+  if (delta !== 0 && far === (delta > 0)) {
     // Growing: whatever is now in the way moves on, and pushes what is in its way.
     const pushers = [id]
     for (let guard = 0; guard < 500; guard++) {
@@ -447,7 +451,9 @@ export function placeRoom(layout: PlanLayout, bedsOf: BedsOf, id: string, beside
   return arrangeRoom(next, bedsOf, id)
 }
 
+/** A rule a layout breaks: `field` is `rooms.<id>` or `beds.<id>`, `code` stable, `message` in words. */
 export interface LayoutIssue { field: string; code: string; message: string }
+/** A room as `layoutIssues` checks it: its shape and its beds' places (null: not on the plan). */
 export interface RoomForCheck { id: string; name: string; shape: RoomShape | null; beds: { id: string; number: number; place: BedPlace | null }[] }
 
 /**

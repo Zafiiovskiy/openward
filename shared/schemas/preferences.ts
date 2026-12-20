@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { LOCALES } from '../i18n/types'
+import { DEFAULT_LOCALE, LOCALES } from '../i18n/types'
 
 /** A person's own preferences. `locale: null` follows the ward's default language. */
 export const preferencesInput = z.object({
@@ -12,4 +12,5 @@ export const localizationInput = z.object({
   defaultLocale: z.enum(LOCALES),
 })
 export type Localization = z.output<typeof localizationInput>
-export const DEFAULT_LOCALIZATION: Localization = { defaultLocale: 'uk' }
+/** Until Settings › Мова is saved. */
+export const DEFAULT_LOCALIZATION: Localization = { defaultLocale: DEFAULT_LOCALE }

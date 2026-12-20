@@ -4,6 +4,8 @@ import type { z } from 'zod'
  * Every form in OpenWard: values, the same zod schema the API uses, per-field errors
  * from either side (cleared when that field changes), a form-level error, and a pending
  * flag for the submit button.
+ * @param onSubmit sends the parsed values; an API error it throws lands under its field or in `formError`
+ * @returns `values` to bind, `errors` keyed by field path, `formError`, `pending`, `submit()` (true when sent), `reset`
  */
 export function useForm<S extends z.ZodType<Record<string, unknown>>>(
   schema: S,
@@ -62,5 +64,15 @@ export function useForm<S extends z.ZodType<Record<string, unknown>>>(
     }
   }
 
-  return { values, errors, formError, pending, submit }
+  /**
+   * Starts the form again (a dialog opening, an edit beginning): no errors, and these values if given.
+   * @param next values laid over the current ones, usually the blank form and the record being edited
+   */
+  function reset(next?: Partial<z.input<S>>) {
+    if (next) Object.assign(values as object, next)
+    errors.value = {}
+    formError.value = ''
+  }
+
+  return { values, errors, formError, pending, submit, reset }
 }

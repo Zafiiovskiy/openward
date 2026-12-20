@@ -90,8 +90,6 @@ export const reports = {
     excel: 'Excel',
     empty: 'За цей період нічого немає. Спробуйте інший період або приберіть фільтри.',
     totals: 'Разом. {totals}',
-    shown: 'Показано {shown} з {total}',
-    showMore: 'Показати ще 100',
   },
   excel: {
     info: '{period}, {rows}, сформовано {when}',

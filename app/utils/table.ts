@@ -24,6 +24,7 @@ export interface Column<Row> {
 export const defineColumns = <Row>(columns: Column<Row>[]): Column<Row>[] => columns
 
 export type SortDir = 'desc' | 'asc'
+/** The column a table is sorted by; null in its place means the list's own order. */
 export interface TableSort { key: string; dir: SortDir }
 
 /** A header click: first descending, then ascending, then back to the list's own order. */
@@ -53,15 +54,20 @@ export const sortRows = <Row>(rows: readonly Row[], get: (row: Row) => SortValue
       const ea = blank(a.v)
       const eb = blank(b.v)
       if (ea || eb) return ea === eb ? a.index - b.index : ea ? 1 : -1
-      const by = typeof a.v === 'number' && typeof b.v === 'number' ? a.v - b.v
-        : typeof a.v === 'boolean' && typeof b.v === 'boolean' ? Number(a.v) - Number(b.v)
+      const by = typeof a.v === 'number' && typeof b.v === 'number'
+        ? a.v - b.v
+        : typeof a.v === 'boolean' && typeof b.v === 'boolean'
+          ? Number(a.v) - Number(b.v)
           : collator.compare(String(a.v), String(b.v))
       return by === 0 ? a.index - b.index : by * sign
     })
     .map((x) => x.row)
 }
 
-/** Page buttons to show: the first, the last, and the current one with its neighbours; null is a gap. */
+/**
+ * Page buttons to show: the first, the last, and the current one with its neighbours; null is a gap.
+ * @example pageWindow(9, 20) // [1, null, 8, 9, 10, null, 20]
+ */
 export const pageWindow = (page: number, count: number): (number | null)[] => {
   if (count <= 7) return Array.from({ length: count }, (_, i) => i + 1)
   const near = new Set([1, count, page - 1, page, page + 1].filter((p) => p >= 1 && p <= count))

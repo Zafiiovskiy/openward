@@ -17,15 +17,12 @@ const current = computed(() => {
   return item && t(item.label)
 })
 
-const groups = computed(() => {
-  const q = query.value.trim().toLowerCase()
-  return SETTINGS_GROUPS
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((item) => can(item.can) && (!q || t(item.label).toLowerCase().includes(q) || t(group.label).toLowerCase().includes(q))),
-    }))
-    .filter((group) => group.items.length)
-})
+const groups = computed(() => SETTINGS_GROUPS
+  .map((group) => ({
+    ...group,
+    items: group.items.filter((item) => can(item.can) && matchesText(query.value, t(item.label), t(group.label))),
+  }))
+  .filter((group) => group.items.length))
 </script>
 
 <template>
@@ -41,20 +38,20 @@ const groups = computed(() => {
     </button>
     <span class="hidden px-2.5 pb-2 text-xl leading-[26px] font-semibold md:block">{{ t('menu.settingsMenu.title') }}</span>
     <div class="flex-col gap-1 md:flex" :class="expanded ? 'flex' : 'hidden'">
-    <UiSearchInput v-model="query" :label="t('menu.settingsMenu.search')" :placeholder="t('menu.settingsMenu.searchPlaceholder')" class="mb-2 min-w-0" />
-    <p v-if="!groups.length" class="px-2.5 py-1 text-sm text-muted">{{ t('menu.settingsMenu.nothing') }}</p>
-    <div v-for="(group, index) in groups" :key="group.id" class="flex flex-col gap-0.5 pt-2 pb-1.5" :class="index > 0 && 'border-t border-line'">
-      <span class="px-2.5 pt-0.5 pb-1 text-[13px] leading-[18px] text-muted">{{ t(group.label) }}</span>
-      <NuxtLink
-        v-for="item in group.items"
-        :key="item.id"
-        :to="`/settings/${item.id}`"
-        class="flex min-h-[42px] items-center rounded-lg px-2.5 text-base text-ink no-underline"
-        :class="route.path === `/settings/${item.id}` ? 'bg-bp-soft font-semibold' : 'hover:bg-sheet'"
-      >
-        {{ t(item.label) }}
-      </NuxtLink>
-    </div>
+      <UiSearchInput v-model="query" :label="t('menu.settingsMenu.search')" :placeholder="t('menu.settingsMenu.searchPlaceholder')" class="mb-2 min-w-0" />
+      <p v-if="!groups.length" class="px-2.5 py-1 text-sm text-muted">{{ t('menu.settingsMenu.nothing') }}</p>
+      <div v-for="(group, index) in groups" :key="group.id" class="flex flex-col gap-0.5 pt-2 pb-1.5" :class="index > 0 && 'border-t border-line'">
+        <span class="px-2.5 pt-0.5 pb-1 text-[13px] leading-[18px] text-muted">{{ t(group.label) }}</span>
+        <NuxtLink
+          v-for="item in group.items"
+          :key="item.id"
+          :to="`/settings/${item.id}`"
+          class="flex min-h-[42px] items-center rounded-lg px-2.5 text-base text-ink no-underline"
+          :class="route.path === `/settings/${item.id}` ? 'bg-bp-soft font-semibold' : 'hover:bg-sheet'"
+        >
+          {{ t(item.label) }}
+        </NuxtLink>
+      </div>
     </div>
   </nav>
 </template>

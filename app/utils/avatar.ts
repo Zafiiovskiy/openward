@@ -1,4 +1,4 @@
-import { AVATAR_MAX_BYTES, AVATAR_SIZE } from '#shared/schemas/account'
+import { AVATAR_MAX_BYTES, AVATAR_MIME, AVATAR_SIZE } from '#shared/schemas/account'
 
 /**
  * How a photo sits in the round crop: `zoom` 1 makes its shorter side fill the circle's box;
@@ -53,11 +53,11 @@ export async function encodeAvatar(image: CanvasImageSource & { width: number; h
   ctx.clip()
   drawCrop(ctx, image, crop, box, AVATAR_SIZE)
   for (const quality of [0.85, 0.7, 0.5]) {
-    const blob = await toBlob(canvas, 'image/webp', quality)
-    if (blob?.type === 'image/webp' && blob.size <= AVATAR_MAX_BYTES) return toDataUrl(blob)
-    if (blob && blob.type !== 'image/webp') break
+    const blob = await toBlob(canvas, AVATAR_MIME.webp, quality)
+    if (blob?.type === AVATAR_MIME.webp && blob.size <= AVATAR_MAX_BYTES) return toDataUrl(blob)
+    if (blob && blob.type !== AVATAR_MIME.webp) break
   }
-  const png = await toBlob(canvas, 'image/png')
+  const png = await toBlob(canvas, AVATAR_MIME.png)
   if (!png || png.size > AVATAR_MAX_BYTES) throw new Error('too big')
   return toDataUrl(png)
 }

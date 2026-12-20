@@ -243,7 +243,9 @@ onBeforeUnmount(() => {
             :aria-current="p === page ? 'page' : undefined"
             :aria-label="t('app.ui.table.page', { page: p })"
             @click="goTo(p)"
-          >{{ p }}</button>
+          >
+            {{ p }}
+          </button>
         </template>
         <span class="px-2 text-[15px] text-muted tabular-nums sm:hidden">{{ t('app.ui.table.pageOf', { page, count: pageCount }) }}</span>
         <button type="button" :class="[PAGE_BUTTON, 'inline-flex']" :disabled="page === pageCount" :aria-label="t('app.ui.table.next')" @click="goTo(page + 1)">

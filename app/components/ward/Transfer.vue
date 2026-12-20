@@ -12,7 +12,7 @@ const beds = ref<BedRef[]>([])
 /** Beds with someone in them, to swap with: from the board, without this patient's own. */
 const taken = ref<{ id: string; roomName: string; number: number; patient: string }[]>([])
 
-const { values, errors, formError, pending, submit } = useForm(transferInput, { bedId: '', swap: false }, async (data) => {
+const { values, errors, formError, pending, submit, reset } = useForm(transferInput, { bedId: '', swap: false }, async (data) => {
   if (!stay) return
   const result = await $fetch(`/api/admissions/${stay.admissionId}/transfer`, { method: 'POST', body: data })
   // A warning (isolation now shared) belongs to the same news as the move: one message.
@@ -23,10 +23,7 @@ const { values, errors, formError, pending, submit } = useForm(transferInput, { 
 
 watch(open, async (isOpen) => {
   if (!isOpen) return
-  values.bedId = ''
-  errors.value = {}
-  formError.value = ''
-  values.swap = false
+  reset({ bedId: '', swap: false })
   const [free, board] = await Promise.all([$fetch('/api/beds/free').catch(() => []), $fetch('/api/board').catch(() => null)])
   beds.value = free
   taken.value = (board?.rooms ?? []).flatMap((r) => r.beds.filter((b) => b.patient && b.admissionId !== stay?.admissionId).map((b) => ({ id: b.id, roomName: r.name, number: b.number, patient: b.patient!.shortName })))

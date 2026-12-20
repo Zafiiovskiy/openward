@@ -1,15 +1,15 @@
 <script setup lang="ts">
+import { DEFAULT_PIN_LENGTH } from '#shared/schemas/auth'
 /**
  * The one way to ask for a PIN: who is signing (avatar, name, a line under it), the code
  * cells, then either the error or the hint. Submits itself on the last digit. Used to switch
- * user and to sign a write-off; reuse it for any future signature.
+ * user, at the station sign-in and in UiSignDialog; reuse it for any future signature.
  */
 const pin = defineModel<string>({ default: '' })
-const { name, avatar = null, detail, error, hint, length = 4 } = defineProps<{
+const { name, avatar = null, detail, error, hint, length = DEFAULT_PIN_LENGTH } = defineProps<{
   name: string
-  /** The signing person's photo, if they have one. */
   avatar?: string | null
-  /** Digits in this person's PIN. */
+  /** Digits in this person's PIN (their `pinLength`), 4 or 6. */
   length?: number
   detail?: string
   error?: string

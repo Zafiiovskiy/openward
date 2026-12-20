@@ -1,5 +1,7 @@
 <script setup lang="ts">
-/** Read-only label and value pairs, in as many even columns as fit. */
+/** Read-only label and value pairs, in as many even columns as fit. Empty values show "—". */
+
+/** One pair; `note` is a muted line under the value. */
 export interface DetailItem { label: string; value: string | null | undefined; note?: string }
 defineProps<{ items: DetailItem[] }>()
 </script>

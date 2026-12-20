@@ -2,6 +2,8 @@
 import { ArrowLeft } from 'lucide-vue-next'
 import { ROLE_LABEL } from '#shared/permissions'
 import type { StationUser } from '#shared/types/auth'
+import { HOME_PATH } from '#shared/routes'
+import { DEFAULT_PIN_LENGTH } from '#shared/schemas/auth'
 
 /**
  * Hands the shared nurse-station PC to another person in two steps:
@@ -28,7 +30,7 @@ const others = computed(() => {
   if (!locked) return people.value.filter((person) => person.id !== me)
   return [...people.value.filter((person) => person.id === me), ...people.value.filter((person) => person.id !== me)]
 })
-const length = computed(() => chosen.value?.pinLength ?? 4)
+const length = computed(() => chosen.value?.pinLength ?? DEFAULT_PIN_LENGTH)
 
 watch(open, async (isOpen) => {
   if (!isOpen) return
@@ -64,10 +66,10 @@ async function signIn() {
     // The page looks the same for the next person: say plainly who is signed in now.
     toast.success(t('app.switchUser.done', { name: displayName(auth.user.value?.name ?? chosen.value.name) }))
     // The new person may not be allowed on this page; otherwise reload its data as them.
-    if (route.meta.can && !auth.can(route.meta.can)) await navigateTo('/beds')
+    if (route.meta.can && !auth.can(route.meta.can)) await navigateTo(HOME_PATH)
     else await refreshNuxtData()
   } catch (failure) {
-    error.value = apiErrors(failure)[0]?.message ?? genericError()
+    error.value = firstError(failure)
     pin.value = ''
     nextTick(() => pinStep.value?.focus())
   } finally {

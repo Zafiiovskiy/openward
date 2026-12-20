@@ -13,6 +13,7 @@ interface ConfirmState extends ConfirmOptions { open: boolean; resolve: ((ok: bo
 /**
  * Ask before something that's hard to undo: `if (await confirm({ ... })) …`.
  * One dialog for the whole app (AppConfirmHost in the shell) keeps every confirmation identical.
+ * @returns `confirm` for pages; `state` and `settle` for the host dialog only
  */
 export function useConfirm() {
   const state = useState<ConfirmState>('confirm', () => ({ open: false, title: '', text: '', confirmLabel: '', resolve: null }))

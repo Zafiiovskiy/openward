@@ -7,11 +7,10 @@ definePageMeta({ can: 'fields.manage' })
 useHead({ title: () => t('fields.statuses.title') })
 
 /** Settings › Статуси: the steps a stay goes through, like a booking's statuses. */
-const toast = useToast()
 const auth = useAuth()
 const { confirm } = useConfirm()
 const statuses = useStatuses()
-const problem = ref('')
+const { problem, run } = useAction()
 const editorOpen = ref(false)
 const editing = ref<StayStatus | null>(null)
 
@@ -47,14 +46,7 @@ async function setArchived(s: StayStatus, archived: boolean) {
       danger: true,
     }))) return
   }
-  try {
-    const result = await $fetch<{ message: string }>(`/api/statuses/${s.id}/archive`, { method: 'POST', body: { archived } })
-    toast.success(result.message)
-  } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? genericError()
-  } finally {
-    await statuses.refresh()
-  }
+  await run(() => $fetch<{ message: string }>(`/api/statuses/${s.id}/archive`, { method: 'POST', body: { archived } }), statuses.refresh)
 }
 
 /** Permanent deletion: administrators only, archived statuses no stay has ever had. */
@@ -71,14 +63,7 @@ async function remove(s: StayStatus) {
     confirmLabel: t('common.deleteForever'),
     danger: true,
   }))) return
-  try {
-    const result = await $fetch<{ message: string }>(`/api/statuses/${s.id}`, { method: 'DELETE' })
-    toast.success(result.message)
-  } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? genericError()
-  } finally {
-    await statuses.refresh()
-  }
+  await run(() => $fetch<{ message: string }>(`/api/statuses/${s.id}`, { method: 'DELETE' }), statuses.refresh)
 }
 
 /** The active statuses in the order people drag them to (menus show them so); saved once a drag settles. */
@@ -86,15 +71,7 @@ const order = ref<StayStatus[]>([])
 watch(() => rows.value.filter((x) => !x.archived), (list) => { order.value = list }, { immediate: true })
 const archived = computed(() => rows.value.filter((x) => x.archived))
 async function saveOrder(list: StayStatus[]) {
-  problem.value = ''
-  try {
-    const result = await $fetch<{ message: string }>('/api/statuses/order', { method: 'POST', body: { ids: list.map((x) => x.id) } })
-    toast.success(result.message)
-  } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? genericError()
-  } finally {
-    await statuses.refresh()
-  }
+  await run(() => $fetch<{ message: string }>('/api/statuses/order', { method: 'POST', body: { ids: list.map((x) => x.id) } }), statuses.refresh)
 }
 
 const actions = (s: StayStatus): MenuItem[] => s.archived

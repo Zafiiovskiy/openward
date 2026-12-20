@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { FOUND, personScore } from '#shared/utils/personMatch'
+import { FOUND, personScore, personText } from '#shared/utils/personMatch'
 import type { PatientStatus } from '#shared/schemas/patients'
 import type { PatientListRow } from '#shared/types/patients'
 import { formatValue } from '#shared/fields/engine'
 import type { FieldDef, FieldValues } from '#shared/fields/types'
 import type { Column, SortValue } from '~/utils/table'
+import { patientPath } from '#shared/routes'
+import { stayDays } from '#shared/utils/dates'
 
 definePageMeta({ can: 'patients.view' })
 useHead({ title: () => t('ward.patients.title') })
@@ -21,11 +23,10 @@ const { data: rows, error } = await useFetch('/api/patients', { query: { status 
 const filtered = computed(() => {
   // The same matching as find_patients: a name in any case or order, half typed, the history number or the bed.
   const q = search.value.trim()
-  return q ? rows.value.filter((r) => personScore(q, { name: r.name, historyNo: r.historyNo, beds: r.bed ? [r.bed.code, r.bed.label] : [] }) >= FOUND) : rows.value
+  return q ? rows.value.filter((r) => personScore(q, personText(r)) >= FOUND) : rows.value
 })
 
-const DAY = 86_400_000
-const days = (iso: string | null) => (iso ? Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / DAY)) : null)
+const days = (iso: string | null) => (iso ? stayDays(iso) : null)
 
 const fieldDefs = useFieldDefs()
 /** Numbers and dates sort by the value itself; everything else by the words shown. */
@@ -78,7 +79,7 @@ const columns = computed(() => {
       :columns="columns"
       :rows="filtered"
       :row-key="(r) => r.id"
-      :row-to="(r) => `/patients/${r.id}`"
+      :row-to="(r) => patientPath(r.id)"
       :min-width="status === 'in' ? '1280px' : '960px'"
       :empty-text="t(search ? 'ward.patients.emptySearch' : status === 'out' ? 'ward.patients.emptyOut' : 'ward.patients.emptyIn')"
     >
@@ -94,6 +95,6 @@ const columns = computed(() => {
       </template>
     </UiDataTable>
 
-    <WardAdmit v-model:open="admitOpen" @saved="(id) => navigateTo(`/patients/${id}`)" />
+    <WardAdmit v-model:open="admitOpen" @saved="(id) => navigateTo(patientPath(id))" />
   </AppPage>
 </template>

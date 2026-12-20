@@ -210,7 +210,6 @@ export const ward: Translation<typeof uk> = {
     givenInFuture: 'The time given cannot be in the future.',
     givenTooLongAgo: 'A dose can be recorded no more than 72 hours later.',
     notAdmitted: 'The patient is no longer in this bed.',
-    wrongPin: 'Wrong PIN.',
   },
   journal: {
     title: 'Write-off journal',

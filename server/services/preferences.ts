@@ -5,6 +5,7 @@ import type { LocaleInfo } from '#shared/types/preferences'
 import type { Db } from '../db/client'
 import { audit } from './audit'
 import { requestContext } from './context'
+import type { Reply } from '#shared/types/reply'
 
 /** The ward's default language; Ukrainian until someone chooses another. */
 export async function getLocalization(db: Db): Promise<Localization> {
@@ -14,7 +15,8 @@ export async function getLocalization(db: Db): Promise<Localization> {
   return parsed.success ? parsed.data : DEFAULT_LOCALIZATION
 }
 
-export async function setLocalization(db: Db, user: CurrentUser, input: Localization) {
+/** Sets the ward's default language. The reply is in the saver's language, which may have just changed with it. */
+export async function setLocalization(db: Db, user: CurrentUser, input: Localization): Promise<Reply> {
   const before = await getLocalization(db)
   const value = JSON.stringify(input)
   await db.insertInto('settings').values({ key: 'localization', value }).onConflict((oc) => oc.column('key').doUpdateSet({ value })).execute()

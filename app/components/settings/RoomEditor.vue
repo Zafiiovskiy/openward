@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { createRoomInput, ROOM_KIND_LABEL } from '#shared/schemas/ward'
+import { createRoomInput, MAX_BEDS_PER_ROOM, ROOM_KIND_LABEL } from '#shared/schemas/ward'
 import type { RoomKind } from '#shared/types/board'
 
 /** Add a room (with its beds) or rename it / change its kind. */
@@ -9,18 +9,14 @@ const emit = defineEmits<{ saved: [] }>()
 const toast = useToast()
 const blank = () => ({ name: '', kind: 'ward_room' as RoomKind, beds: 3 })
 const form = useForm(createRoomInput, blank(), async (data) => {
-  const result = room
-    ? await $fetch<{ message: string }>(`/api/rooms/${room.id}`, { method: 'PATCH', body: { name: data.name, kind: data.kind } })
-    : await $fetch<{ message: string }>('/api/rooms', { method: 'POST', body: data })
+  const result = await saveRecord('/api/rooms', room?.id, room ? { name: data.name, kind: data.kind } : data)
   toast.success(result.message)
   open.value = false
   emit('saved')
 })
 watch(open, (isOpen) => {
   if (!isOpen) return
-  Object.assign(form.values, blank(), room ? { name: room.name, kind: room.kind } : {})
-  form.errors.value = {}
-  form.formError.value = ''
+  form.reset({ ...blank(), ...(room ? { name: room.name, kind: room.kind } : {}) })
 })
 const v = form.values as ReturnType<typeof blank>
 const kind = computed({ get: () => v.kind, set: (k: RoomKind) => { v.kind = k; if (!room && k === 'box') v.beds = 1 } })
@@ -36,7 +32,7 @@ const beds = computed({ get: () => v.beds, set: (n: number) => { v.beds = n } })
       <UiChoiceCards :id="f.id" v-model="kind" :label="t('common.type')" min="200px" :options="(Object.keys(ROOM_KIND_LABEL) as RoomKind[]).map((k) => ({ value: k, label: t(ROOM_KIND_LABEL[k]) }))" />
     </UiField>
     <UiField v-if="!room" v-slot="f" :label="t('plan.rooms.editor.beds')" :error="form.errors.value['beds']" :help="t('plan.rooms.editor.bedsHelp')">
-      <UiStepper :id="f.id" v-model="beds" :label="t('plan.rooms.editor.beds')" :min="0" :max="12" />
+      <UiStepper :id="f.id" v-model="beds" :label="t('plan.rooms.editor.beds')" :min="0" :max="MAX_BEDS_PER_ROOM" />
     </UiField>
   </UiFormDialog>
 </template>

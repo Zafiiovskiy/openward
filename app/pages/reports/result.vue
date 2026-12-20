@@ -1,32 +1,30 @@
 <script setup lang="ts">
-import { reportDefinition, type ReportDefinition } from '#shared/schemas/reports'
+import type { ReportDefinition } from '#shared/schemas/reports'
 import type { Cell, ReportResult, SavedReport } from '#shared/types/reports'
-import { formatPeriod } from '#shared/utils/dates'
+import { formatPeriod, formatTime } from '#shared/utils/dates'
 import type { Column } from '~/utils/table'
 
 definePageMeta({ can: 'reports.run' })
 
 /**
  * A report's results on their own page: back to its settings, refresh, Excel, print.
- * The table shows 100 rows at a time on screen and every row on paper.
+ * The table pages itself on screen and prints every row.
  */
 const route = useRoute()
 const q = (k: string) => (typeof route.query[k] === 'string' ? (route.query[k] as string) : '')
+const address = computed(() => readReportQuery(route.query))
 const { data: saved } = await useFetch('/api/reports', { default: () => [] as SavedReport[] })
 
 const definition = computed<ReportDefinition | null>(() => {
-  const fromSaved = saved.value.find((r) => r.id === q('report'))
-  if (fromSaved) return fromSaved.definition
-  const parsed = reportDefinition.safeParse(decodeDefinition(q('def')))
-  return parsed.success ? parsed.data : null
+  const fromSaved = saved.value.find((r) => r.id === address.value.report)
+  return fromSaved ? fromSaved.definition : address.value.definition
 })
 // Times are in the address only when the period does not cover whole days.
-const times = computed(() => ({ ...(q('fromTime') ? { fromTime: q('fromTime') } : {}), ...(q('toTime') ? { toTime: q('toTime') } : {}) }))
-const body = computed(() => (definition.value ? { name: q('name') || t('reports.defaultName'), definition: definition.value, from: q('from'), to: q('to'), ...times.value } : null))
+const times = computed(() => ({ ...(address.value.fromTime ? { fromTime: address.value.fromTime } : {}), ...(address.value.toTime ? { toTime: address.value.toTime } : {}) }))
+const body = computed(() => (definition.value ? { name: address.value.name || t('reports.defaultName'), definition: definition.value, from: address.value.from, to: address.value.to, ...times.value } : null))
 
 const result = ref<ReportResult | null>(null)
 const problem = ref('')
-const shown = ref(100)
 const progress = useProgress()
 // Before the first result arrives the page has nothing else to show, so the bar stands in for it.
 const showProgress = computed(() => progress.visible.value || (!result.value && !problem.value))
@@ -40,9 +38,8 @@ async function run() {
   refreshing.value = !!result.value
   try {
     result.value = await progress.track(() => $fetch<ReportResult>('/api/reports/run', { method: 'POST', body: input }), { label: t('reports.result.running'), delay: result.value ? 150 : 0, waitForBar: !result.value })
-    shown.value = 100
   } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? genericError()
+    problem.value = firstError(error)
   } finally {
     refreshing.value = false
   }
@@ -52,8 +49,7 @@ onMounted(run)
 useHead({ title: () => result.value?.name ?? t('reports.defaultName') })
 
 const back = computed(() => ({ path: '/reports', query: { ...route.query } }))
-const pad = (n: number) => String(n).padStart(2, '0')
-const stamp = computed(() => { if (!result.value) return ''; const d = new Date(result.value.generatedAt); return `${pad(d.getHours())}:${pad(d.getMinutes())}` })
+const stamp = computed(() => (result.value ? formatTime(result.value.generatedAt) : ''))
 
 type Row = Record<string, Cell> & { __i: number }
 const rows = computed<Row[]>(() => (result.value?.rows ?? []).map((r, i) => ({ ...r, __i: i })))
@@ -84,7 +80,7 @@ async function excel() {
     a.click()
     URL.revokeObjectURL(url)
   } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? genericError()
+    problem.value = firstError(error)
   }
 }
 const print = () => window.print()
@@ -114,16 +110,11 @@ const print = () => window.print()
         :columns="columns"
         :rows="rows"
         :row-key="(r) => String(r.__i)"
-        :row-class="(r) => (r.__i >= shown ? 'hidden print:table-row' : undefined)"
         :group-by="groupKey ? (r) => formatCell(r[groupKey!] ?? null, groupColumn?.kind ?? 'text') : undefined"
         :min-width="`${Math.max(640, columns.length * 120)}px`"
         :empty-text="t('reports.result.empty')"
       />
-      <div class="flex flex-wrap items-center gap-3">
-        <p v-if="totals.length" class="mr-auto font-semibold">{{ t('reports.result.totals', { totals: totals.join(', ') }) }}</p>
-        <p class="text-[15px] text-muted print:hidden">{{ t('reports.result.shown', { shown: Math.min(shown, rows.length), total: rows.length }) }}</p>
-        <UiButton v-if="shown < rows.length" size="sm" class="h-11 print:hidden" @click="shown += 100">{{ t('reports.result.showMore') }}</UiButton>
-      </div>
+      <p v-if="totals.length" class="font-semibold">{{ t('reports.result.totals', { totals: totals.join(', ') }) }}</p>
     </div>
   </AppPage>
 </template>

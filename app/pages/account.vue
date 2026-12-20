@@ -47,7 +47,7 @@ async function savePhoto(image: string) {
     await auth.refresh()
     toast.success(result.message)
   } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? genericError()
+    problem.value = firstError(error)
     cropping.value = false
   } finally {
     photoPending.value = false
@@ -61,7 +61,7 @@ async function removePhoto() {
     await auth.refresh()
     toast.success(result.message)
   } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? genericError()
+    problem.value = firstError(error)
   }
 }
 onBeforeUnmount(() => picked.value?.close())
@@ -79,9 +79,7 @@ const nameValues = nameForm.values as { lastName: string; firstName: string; pat
 const nameDirty = computed(() => JSON.stringify({ ...nameForm.values }) !== JSON.stringify(initialName()))
 watch(editingName, (on) => {
   if (!on) return
-  Object.assign(nameForm.values, initialName())
-  nameForm.errors.value = {}
-  nameForm.formError.value = ''
+  nameForm.reset(initialName())
 })
 const nameDetails = computed(() => {
   const parts = nameParts(me.value.name)
@@ -112,7 +110,7 @@ async function chooseLanguage(preference: Locale | null) {
   try {
     toast.success(await i18n.choose(preference))
   } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? genericError()
+    problem.value = firstError(error)
   }
 }
 </script>

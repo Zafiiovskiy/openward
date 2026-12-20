@@ -3,12 +3,7 @@ import { arrangeRoom, fitOpening, fitRoomToBeds, floorOf, headOf, layoutIssues, 
 import type { MessageKey } from '#shared/i18n'
 import type { PlanPart } from '~/components/ward/PlanCanvas.vue'
 
-/**
- * The floor plan editor's state and gestures. The layout lives here until "Зберегти"; every
- * change goes through the shared plan rules (`#shared/utils/plan`), so what the editor lets
- * you do is exactly what the server accepts. Mouse, pen and touch all arrive as pointer events:
- * one finger moves what it touches (or the plan, on empty floor), two fingers zoom.
- */
+/** What the side panel edits: a room, a bed, or one door or window of a room (`index` in its openings). */
 export type PlanSelection = { kind: 'room'; id: string } | { kind: 'bed'; id: string } | { kind: 'opening'; id: string; index: number }
 /** What the canvas draws while something is being dragged. Guides are in floor coordinates. */
 export interface PlanDrag {
@@ -23,6 +18,7 @@ export interface PlanDrag {
   /** While turning: where it will land when let go (a quarter turn once past 45°). */
   target?: Rect | null
 }
+/** The line under the toolbar: a hint, or why the plan held something back. */
 export interface PlanNote { text: string; tone: 'info' | 'stop' }
 
 /** Why a wall stopped where it did, in words. */
@@ -30,6 +26,15 @@ const wallStop = (stop: Exclude<ResizeStop, null>) => (stop === 'beds' ? t('plan
 /** Each wall's name for the panel's choices ("Верхня"), as message keys. */
 export const WALL_LABEL: Record<Edge, MessageKey> = { n: 'plan.walls.label.n', e: 'plan.walls.label.e', s: 'plan.walls.label.s', w: 'plan.walls.label.w' }
 
+/**
+ * The floor plan editor's state and gestures. The layout lives here until "Зберегти"; every
+ * change goes through the shared plan rules (`#shared/utils/plan`), so what the editor lets
+ * you do is exactly what the server accepts. Mouse, pen and touch all arrive as pointer events:
+ * one finger moves what it touches (or the plan, on empty floor), two fingers zoom.
+ * @param ward the ward as loaded; the editor starts from its rooms and beds
+ * @param box the canvas's scroll box, for fitting and zooming about a point
+ * @returns the layout and selection, undo history, `dirty` and `markSaved` for "Зберегти", and the canvas's and panel's handlers
+ */
 export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<HTMLElement | undefined>) {
   const rooms = computed(() => (ward.value?.rooms ?? []).filter((r) => !r.archived))
   const bedsOf = computed<BedsOf>(() => Object.fromEntries(rooms.value.map((r) => [r.id, r.beds.filter((b) => !b.archived).map((b) => b.id as string)])))

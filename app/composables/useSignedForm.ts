@@ -2,8 +2,11 @@ import type { z } from 'zod'
 
 /**
  * State for a UiSignDialog form: useForm over the details schema (the shared one without the
- * PIN), then the PIN. A wrong PIN stays on
- * the PIN step; any other problem goes back to the details, under its field or on top.
+ * PIN), then the PIN. A wrong PIN stays on the PIN step; any other problem goes back to the
+ * details, under its field or on top.
+ * @param send makes the signed request; its reply's `message` is the toast
+ * @param done runs after success, usually closing the dialog and refreshing
+ * @returns useForm's state plus `step`, `pinError`, `next` (details to PIN), `sign(pin)` and `reset(values)`
  */
 export function useSignedForm<S extends z.ZodType<Record<string, unknown>>>(
   schema: S,
@@ -42,10 +45,9 @@ export function useSignedForm<S extends z.ZodType<Record<string, unknown>>>(
     }
   }
 
+  /** Back to the details step with these values, as when the dialog opens again. */
   function reset(values: z.input<S>) {
-    Object.assign(form.values as Record<string, unknown>, values as Record<string, unknown>)
-    form.errors.value = {}
-    form.formError.value = ''
+    form.reset(values)
     pinError.value = ''
     step.value = 'details'
   }

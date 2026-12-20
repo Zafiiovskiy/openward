@@ -1,6 +1,7 @@
 import type { Db } from '../db/client'
 import { appliedMigrations } from '../db/client'
 
+/** What the health check answers. */
 export interface Health {
   ok: true
   /** The version this server runs ("dev" for a build from source without one). */

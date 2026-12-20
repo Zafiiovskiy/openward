@@ -3,6 +3,7 @@ import { validateFields } from '#shared/fields/engine'
 import type { FieldDef } from '#shared/fields/types'
 import { admitInput } from '#shared/schemas/patients'
 import type { BedRef, KnownPatient } from '#shared/types/patients'
+import { fullName } from '#shared/utils/names'
 
 /**
  * Admit a patient to a free bed. The history number comes first: if it is already on file,
@@ -33,7 +34,7 @@ const schema = admitInput.superRefine((input, ctx) => {
     for (const e of validateFields(all, values, { path, only: only(defs) }).errors) ctx.addIssue({ code: 'custom', path: e.field.split('.'), message: e.message })
   }
 })
-const { values, errors, formError, pending, submit } = useForm(schema, blank(), async (data) => {
+const { values, errors, formError, pending, submit, reset } = useForm(schema, blank(), async (data) => {
   const result = await $fetch('/api/admissions', { method: 'POST', body: data })
   toast.success(result.message)
   open.value = false
@@ -42,9 +43,7 @@ const { values, errors, formError, pending, submit } = useForm(schema, blank(), 
 
 watch(open, async (isOpen) => {
   if (!isOpen) return
-  Object.assign(values, blank(), { bedId: bed?.id ?? '', historyNo })
-  errors.value = {}
-  formError.value = ''
+  reset({ ...blank(), bedId: bed?.id ?? '', historyNo })
   known.value = null
   beds.value = await $fetch('/api/beds/free').catch(() => [])
   if (bed && !beds.value.some((b) => b.id === bed.id)) beds.value.unshift(bed)
@@ -62,7 +61,7 @@ async function lookup() {
   known.value = patient
   if (!patient) return
   if (patient.bed) {
-    errors.value = { ...errors.value, historyNo: t('ward.admit.alreadyIn', { name: `${patient.lastName} ${patient.firstName}`, bed: patient.bed.label }) }
+    errors.value = { ...errors.value, historyNo: t('ward.admit.alreadyIn', { name: fullName(patient.lastName, patient.firstName), bed: patient.bed.label }) }
     return
   }
   Object.assign(values, { lastName: patient.lastName, firstName: patient.firstName, fields: { ...patient.fields } })

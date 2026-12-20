@@ -105,6 +105,8 @@ Only ids, foreign keys and identifiers are columns (plus the times and quantitie
 - **`given_at` and `recorded_at` are separate,** because nurses often record at the end of a shift.
 - **Signature:** the logged-in user, confirmed with their PIN.
 - **Month-end report:** a sum over the stock ledger, laid out like the Word table the head nurse submits today.
+- **Stock may go below zero.** A write-off is never refused for an empty shelf: the dose was given, and the journal records what happened. A negative balance shows the drug as out, and a recount puts the books right.
+- **A drug's unit can be changed after it has history.** It is a correction of how the drug is written down, not a new drug; past quantities keep their numbers.
 
 ### IDs and types
 

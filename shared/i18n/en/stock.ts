@@ -122,7 +122,7 @@ export const stock: Translation<typeof uk> = {
     created: 'Drug added: {name}',
     saved: 'Drug details saved',
   },
-  errors: { invalidPin: 'Wrong PIN.', lineDrug: 'There is no drug {id}. Find it with the drug search or add it.' },
+  errors: { lineDrug: 'There is no drug {id}. Find it with the drug search or add it.' },
   validation: {
     expired: 'This expiry has passed: such stock isn’t taken onto the shelf',
     countedTwice: 'This drug is already in the count above',

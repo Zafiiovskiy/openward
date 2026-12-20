@@ -45,7 +45,7 @@ async function runCheck() {
     if (check.value.ok) toast.success(t('admin.backups.checked'))
     else problem.value = check.value.message
   } catch (e) {
-    problem.value = apiErrors(e)[0]?.message ?? genericError()
+    problem.value = firstError(e)
   } finally {
     checking.value = false
     await refresh()
@@ -84,11 +84,12 @@ async function runCheck() {
           <p class="text-[15px] text-muted">{{ t('admin.backups.docs') }}</p>
         </template>
         <UiDetails
-v-else :items="[
-          { label: t('admin.backups.where'), value: status.target },
-          { label: t('admin.backups.lastCopy'), value: status.lastCopyAt ? formatWhen(status.lastCopyAt) : t('admin.backups.noCopyYet'), note: status.lagSeconds !== null ? t('admin.backups.lag', { lag: lag(status.lagSeconds) }) : undefined },
-          { label: t('admin.backups.size'), value: mb(status.database.sizeBytes), note: status.database.walBytes ? t('admin.backups.wal', { size: mb(status.database.walBytes) }) : undefined },
-        ]" />
+          v-else :items="[
+            { label: t('admin.backups.where'), value: status.target },
+            { label: t('admin.backups.lastCopy'), value: status.lastCopyAt ? formatWhen(status.lastCopyAt) : t('admin.backups.noCopyYet'), note: status.lagSeconds !== null ? t('admin.backups.lag', { lag: lag(status.lagSeconds) }) : undefined },
+            { label: t('admin.backups.size'), value: mb(status.database.sizeBytes), note: status.database.walBytes ? t('admin.backups.wal', { size: mb(status.database.walBytes) }) : undefined },
+          ]"
+        />
         <UiDetails :items="countItems(status.counts)" />
       </section>
 
@@ -99,11 +100,12 @@ v-else :items="[
         </div>
         <p>{{ check.message }}</p>
         <UiDetails
-:items="[
-          { label: t('admin.backups.copyState'), value: check.restoredTo ? formatWhen(check.restoredTo) : '—' },
-          { label: t('admin.backups.integrity'), value: check.integrity === 'ok' ? t('admin.backups.intact') : check.integrity },
-          ...countItems(check.counts),
-        ]" />
+          :items="[
+            { label: t('admin.backups.copyState'), value: check.restoredTo ? formatWhen(check.restoredTo) : '—' },
+            { label: t('admin.backups.integrity'), value: check.integrity === 'ok' ? t('admin.backups.intact') : check.integrity },
+            ...countItems(check.counts),
+          ]"
+        />
         <p class="text-[13px] text-muted">{{ t('admin.backups.restoredNote') }} {{ t('admin.backups.patientsInCopy', { count: check.counts.patients }) }}</p>
       </section>
     </div>

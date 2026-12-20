@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { DEFAULT_PIN_LENGTH } from '#shared/schemas/auth'
 /**
  * A PIN or code drawn as one box split into a cell per digit, like authenticator codes.
  * Underneath is a single real input, so typing, deleting, pasting and screen readers
@@ -7,7 +8,7 @@
 defineOptions({ inheritAttrs: false })
 
 const model = defineModel<string>({ default: '' })
-const { length = 4, invalid = false, masked = true, autofocus = false } = defineProps<{
+const { length = DEFAULT_PIN_LENGTH, invalid = false, masked = true, autofocus = false } = defineProps<{
   length?: number
   invalid?: boolean
   masked?: boolean

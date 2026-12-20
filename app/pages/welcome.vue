@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { firstLoginInput } from '#shared/schemas/auth'
+import { HOME_PATH } from '#shared/routes'
 
 definePageMeta({ layout: 'bare' })
 useHead({ title: () => t('app.welcome.title') })
@@ -8,7 +9,7 @@ const auth = useAuth()
 const { values, errors, formError, pending, submit } = useForm(firstLoginInput, { password: '', pin: '' }, async (data) => {
   await $fetch('/api/auth/first-login', { method: 'POST', body: data })
   await auth.refresh()
-  await navigateTo('/beds')
+  await navigateTo(HOME_PATH)
 })
 </script>
 

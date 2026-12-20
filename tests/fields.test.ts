@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { computeValue, describeCondition, evaluate, formatValue, validateFields } from '#shared/fields/engine'
 import type { FieldDef } from '#shared/fields/types'
 import { createFieldInput } from '#shared/schemas/fields'
+import { z } from 'zod'
 import type { Db } from '../server/db/client'
 import { SYSTEM } from '../server/services/audit'
 import { createField, listFieldDefs, setFieldArchived, updateField } from '../server/services/fields'
 import { createStatus, listStatuses, reorderStatuses, updateStatus } from '../server/services/statuses'
 import { applyTemplate } from '../server/services/templates'
+import { applyPatch } from '../server/services/errors'
 import { freshDb } from './helpers'
 
 const def = (over: Partial<FieldDef>): FieldDef => ({
@@ -204,5 +206,17 @@ describe('archiving and deleting configuration', () => {
     const out = statuses.find((s) => s.key === 'transferred_out')!
     await deleteStatus(db, SYSTEM, out.id)
     expect((await listStatuses(db)).find((s) => s.key === 'treatment')?.next).not.toContain('transferred_out')
+  })
+})
+
+describe('patches', () => {
+  const full = z.object({ name: z.string().min(1), note: z.string().nullable() })
+
+  it('keeps what wasn’t sent, clears what was sent as null, and drops keys the record doesn’t have', () => {
+    const current = { name: 'Палата 501', note: 'біля поста', internal: 'x' }
+    expect(applyPatch(full, current, { note: undefined })).toEqual({ name: 'Палата 501', note: 'біля поста' })
+    expect(applyPatch(full, current, { note: null })).toEqual({ name: 'Палата 501', note: null })
+    expect(applyPatch(full, current, { name: 'Палата 502', extra: 1 })).toEqual({ name: 'Палата 502', note: 'біля поста' })
+    expect(() => applyPatch(full, current, { name: '' })).toThrow()
   })
 })

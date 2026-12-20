@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { adjustDetails } from '#shared/schemas/stock'
+import { adjustDetails, MAX_STOCK } from '#shared/schemas/stock'
 import { unitText } from '#shared/utils/plural'
 
 /** Виправити залишок: after counting the shelf, set the real number and say why; signed. */
@@ -39,7 +39,7 @@ const diffText = computed(() => (diff.value === 0 ? t('stock.adjust.noChange') :
     @sign="f.sign"
   >
     <UiField v-slot="fl" :label="t('stock.adjust.actual')" :error="f.errors.value['actual']" :help="diffText">
-      <UiStepper :id="fl.id" v-model="actual" :label="t('stock.adjust.actualShort')" :min="0" :max="100000" />
+      <UiStepper :id="fl.id" v-model="actual" :label="t('stock.adjust.actualShort')" :min="0" :max="MAX_STOCK" />
     </UiField>
     <UiField v-slot="fl" :label="t('stock.adjust.reason')" :error="f.errors.value['reason']" :help="t('stock.adjust.reasonHelp')">
       <UiInput :id="fl.id" v-model="v.reason" :invalid="fl.invalid" :aria-describedby="fl.describedBy" />

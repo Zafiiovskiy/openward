@@ -4,13 +4,16 @@ import type { CurrentUser } from '#shared/types/auth'
 import type { Db } from '../db/client'
 import { currentContext, requestContext } from '../services/context'
 import { AppError, ValidationError } from '../services/errors'
+import { version } from '../../package.json'
 import { TOOLS, type Tool } from './tools'
 
-/**
+/*
  * A small, stateless MCP server (Streamable HTTP, JSON responses): initialize, ping,
  * tools/list and tools/call over JSON-RPC 2.0. Every call runs with the key's person and
  * permissions, through the same services as the app.
  */
+
+/** MCP versions this server speaks, newest first; a client asking for another gets the newest. */
 export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
 const INSTRUCTIONS = [
   'OpenWard: a hospital ward\'s bed board, patients, drug write-off journal, stock and reports.',
@@ -27,6 +30,7 @@ interface Ctx { db: Db; user: CurrentUser }
 const ok = (id: Request['id'], result: unknown) => ({ jsonrpc: '2.0', id: id ?? null, result })
 const fail = (id: Request['id'], code: number, message: string, data?: unknown) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message, ...(data ? { data } : {}) } })
 
+/** The tools this person's key may call: only those its permissions allow are listed or run. */
 export const allowed = (user: CurrentUser) => TOOLS.filter((tool) => !tool.can || user.permissions.includes(tool.can))
 
 function describe(tool: Tool) {
@@ -62,7 +66,10 @@ async function call(ctx: Ctx, name: string, args: unknown) {
   }
 }
 
-/** Handle one JSON-RPC message; null for notifications, which get no reply. */
+/**
+ * Handle one JSON-RPC message; null for notifications, which get no reply. A tool's own failure
+ * (bad input, a refusal) is a result with `isError`, not a JSON-RPC error, so the agent reads why.
+ */
 export async function handleMessage(ctx: Ctx, msg: Request): Promise<object | null> {
   if (msg?.jsonrpc !== '2.0' || typeof msg.method !== 'string') return fail(msg?.id, -32600, 'Invalid Request')
   const isNotification = msg.id === undefined
@@ -73,7 +80,7 @@ export async function handleMessage(ctx: Ctx, msg: Request): Promise<object | nu
         return ok(msg.id, {
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: 'openward', title: 'OpenWard', version: '0.1.0' },
+          serverInfo: { name: 'openward', title: 'OpenWard', version },
           instructions: INSTRUCTIONS,
         })
       }

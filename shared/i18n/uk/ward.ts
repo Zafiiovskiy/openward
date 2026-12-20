@@ -216,7 +216,6 @@ export const ward = {
     givenInFuture: 'Час введення не може бути в майбутньому.',
     givenTooLongAgo: 'Запис можна зробити не пізніше ніж через 72 години.',
     notAdmitted: 'Пацієнт уже не на цьому ліжку.',
-    wrongPin: 'Неправильний PIN.',
   },
   journal: {
     title: 'Журнал списань',

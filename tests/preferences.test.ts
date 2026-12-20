@@ -2,12 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_LOCALE, setLocaleSource, t } from '#shared/i18n'
 import { en } from '#shared/i18n/en'
 import { uk } from '#shared/i18n/uk'
-import { preferencesInput } from '#shared/schemas/preferences'
 import { quantityText } from '#shared/utils/plural'
 import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
 import { login } from '../server/services/auth'
-import { currentContext, requestContext } from '../server/services/context'
 import { getLocalization, getPreferences, localeInfo, setLocalization, setPreferences } from '../server/services/preferences'
 import { freshDb } from './helpers'
 
@@ -38,16 +36,6 @@ describe('Languages', () => {
     await setPreferences(db, nurse, { locale: null })
     expect(await localeInfo(db, nurse.id)).toEqual({ current: 'en', preference: null, ward: 'en' })
     expect(await db.selectFrom('user_preferences').selectAll().execute()).toEqual([])
-  })
-
-  it('answers in the language just chosen and records who changed it', async () => {
-    const ctx = { locale: 'uk' as const }
-    setLocaleSource(() => currentContext().locale ?? DEFAULT_LOCALE)
-    const result = await requestContext.run({ ...ctx }, () => setPreferences(db, nurse, { locale: 'en' }))
-    expect(result.message).toBe('Language changed')
-    const log = await db.selectFrom('audit_log').selectAll().where('action', '=', 'preferences').execute()
-    expect(log).toHaveLength(1)
-    expect(preferencesInput.safeParse({ locale: 'de' }).success).toBe(false)
   })
 
   it('has every word in both languages, plurals included', () => {

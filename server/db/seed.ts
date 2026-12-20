@@ -1,5 +1,5 @@
 import { newId, type BedId, type UserId } from '#shared/ids'
-import { localDate } from '#shared/utils/dates'
+import { daysAgoAt, localDate, localMonth, pad2 } from '#shared/utils/dates'
 import type { Db } from './client'
 import type { RoomKind } from '#shared/types/board'
 import { hashSecret } from '../services/secrets'
@@ -40,6 +40,7 @@ const DRUGS: [string, string, string, number, number, boolean?][] = [
   ['Фуросемід', '10 мг/мл, ампула', 'амп.', 4, 10],
 ]
 
+/** True before any ward exists: the demo seeds only fill an empty database. */
 export async function isEmpty(db: Db): Promise<boolean> {
   const row = await db.selectFrom('wards').select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirstOrThrow()
   return Number(row.n) === 0
@@ -50,19 +51,15 @@ const DISCHARGED = [['Шевченко', 'Марта', 4], ['Бойко', 'Ос�
 const PATRONYMIC: Record<string, string> = { 'Мельник Денис': 'Олегович', 'Коваленко Олена': 'Андріївна', 'Бондар Софія': 'Ігорівна' }
 
 /**
+ * Fills an empty database with the invented demo ward (`NUXT_DEMO=1`).
  * `history` adds past stays and a few doses from earlier days, for demos. Tests that count
  * journal lines turn it off.
  */
 export async function seedDemo(db: Db, now = new Date(), { history: withHistory = true } = {}): Promise<void> {
   const at = now.toISOString()
   const today = localDate(now)
-  const daysAgo = (days: number, hour = 10) => {
-    const d = new Date(now)
-    d.setDate(d.getDate() - days)
-    d.setHours(hour, (days * 7) % 60, 0, 0)
-    return d.toISOString()
-  }
-  const birthDate = (n: number) => `${now.getFullYear() - 2 - (n % 15)}-${String(1 + (n % 12)).padStart(2, '0')}-${String(1 + (n % 27)).padStart(2, '0')}`
+  const daysAgo = (days: number, hour = 10) => daysAgoAt(now, days, hour, (days * 7) % 60).toISOString()
+  const birthDate = (n: number) => `${now.getFullYear() - 2 - (n % 15)}-${pad2(1 + (n % 12))}-${pad2(1 + (n % 27))}`
   const stays: { id: ReturnType<typeof newId<'admission'>>; bedId: BedId; n: number }[] = []
 
   // The demo ward is a children's oncology ward: its fields and statuses come from that template.
@@ -137,7 +134,7 @@ export async function seedDemo(db: Db, now = new Date(), { history: withHistory 
       await trx.insertInto('drugs').values({ id: drugId, name, unit, min_stock: min, controlled: controlled ? 1 : 0, active: 1, fields: JSON.stringify({ detail }) }).execute()
       await trx.insertInto('stock_movements').values({
         id: newId('movement'), drug_id: drugId, kind: 'receive', quantity: stock, batch: `S-${2406 + i * 7}`,
-        expires_on: `${expiry.getFullYear()}-${String(expiry.getMonth() + 1).padStart(2, '0')}`,
+        expires_on: localMonth(expiry),
         source: i % 4 === 3 ? 'foundation' : 'hospital', document: `${4400 + i}`, administration_id: null, user_id: admin, created_at: withHistory ? daysAgo(20, 8) : at, fields: '{}',
       }).execute()
     }

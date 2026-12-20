@@ -5,7 +5,7 @@ import type { Db } from '../server/db/client'
 import { seedDemo, DEMO_PASSWORD } from '../server/db/seed'
 import { acceptInvite, createAccount, createInvite, describeInvite, listInvites, resetPassword, revokeInvite, updateAccount } from '../server/services/accounts'
 import {
-  completeFirstLogin, createSession, login, needsSetup, setupFirstAdmin, stationUsers, switchUser, userForSession, verifyPin, SESSION_IDLE_MS,
+  completeFirstLogin, createSession, login, needsSetup, setupFirstAdmin, stationUsers, switchUser, userForSession, requirePin, SESSION_IDLE_MS,
 } from '../server/services/auth'
 import { AttemptLimiter } from '../server/services/limiter'
 import { hashSecret, verifySecret } from '../server/services/secrets'
@@ -69,7 +69,14 @@ describe('login and sessions', () => {
     const { user } = await switchUser(db, { userId: nurse!.id, pin: '2345' }, null)
     expect(user.login).toBe('humeniuk.t')
     await expect(switchUser(db, { userId: nurse!.id, pin: '0000' }, null)).rejects.toMatchObject({ code: 'invalid_pin' })
-    expect(await verifyPin(db, nurse!.id as UserId, '2345')).toBe(true)
+    await expect(requirePin(db, nurse!.id as UserId, '2345')).resolves.toBeUndefined()
+  })
+
+  it('stops guessing a PIN after five wrong ones, wherever they were typed', async () => {
+    const nurse = (await stationUsers(db)).find((p) => p.name.startsWith('Шевчук'))!
+    for (let i = 0; i < 4; i++) await expect(requirePin(db, nurse.id as UserId, '0000')).rejects.toMatchObject({ code: 'invalid_pin' })
+    await expect(switchUser(db, { userId: nurse.id, pin: '0000' }, null)).rejects.toMatchObject({ code: 'invalid_pin' })
+    await expect(requirePin(db, nurse.id as UserId, '3456')).rejects.toMatchObject({ code: 'too_many_attempts', status: 429 })
   })
 })
 
@@ -117,9 +124,10 @@ describe('accounts', () => {
     await expect(login(db, { login: 'humeniuk.t', password: DEMO_PASSWORD }, null)).rejects.toMatchObject({ code: 'invalid_credentials' })
   })
 
-  it('resets a password and forces a change', async () => {
-    const nurse = (await login(db, { login: 'petrenko.o', password: DEMO_PASSWORD }, null)).user
+  it('resets a password, signs the person out everywhere and forces a change', async () => {
+    const { token, user: nurse } = await login(db, { login: 'petrenko.o', password: DEMO_PASSWORD }, null)
     const { temporaryPassword } = await resetPassword(db, admin, nurse.id)
+    expect(await userForSession(db, token)).toBeNull()
     expect((await login(db, { login: 'petrenko.o', password: temporaryPassword }, null)).user.mustChangePassword).toBe(true)
   })
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** An empty list or page: what is missing and, in the text or the slot, what to do next. */
 defineProps<{ title: string; text?: string }>()
 </script>
 

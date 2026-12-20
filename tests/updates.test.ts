@@ -87,10 +87,10 @@ describe('docker/update.sh', () => {
     expect(code, out).toBe(0)
     expect(out).toContain('Updated to 1.1.0.')
     expect(running()).toBe('B')
-    const snapshot = updates().find(name => name.startsWith('before-1.1.0-'))!
+    const snapshot = updates().find((name) => name.startsWith('before-1.1.0-'))!
     expect(read(`data/updates/${snapshot}`)).toBe('live\n')
     expect(read('data/openward.db')).toBe('live\n') // the trial ran on a copy
-    expect(updates().some(name => name.startsWith('trial-'))).toBe(false)
+    expect(updates().some((name) => name.startsWith('trial-'))).toBe(false)
     expect(read('data/updates/status')).toMatch(/^updated 1\.1\.0 /)
     expect(existsSync(join(dir, 'data/updates/.lock'))).toBe(false)
   })
@@ -99,7 +99,7 @@ describe('docker/update.sh', () => {
     mark('badmigrate', 'B')
     const { code, out } = run()
     expect(code).toBe(1)
-    expect(out).toContain("couldn't upgrade a copy of the database. Nothing changed; still on 1.0.0.")
+    expect(out).toContain('couldn\'t upgrade a copy of the database. Nothing changed; still on 1.0.0.')
     expect(running()).toBe('A')
     expect(read(join('fake', 'calls'))).not.toContain('compose up')
     expect(read('data/updates/status')).toMatch(/^failed 1\.1\.0 /)
@@ -121,7 +121,7 @@ describe('docker/update.sh', () => {
     const { code, out } = run()
     expect(code).toBe(2)
     expect(out).toContain('OpenWard is not answering.')
-    const failed = updates().find(name => name.startsWith('failed-'))!
+    const failed = updates().find((name) => name.startsWith('failed-'))!
     expect(readdirSync(join(dir, 'data/updates', failed)).sort()).toEqual(['openward.db', 'openward.db-wal'])
     expect(read('data/openward.db')).toBe('live\n')
     expect(existsSync(join(dir, 'data/openward.db-wal'))).toBe(false)
@@ -132,7 +132,7 @@ describe('docker/update.sh', () => {
     writeFileSync(join(state, 'offline'), '')
     const { code, out } = run()
     expect(code).toBe(1)
-    expect(out).toContain("Couldn't fetch ghcr.io/x/openward:stable. Nothing changed; still on 1.0.0.")
+    expect(out).toContain('Couldn\'t fetch ghcr.io/x/openward:stable. Nothing changed; still on 1.0.0.')
     expect(running()).toBe('A')
   })
 
@@ -144,7 +144,7 @@ describe('docker/update.sh', () => {
       utimesSync(file, 1_700_000_000 + i, 1_700_000_000 + i)
     }
     expect(run().code).toBe(0)
-    const kept = updates().filter(name => name.startsWith('before-')).sort()
+    const kept = updates().filter((name) => name.startsWith('before-')).sort()
     expect(kept).toHaveLength(5)
     expect(kept).not.toContain('before-0.0-old.db')
     expect(kept).not.toContain('before-0.1-old.db')

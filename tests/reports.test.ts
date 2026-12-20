@@ -113,7 +113,6 @@ describe('reports', () => {
     const renamed = await updateReport(db, head, id, { name: 'Мій тижневий', definition: { groupBy: 'drug.name' } })
     expect(renamed.report).toMatchObject({ name: 'Мій тижневий', definition: { filters: [{ column: 'dose.corrected' }], groupBy: 'drug.name' } })
     await expect(updateReport(db, head, 'builtin:writeoffs', { name: 'x' })).rejects.toMatchObject({ code: 'built_in' })
-    // A saved report runs by its id.
     expect((await runReport(db, { reportId: id, from: monthStart, to: today })).name).toBe('Мій тижневий')
     await archiveReport(db, head, id)
     expect((await listReports(db)).some((r) => r.id === id)).toBe(false)

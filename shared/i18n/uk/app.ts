@@ -71,6 +71,7 @@ export const app = {
     role: 'Роль:',
     fillIn: 'Заповніть дані, щоб створити обліковий запис.',
     submit: 'Створити обліковий запис',
+    accepted: '{name}: обліковий запис створено.',
   },
   /** The shared controls in app/components/ui. */
   ui: {

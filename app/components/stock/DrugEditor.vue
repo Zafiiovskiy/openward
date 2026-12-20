@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { drugInput } from '#shared/schemas/stock'
+import { drugInput, MAX_STOCK } from '#shared/schemas/stock'
 import { UNITS, unitText } from '#shared/utils/plural'
 import type { DrugCandidate } from '#shared/types/stock'
 
@@ -13,18 +13,14 @@ const defs = computed(() => fieldDefs.of('drug').filter((d) => d.type !== 'compu
 
 const blank = () => ({ name: '', unit: 'амп.', minStock: 0, fields: {} as Record<string, unknown>, allowSimilar: false })
 const form = useForm(drugInput, blank(), async (data) => {
-  const result: { id?: string; message: string } = drug
-    ? await $fetch<{ message: string }>(`/api/drugs/${drug.id}`, { method: 'PATCH', body: data })
-    : await $fetch<{ id: string; message: string }>('/api/drugs', { method: 'POST', body: data })
+  const result = await saveRecord<{ id?: string; message: string }>('/api/drugs', drug?.id, data)
   toast.success(result.message)
   open.value = false
   emit('saved', drug?.id ?? String(result.id))
 })
 watch(open, (isOpen) => {
   if (!isOpen) return
-  Object.assign(form.values, blank(), drug ? { name: drug.name, unit: drug.unit, minStock: drug.minStock, fields: { ...drug.fields } } : {})
-  form.errors.value = {}
-  form.formError.value = ''
+  form.reset({ ...blank(), ...(drug ? { name: drug.name, unit: drug.unit, minStock: drug.minStock, fields: { ...drug.fields } } : {}) })
 })
 const v = form.values as ReturnType<typeof blank>
 const minStock = computed({ get: () => v.minStock, set: (n: number) => { v.minStock = n } })
@@ -70,7 +66,7 @@ const allowSimilar = computed({ get: () => v.allowSimilar, set: (x: boolean) => 
         <UiSelect :id="fl.id" v-model="v.unit" :options="UNITS.map((u) => ({ value: u, label: unitText(u) }))" :aria-describedby="fl.describedBy" />
       </UiField>
       <UiField v-slot="fl" :label="t('stock.editor.minStock')" :error="form.errors.value['minStock']" :help="t('stock.editor.minStockHelp')">
-        <UiStepper :id="fl.id" v-model="minStock" :label="t('stock.editor.minStock')" :min="0" :max="100000" />
+        <UiStepper :id="fl.id" v-model="minStock" :label="t('stock.editor.minStock')" :min="0" :max="MAX_STOCK" />
       </UiField>
     </div>
     <FieldsForm v-model="fields" :defs="defs" :errors="form.errors.value" />

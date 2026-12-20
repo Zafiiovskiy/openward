@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import { t } from '#shared/i18n'
+import type { ApiError } from '#shared/types/errors'
 
 /**
  * An expected failure with words for the person in front of the screen.
@@ -16,14 +17,42 @@ export class AppError extends Error {
   }
 }
 
-/** `what` is already in the reader's language: `notFound(t('fields.nouns.field'))`. */
-export const notFound = (what: string) => new AppError(404, 'not_found', t('app.errors.notFound', { what }))
-export const forbidden = () => new AppError(403, 'forbidden', t('app.errors.forbidden'))
+/** A sentence of its own instead of the usual one, and the field it is about. */
+interface Wording { message: string; field?: string | undefined }
+
+/**
+ * 404 `not_found`.
+ * @param what the missing thing in the reader's language, `notFound(t('fields.nouns.field'))`, or `{ message, field }` for a sentence of its own
+ */
+export const notFound = (what: string | Wording) => typeof what === 'string'
+  ? new AppError(404, 'not_found', t('app.errors.notFound', { what }))
+  : new AppError(404, 'not_found', what.message, what.field)
+/**
+ * 403 `forbidden`.
+ * @param wording a sentence saying why, and the field it is about; the general "not allowed" without it
+ */
+export const forbidden = (wording?: Wording) => new AppError(403, 'forbidden', wording?.message ?? t('app.errors.forbidden'), wording?.field)
+/** 401 `unauthorized`: nobody is signed in. */
 export const unauthorized = () => new AppError(401, 'unauthorized', t('app.errors.unauthorized'))
+/** 401 `invalid_pin` on the `pin` field, whoever's PIN it was. */
+export const wrongPin = () => new AppError(401, 'invalid_pin', t('app.errors.wrongPin'), 'pin')
+/**
+ * 429 `too_many_attempts`.
+ * @param waitSeconds how long until the next try is allowed (said in whole minutes)
+ * @param key the words: wrong passwords and PINs, or wrong API keys
+ */
+export const tooManyAttempts = (waitSeconds: number, key: 'app.errors.tooManyAttempts' | 'app.errors.tooManyKeyAttempts' = 'app.errors.tooManyAttempts') =>
+  new AppError(429, 'too_many_attempts', t(key, { minutes: Math.ceil(waitSeconds / 60) }))
+/**
+ * 409 `bed_taken` on the `bedId` field.
+ * @param label the bed in words ("Палата 506, ліжко 1")
+ * @param message a sentence of its own (who is in it); "the bed is taken" without it
+ */
+export const bedTaken = (label: string, message?: string) => new AppError(409, 'bed_taken', message ?? t('ward.bed.taken', { bed: label }), 'bedId')
 
 /** Several field problems at once: { errors: [{ field: 'fields.protocol', code: 'required_when', because: 'Діагноз: ГЛЛ' }] }. */
 export class ValidationError extends AppError {
-  constructor(readonly errors: { field: string | null; code: string; message: string; because?: string; allowed?: { value: string; label: string }[]; similar?: unknown[] }[]) {
+  constructor(readonly errors: (ApiError & { similar?: unknown[] })[]) {
     super(422, 'invalid_input', errors[0]?.message ?? t('common.checkInput'), errors[0]?.field ?? undefined)
   }
 }

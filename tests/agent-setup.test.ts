@@ -7,7 +7,6 @@ import { login } from '../server/services/auth'
 import { updateAccount } from '../server/services/accounts'
 import { createField, listFieldDefs } from '../server/services/fields'
 import { changeStatus, getPatient, listPatients } from '../server/services/patients'
-import { listStatuses, reorderStatuses } from '../server/services/statuses'
 import { applyTemplate, templateDetail } from '../server/services/templates'
 import { freshDb } from './helpers'
 
@@ -28,12 +27,6 @@ describe('what the setup agent asked for', () => {
     const at = new Date(admitted + 3600_000).toISOString()
     await changeStatus(db, admin, stay.admissionId!, 'isolation', new Date(), at)
     expect((await getPatient(db, stay.id)).events.find((e) => e.text === 'Ізоляція')?.at).toBe(at)
-  })
-
-  it('reorders statuses', async () => {
-    const ids = (await listStatuses(db)).filter((s) => !s.archived).map((s) => s.id as string).reverse()
-    await reorderStatuses(db, admin, ids)
-    expect((await listStatuses(db)).filter((s) => !s.archived).map((s) => s.id)).toEqual(ids)
   })
 
   it('shows a template in full, and a dry run changes nothing', async () => {

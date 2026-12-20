@@ -3,7 +3,7 @@ import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
 import { correctAdministration, journalForDay, recordWriteOff, stockByDrug } from '../server/services/administrations'
 import { login } from '../server/services/auth'
-import { adjust, batchesLeft, createDrug, findDrugs, getDrug, listStock, receive, receiveDelivery, recount } from '../server/services/stock'
+import { adjust, batchesLeft, createDrug, findDrugs, getDrug, listStock, receive, receiveDelivery, recount, setDrugArchived } from '../server/services/stock'
 import { localDate } from '#shared/utils/dates'
 import { deliveryInput, recountInput } from '#shared/schemas/stock'
 import { freshDb } from './helpers'
@@ -20,6 +20,13 @@ describe('batches', () => {
     expect(batchesLeft([r('B', '2027-10', 20), take(17), r('A', '2027-09', 10), take(5)])[0]).toEqual({ batch: 'A', expiresOn: '2027-09', left: 5 })
     // A pack returned by a correction goes back to the earliest-expiring batch.
     expect(batchesLeft([r('B', '2027-10', 2), take(2), { kind: 'correction', batch: null, expiresOn: null, quantity: 1 }])).toEqual([{ batch: 'B', expiresOn: '2027-10', left: 1 }])
+  })
+
+  it('counts the opening shelf as a delivery, and taking more than is there leaves no batch below zero', () => {
+    const opening = { kind: 'opening', batch: 'O', expiresOn: '2027-06', quantity: 4 }
+    const recountDown = { kind: 'adjust', batch: null, expiresOn: null, quantity: -6 }
+    expect(batchesLeft([opening, { kind: 'receive', batch: 'N', expiresOn: '2027-12', quantity: 5 }, recountDown])).toEqual([{ batch: 'N', expiresOn: '2027-12', left: 3 }])
+    expect(batchesLeft([opening, { kind: 'administer', batch: null, expiresOn: null, quantity: -9 }])).toEqual([])
   })
 })
 
@@ -79,6 +86,18 @@ describe('stock and corrections', () => {
   it('adds drugs with the clinic’s drug fields', async () => {
     const { id } = await createDrug(db, head, { name: 'Ацикловір', unit: 'фл.', minStock: 6, controlled: false, fields: { detail: '250 мг, флакон' } })
     expect((await listStock(db)).find((s) => s.id === id)).toMatchObject({ detail: '250 мг, флакон', stock: 0, state: 'out' })
+  })
+
+  it('takes a drug off the list only when none is left, refuses doses of it, and brings it back', async () => {
+    const left = (await stockByDrug(db)).get(drugId)!
+    await expect(setDrugArchived(db, head, drugId, true)).rejects.toMatchObject({ code: 'drug_in_stock' })
+    await adjust(db, head, { drugId, actual: 0, reason: 'Списано за актом', pin: '3456' })
+    expect(left).toBeGreaterThan(0)
+    await setDrugArchived(db, head, drugId, true)
+    expect((await listStock(db)).some((d) => d.id === drugId)).toBe(false)
+    await expect(recordWriteOff(db, nurse, { admissionId, drugId, quantity: 1, givenAt: now.toISOString(), pin: '1234' }, now)).rejects.toMatchObject({ code: 'drug_archived' })
+    await setDrugArchived(db, head, drugId, false)
+    expect((await listStock(db)).find((d) => d.id === drugId)).toMatchObject({ stock: 0, state: 'out' })
   })
 })
 

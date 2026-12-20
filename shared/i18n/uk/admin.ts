@@ -52,6 +52,7 @@ export const admin = {
     signIn: { noPassword: 'пароль не видано', firstLogin: 'чекає першого входу', passwordAndPin: 'пароль і PIN', password: 'пароль' },
     roleOf: 'Роль: {name}',
     roleChanged: '{name}: роль змінено.',
+    saved: '{name}: збережено.',
     actionsFor: 'Дії для {name}',
     disable: {
       label: 'Вимкнути',

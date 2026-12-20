@@ -24,9 +24,11 @@ const PREFIX = {
   draft: 'dft',
 } as const
 
+/** What an id can point at: `newId('patient')`. */
 export type Entity = keyof typeof PREFIX
 
 declare const brand: unique symbol
+/** An id of one kind of record: a plain string at run time, kept apart from other kinds by TypeScript. */
 export type Id<E extends Entity> = string & { readonly [brand]: E }
 
 export type UserId = Id<'user'>
@@ -55,10 +57,12 @@ function uuidv7(): string {
   return Date.now().toString(16).padStart(12, '0') + hex(random)
 }
 
+/** A new id for `entity`, "pat_0193f2c4…": ids made later sort after earlier ones. */
 export function newId<E extends Entity>(entity: E): Id<E> {
   return `${PREFIX[entity]}_${uuidv7()}` as Id<E>
 }
 
+/** Is `value` an id of this kind? Checks the prefix and shape only, not that the record exists. */
 export function isId<E extends Entity>(entity: E, value: unknown): value is Id<E> {
   return typeof value === 'string' && /^[a-z]{3}_[0-9a-f]{32}$/.test(value) && value.startsWith(`${PREFIX[entity]}_`)
 }

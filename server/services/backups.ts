@@ -57,6 +57,12 @@ async function liveCounts(db: Db): Promise<Counts> {
 
 const hasLitestream = () => new Promise<boolean>((resolve) => execFile(BIN, ['version'], { timeout: 5000 }, (e) => resolve(!e)))
 
+/**
+ * What Settings › Резервні копії shows: whether Litestream is set up and installed, where it copies
+ * to (without the password), the last copy and how far behind it is, the database's size and counts.
+ * A Litestream that doesn't answer comes back as `problem`, not as an error.
+ * @param dbPath the live database file
+ */
 export async function backupStatus(db: Db, dbPath: string): Promise<BackupStatus> {
   const target = process.env['LITESTREAM_REPLICA_URL']
   const size = (p: string) => (existsSync(p) ? statSync(p).size : 0)
@@ -75,6 +81,8 @@ export async function backupStatus(db: Db, dbPath: string): Promise<BackupStatus
 /**
  * Restore the backup into a temporary file and check it: SQLite's integrity check, and the
  * same counts as the live database (a copy may be a few seconds behind).
+ * @param dbPath the live database file
+ * @throws AppError 409 `not_configured`, 409 `no_litestream`, 409 `restore_failed`
  */
 export async function checkRestore(db: Db, user: Actor, dbPath: string): Promise<RestoreCheck> {
   if (!process.env['LITESTREAM_REPLICA_URL']) throw new AppError(409, 'not_configured', t('admin.backups.server.notConfigured'))

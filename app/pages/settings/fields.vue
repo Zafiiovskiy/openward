@@ -8,12 +8,11 @@ definePageMeta({ can: 'fields.manage' })
 useHead({ title: () => t('fields.page.title') })
 
 /** Settings › Поля: what the clinic records about patients, stays and drugs. */
-const toast = useToast()
 const auth = useAuth()
 const { confirm } = useConfirm()
 const fieldDefs = useFieldDefs()
 const object = ref<FieldObject>('patient')
-const problem = ref('')
+const { problem, run } = useAction()
 const editorOpen = ref(false)
 const editing = ref<FieldDef | null>(null)
 const templatesOpen = ref(false)
@@ -30,17 +29,7 @@ function edit(def: FieldDef | null) {
   editorOpen.value = true
 }
 
-async function post(url: string, body: unknown) {
-  problem.value = ''
-  try {
-    const result = await $fetch<{ message: string }>(url, { method: 'POST', body: body as Record<string, unknown> })
-    toast.success(result.message)
-  } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? genericError()
-  } finally {
-    await fieldDefs.refresh()
-  }
-}
+const post = (url: string, body: Record<string, unknown>) => run(() => $fetch<{ message: string }>(url, { method: 'POST', body }), fieldDefs.refresh)
 
 const inRecords = (n: number) => t('fields.page.inRecords', { count: n })
 const usageOf = (def: FieldDef) => $fetch<Usage>(`/api/fields/${def.id}/usage`)
@@ -81,14 +70,7 @@ async function remove(def: FieldDef) {
     danger: true,
     requireText: hasData ? def.label : undefined,
   }))) return
-  try {
-    const result = await $fetch<{ message: string }>(`/api/fields/${def.id}`, { method: 'DELETE', body: { confirm: def.label } })
-    toast.success(result.message)
-  } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? genericError()
-  } finally {
-    await fieldDefs.refresh()
-  }
+  await run(() => $fetch<{ message: string }>(`/api/fields/${def.id}`, { method: 'DELETE', body: { confirm: def.label } }), fieldDefs.refresh)
 }
 
 const actions = (def: FieldDef): MenuItem[] => def.archived

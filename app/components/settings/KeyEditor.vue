@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NOT_FOR_KEYS, PATIENT_DATA, PERMISSION_LABEL, ROLE_ONLY, SIGNED_BY_KEY, type Permission } from '#shared/permissions'
-import { createKeyInput } from '#shared/schemas/keys'
+import { createKeyInput, type KeyExpiryDays } from '#shared/schemas/keys'
 
 /** Make an API key: name, what it may do (never more than you can), patients' data or not, how long. */
 const open = defineModel<boolean>('open', { required: true })
@@ -8,15 +8,15 @@ const emit = defineEmits<{ created: [token: string, name: string] }>()
 const auth = useAuth()
 const toast = useToast()
 
-type Expiry = '30' | '90' | '365' | 'never'
-const blank = () => ({ name: '', permissions: [] as Permission[], patientData: false, expiresInDays: 90 as 30 | 90 | 365 | null })
+type Expiry = `${KeyExpiryDays}` | 'never'
+const blank = () => ({ name: '', permissions: [] as Permission[], patientData: false, expiresInDays: 90 as KeyExpiryDays | null })
 const form = useForm(createKeyInput, blank(), async (data) => {
   const result = await $fetch<{ token: string; message: string }>('/api/keys', { method: 'POST', body: data })
   toast.success(result.message)
   open.value = false
   emit('created', result.token, data.name)
 })
-watch(open, (isOpen) => { if (isOpen) { Object.assign(form.values, blank()); form.errors.value = {}; form.formError.value = '' } })
+watch(open, (isOpen) => { if (isOpen) form.reset(blank()) })
 const v = form.values as ReturnType<typeof blank>
 
 const mine = computed(() => (auth.user.value?.permissions ?? []).filter((p) => !ROLE_ONLY.includes(p) && !NOT_FOR_KEYS.includes(p)))
@@ -28,7 +28,7 @@ const pick = (p: Permission) => computed({
 })
 const models = (list: Permission[]) => list.map((p) => ({ p, model: pick(p) }))
 const patientData = computed({ get: () => v.patientData, set: (b: boolean) => { v.patientData = b; if (!b) v.permissions = v.permissions.filter((p) => !PATIENT_DATA.includes(p)) } })
-const expiry = computed<Expiry>({ get: () => (v.expiresInDays ? String(v.expiresInDays) as Expiry : 'never'), set: (e) => { v.expiresInDays = e === 'never' ? null : (Number(e) as 30 | 90 | 365) } })
+const expiry = computed<Expiry>({ get: () => (v.expiresInDays ? String(v.expiresInDays) as Expiry : 'never'), set: (e) => { v.expiresInDays = e === 'never' ? null : (Number(e) as KeyExpiryDays) } })
 </script>
 
 <template>

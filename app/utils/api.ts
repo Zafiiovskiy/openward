@@ -1,7 +1,8 @@
 import { t } from '#shared/i18n'
+import type { ApiError } from '#shared/types/errors'
 
 /** One validation or business error from the API: which field, what code, the words to show. */
-export interface ApiErrorItem { field: string | null; code: string; message: string }
+export type ApiErrorItem = ApiError
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
@@ -18,3 +19,19 @@ export function apiErrors(error: unknown): ApiErrorItem[] {
 /** When a request failed without saying why: "Щось пішло не так…" in the reader's language. */
 export const genericError = () => t('app.errors.generic')
 
+/**
+ * The words to show for a failed call: the first error the API gave, or the generic one.
+ * @param error what $fetch threw
+ */
+export const firstError = (error: unknown): string => apiErrors(error)[0]?.message ?? genericError()
+
+/**
+ * Sends an editor's record: PATCH `base/id` when it edits one, POST `base` when it adds one.
+ * @param base the collection's address, like `/api/rooms`
+ * @param id the record being edited; empty for a new one
+ * @param body the fields to save
+ * @returns the reply, at least its `message` for the toast
+ */
+export function saveRecord<R extends { message: string } = { message: string }>(base: string, id: string | null | undefined, body: Record<string, unknown>): Promise<R> {
+  return $fetch<R>(id ? `${base}/${id}` : base, { method: id ? 'PATCH' : 'POST', body })
+}

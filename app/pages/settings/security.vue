@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { MessageKey } from '#shared/i18n'
-import { DEFAULT_SECURITY, securityInput } from '#shared/schemas/settings'
+import type { PinLength } from '#shared/schemas/auth'
+import { DEFAULT_SECURITY, LOCK_MINUTES, securityInput } from '#shared/schemas/settings'
 import type { SecurityOverview } from '#shared/types/settings'
 
 definePageMeta({ can: 'settings.manage' })
@@ -15,14 +16,13 @@ const toast = useToast()
 const auth = useAuth()
 const { data, refresh } = await useFetch<SecurityOverview>('/api/settings/security', { default: () => ({ settings: DEFAULT_SECURITY, people: { withPin: 0, otherLength: 0 } }) })
 
-const LOCK = [0, 5, 10, 15, 30] as const
 const lockWords = (m: number) => (m ? t('common.minutesShort', { count: m }) : t('admin.security.never'))
 const lockHelp: Record<number, MessageKey> = {
-  0: 'admin.security.lockHelp.0',
-  5: 'admin.security.lockHelp.5',
-  10: 'admin.security.lockHelp.10',
-  15: 'admin.security.lockHelp.15',
-  30: 'admin.security.lockHelp.30',
+  '0': 'admin.security.lockHelp.0',
+  '5': 'admin.security.lockHelp.5',
+  '10': 'admin.security.lockHelp.10',
+  '15': 'admin.security.lockHelp.15',
+  '30': 'admin.security.lockHelp.30',
 }
 
 const form = useForm(securityInput, { ...data.value.settings }, async (values) => {
@@ -32,11 +32,11 @@ const form = useForm(securityInput, { ...data.value.settings }, async (values) =
 })
 const lock = computed({ get: () => String(form.values.lockAfterMinutes), set: (v: string) => { form.values.lockAfterMinutes = Number(v) } })
 const lockOptions = computed(() => {
-  const list: number[] = [...LOCK]
+  const list: number[] = [...LOCK_MINUTES]
   if (!list.includes(form.values.lockAfterMinutes)) list.push(form.values.lockAfterMinutes)
   return list.map((m) => ({ value: String(m), label: lockWords(m), description: t(lockHelp[m] ?? 'admin.security.viaApi') }))
 })
-const pinLength = computed({ get: () => String(form.values.pinLength), set: (v: string) => { form.values.pinLength = Number(v) as 4 | 6 } })
+const pinLength = computed({ get: () => String(form.values.pinLength), set: (v: string) => { form.values.pinLength = Number(v) as PinLength } })
 const changesLength = computed(() => form.values.pinLength !== data.value.settings.pinLength)
 const pinOptions = computed(() => [
   { value: '4', label: pinDigits(4), description: t('admin.security.fourHelp') },

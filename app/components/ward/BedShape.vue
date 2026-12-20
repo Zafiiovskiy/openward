@@ -29,5 +29,5 @@ const numberFill = computed(() => ({ free: 'var(--line-strong)', leaving: 'var(-
       <text v-if="showNumber" x="45" y="148" text-anchor="middle" font-size="40" font-weight="600" :fill="numberFill" :stroke="state === 'leaving' ? 'var(--ballpoint-soft)' : 'none'" stroke-width="8" paint-order="stroke">{{ number }}</text>
     </template>
     <path v-else d="M8 8 L82 192 M82 8 L8 192" fill="none" stroke="var(--line-strong)" stroke-width="2" />
-    </g>
+  </g>
 </template>

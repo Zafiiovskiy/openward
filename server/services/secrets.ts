@@ -15,12 +15,17 @@ function derive(secret: string, salt: Buffer, n: number, r: number, p: number): 
   })
 }
 
+/** A password or PIN as stored: scrypt with a fresh salt. */
 export async function hashSecret(secret: string): Promise<string> {
   const salt = randomBytes(16)
   const key = await derive(secret, salt, N, R, P)
   return ['scrypt', N, R, P, salt.toString('base64url'), key.toString('base64url')].join('$')
 }
 
+/**
+ * Whether a password or PIN matches what is stored, compared in constant time. The cost is read
+ * from the stored value, so hashes made with older settings still check. False when nothing is stored.
+ */
 export async function verifySecret(secret: string, stored: string | null): Promise<boolean> {
   if (!stored) return false
   const [scheme, n, r, p, salt, key] = stored.split('$')
@@ -30,6 +35,7 @@ export async function verifySecret(secret: string, stored: string | null): Promi
   return actual.length === expected.length && timingSafeEqual(actual, expected)
 }
 
+/** Hex SHA-256: how session, invite, station and API key tokens are stored. They are long and random, so a fast hash is enough. */
 export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
 
 /** URL-safe random token for session cookies and invite links. */

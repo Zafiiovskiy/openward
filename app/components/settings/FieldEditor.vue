@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { z } from 'zod'
-import { COMPUTE_FNS, COMPUTE_LABEL, FIELD_OBJECT_LABEL, FIELD_TYPES, FIELD_TYPE_LABEL, type Condition, type FieldDef, type FieldObject, type FieldType } from '#shared/fields/types'
+import { COMPUTE_FNS, COMPUTE_LABEL, FIELD_OBJECT_LABEL, FIELD_TYPES, FIELD_TYPE_LABEL, hasOwnOptions, type Condition, type FieldDef, type FieldObject, type FieldType } from '#shared/fields/types'
 import { createFieldInput } from '#shared/schemas/fields'
 import { keyFromLabel } from '#shared/utils/translit'
 import { ROLE_LABEL, ROLES, type Role } from '#shared/permissions'
@@ -25,7 +25,7 @@ type Values = ReturnType<typeof blank>
 
 const num = (s: string) => (s.trim() === '' ? undefined : Number(s.replace(',', '.')))
 function toBody(v: Values) {
-  const choice = v.type === 'select' || v.type === 'multiselect'
+  const choice = hasOwnOptions(v.type)
   const lines = v.optionsText.split('\n').map((l) => l.trim()).filter(Boolean)
   return {
     object, key: v.key, label: v.label, help: v.help || null, type: v.type, section: v.section,
@@ -44,18 +44,16 @@ function toBody(v: Values) {
 const PATHS: Record<string, string> = { options: 'optionsText', 'rules.min': 'min', 'rules.max': 'max', compute: 'computeFrom', requiredWhen: 'requiredWhen', visibleWhen: 'visibleWhen' }
 const schema = z.object({}).passthrough().superRefine((raw, ctx) => {
   const v = raw as unknown as Values
-  if ((v.type === 'select' || v.type === 'multiselect') && !v.optionsText.trim()) ctx.addIssue({ code: 'custom', path: ['optionsText'], message: t('fields.validation.optionRequired') })
+  if (hasOwnOptions(v.type) && !v.optionsText.trim()) ctx.addIssue({ code: 'custom', path: ['optionsText'], message: t('fields.validation.optionRequired') })
   if (v.requiredMode === 'when' && !v.requiredWhen) ctx.addIssue({ code: 'custom', path: ['requiredWhen'], message: t('fields.validation.conditionRequired') })
   if (v.visibleMode === 'when' && !v.visibleWhen) ctx.addIssue({ code: 'custom', path: ['visibleWhen'], message: t('fields.validation.conditionRequired') })
   const result = createFieldInput.safeParse(toBody(v))
   if (!result.success) for (const i of result.error.issues) ctx.addIssue({ code: 'custom', path: [PATHS[i.path.join('.')] ?? String(i.path[0])], message: i.message })
 })
 
-const { values, errors, formError, pending, submit } = useForm(schema, blank() as Record<string, unknown>, async () => {
+const { values, errors, formError, pending, submit, reset } = useForm(schema, blank() as Record<string, unknown>, async () => {
   const body = toBody(values as unknown as Values)
-  const result = field
-    ? await $fetch<{ message: string }>(`/api/fields/${field.id}`, { method: 'PATCH', body })
-    : await $fetch<{ message: string }>('/api/fields', { method: 'POST', body })
+  const result = await saveRecord('/api/fields', field?.id, body)
   toast.success(result.message)
   open.value = false
   emit('saved')
@@ -66,7 +64,7 @@ let keyTouched = false
 watch(open, (isOpen) => {
   if (!isOpen) return
   keyTouched = Boolean(field)
-  Object.assign(values, blank(), field
+  reset({ ...blank(), ...(field
     ? {
         label: field.label, key: field.key, type: field.type, help: field.help ?? '', section: field.section,
         optionsText: field.options.filter((o) => !o.archived).map((o) => o.label).join('\n'),
@@ -76,9 +74,7 @@ watch(open, (isOpen) => {
         notFuture: Boolean(field.rules.notFuture), computeFn: field.compute?.fn ?? 'age_years', computeFrom: [...(field.compute?.from ?? []), '', ''].slice(0, 2),
         showInList: field.showInList, askOnAdmit: field.askOnAdmit, personal: field.personal, roles: [...(field.rules.roles ?? [])],
       }
-    : { section: siblings.find((s) => !s.archived)?.section ?? t(object === 'admission' ? 'fields.templates.sections.stay' : 'fields.templates.sections.main') })
-  errors.value = {}
-  formError.value = ''
+    : { section: siblings.find((s) => !s.archived)?.section ?? t(object === 'admission' ? 'fields.templates.sections.stay' : 'fields.templates.sections.main') }) })
 })
 watch(() => v.label, (label) => { if (!keyTouched) v.key = keyFromLabel(label) })
 
@@ -142,7 +138,7 @@ const listId = useId()
       </UiField>
     </UiFormSection>
 
-    <UiFormSection v-if="v.type === 'select' || v.type === 'multiselect'" :title="t('fields.editor.parts.options')" :description="t('fields.editor.optionsHelp')">
+    <UiFormSection v-if="hasOwnOptions(v.type)" :title="t('fields.editor.parts.options')" :description="t('fields.editor.optionsHelp')">
       <UiField v-slot="f" :label="t('fields.editor.optionsLabel')" :error="errors['optionsText']">
         <UiTextarea :id="f.id" v-model="v.optionsText" :rows="5" :invalid="f.invalid" :aria-describedby="f.describedBy" />
       </UiField>

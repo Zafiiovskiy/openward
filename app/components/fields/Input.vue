@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { decimal, formatValue } from '#shared/fields/engine'
-import type { FieldDef, FieldValues } from '#shared/fields/types'
+import { isSingleChoice, type FieldDef, type FieldValues } from '#shared/fields/types'
 
 /**
  * One custom field in a form, drawn by its type with UiField around it, so a clinic's
@@ -42,7 +42,7 @@ const multi = computed(() => def.options.filter((o) => !o.archived || (Array.isA
   <UiField v-else v-slot="f" :label="label" :optional="!required && def.type !== 'computed'" :help="def.help ?? undefined" :error="error">
     <UiInput v-if="def.type === 'computed'" :id="f.id" :model-value="formatValue(def, values)" readonly :aria-describedby="f.describedBy" />
     <UiTextarea v-else-if="def.type === 'longtext'" :id="f.id" v-model="text" :invalid="f.invalid" :aria-describedby="f.describedBy" />
-    <UiSelect v-else-if="def.type === 'select' || def.type === 'staff'" :id="f.id" v-model="text" :options="options" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy" />
+    <UiSelect v-else-if="isSingleChoice(def.type)" :id="f.id" v-model="text" :options="options" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy" />
     <UiInput v-else-if="def.type === 'date'" :id="f.id" v-model="text" type="date" :invalid="f.invalid" :aria-describedby="f.describedBy" />
     <UiInput v-else-if="def.type === 'number'" :id="f.id" v-model="text" inputmode="decimal" :invalid="f.invalid" :aria-describedby="f.describedBy" />
     <UiInput v-else :id="f.id" v-model="text" :invalid="f.invalid" :aria-describedby="f.describedBy" />

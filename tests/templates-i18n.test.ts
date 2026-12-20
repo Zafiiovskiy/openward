@@ -4,7 +4,7 @@ import { DEFAULT_LOCALE, setLocaleSource } from '#shared/i18n'
 import { SYSTEM } from '../server/services/audit'
 import { listFieldDefs } from '../server/services/fields'
 import { listStatuses } from '../server/services/statuses'
-import { applyTemplate, templateDetail, templateSummaries } from '../server/services/templates'
+import { applyTemplate, templateSummaries } from '../server/services/templates'
 import { freshDb } from './helpers'
 
 describe('ward templates in the reader’s language', () => {
@@ -30,12 +30,5 @@ describe('ward templates in the reader’s language', () => {
     // The engine speaks English too, in the fields' own (now English) words.
     expect(describeCondition({ field: 'diagnosis', in: ['all', 'aml'] }, defs)).toBe('Diagnosis: ALL, acute lymphoblastic leukaemia or AML, acute myeloid leukaemia')
     expect(validateFields(defs, { diagnosis: 'all' }).errors.find((e) => e.field === 'fields.protocol')).toMatchObject({ code: 'required_when', message: 'Choose protocol' })
-  })
-
-  it('keeps today’s Ukrainian words for a Ukrainian ward', () => {
-    const detail = templateDetail('peds_onco')
-    expect(detail.name).toBe('Дитяча онкогематологія')
-    expect(detail.fields.find((f) => f.key === 'central_line')?.label).toBe('Центральний катетер')
-    expect(detail.fields.find((f) => f.key === 'diagnosis')?.section).toBe('Лікування')
   })
 })

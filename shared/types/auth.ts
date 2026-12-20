@@ -1,5 +1,9 @@
 import type { Permission, Role } from '../permissions'
 
+/** How an API key is sent: `Authorization: Bearer ow_…`. */
+export const BEARER = 'Bearer '
+
+/** The person a request acts for, signed in or through an API key, as `/api/auth/me` returns them. */
 export interface CurrentUser {
   id: string
   name: string
@@ -20,6 +24,7 @@ export interface CurrentUser {
   via?: { keyId: string; keyName: string; patientData: boolean }
 }
 
+/** A person as Settings › Облікові записи lists them. */
 export interface AccountRow {
   id: string
   name: string
@@ -36,8 +41,9 @@ export interface AccountRow {
 }
 
 /** A person on the ward's staff as an agent sees them: no logins' secrets, no sessions. */
-export interface StaffRow { id: string; name: string; login: string; role: import('../permissions').Role; active: boolean; hasPassword: boolean; hasPin: boolean }
+export type StaffRow = Pick<AccountRow, 'id' | 'name' | 'login' | 'role' | 'active' | 'hasPassword' | 'hasPin'>
 
+/** An invite link as Settings lists it; `uses` counts the people who joined through it. */
 export interface InviteRow {
   id: string
   label: string | null
@@ -48,14 +54,17 @@ export interface InviteRow {
   createdBy: string
 }
 
+/** Someone who can sign in at a station: their picture to choose, then a PIN cell per digit. */
 export interface StationUser { id: string; name: string; role: Role; pinLength: number; avatar: string | null }
 
+/** An API key as Settings lists it; the key itself is never shown again. */
 export interface ApiKeyRow {
   id: string
   name: string
+  /** The key's first characters, to tell keys apart. */
   prefix: string
   owner: string
-  permissions: import('../permissions').Permission[]
+  permissions: Permission[]
   patientData: boolean
   createdAt: string
   lastUsedAt: string | null

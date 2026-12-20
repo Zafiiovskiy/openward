@@ -85,8 +85,6 @@ export const reports: Translation<typeof uk> = {
     excel: 'Excel',
     empty: 'Nothing for this period. Try another period or remove filters.',
     totals: 'Total. {totals}',
-    shown: 'Showing {shown} of {total}',
-    showMore: 'Show 100 more',
   },
   excel: {
     info: '{period}, {rows}, run {when}',

@@ -22,7 +22,7 @@ async function apply() {
     open.value = false
     emit('applied')
   } catch (e) {
-    error.value = apiErrors(e)[0]?.message ?? genericError()
+    error.value = firstError(e)
   } finally {
     pending.value = false
   }

@@ -12,6 +12,7 @@ useHead({ title: () => t('station.settings.title') })
  */
 const toast = useToast()
 const { confirm } = useConfirm()
+const { problem, run } = useAction()
 const { data: stations, refresh } = await useFetch<StationRow[]>('/api/stations', { default: () => [] })
 const { data: here, refresh: refreshHere } = await useFetch<{ station: ThisStation | null }>('/api/station', { default: () => ({ station: null }) })
 const registerOpen = ref(false)
@@ -22,13 +23,11 @@ const form = useForm(registerStationInput, { name: '' }, async (data) => {
   registerOpen.value = false
   await Promise.all([refresh(), refreshHere()])
 })
-watch(registerOpen, (open) => { if (open) { form.values.name = ''; form.errors.value = {}; form.formError.value = '' } })
+watch(registerOpen, (open) => { if (open) form.reset({ name: '' }) })
 
 async function revoke(s: StationRow) {
   if (!(await confirm({ title: t('station.settings.revokeTitle'), text: t('station.settings.revokeText', { name: s.name }), confirmLabel: t('station.settings.revoke'), danger: true }))) return
-  const result = await $fetch<{ message: string }>(`/api/stations/${s.id}/revoke`, { method: 'POST' })
-  toast.success(result.message)
-  await Promise.all([refresh(), refreshHere()])
+  await run(() => $fetch<{ message: string }>(`/api/stations/${s.id}/revoke`, { method: 'POST' }), () => Promise.all([refresh(), refreshHere()]))
 }
 const actions = (s: StationRow): MenuItem[] => (s.revoked ? [] : [{ label: t('station.settings.revoke'), danger: true, select: () => revoke(s) }])
 
@@ -45,6 +44,7 @@ const columns = computed(() => defineColumns<StationRow>([
   <AppPage :title="t('station.settings.title')">
     <div class="flex flex-col gap-6">
       <p class="max-w-[72ch] text-muted">{{ t('station.settings.intro') }}</p>
+      <UiAlert v-if="problem">{{ problem }}</UiAlert>
 
       <section class="flex max-w-3xl flex-col gap-3 rounded-2xl border border-line bg-paper p-5" :aria-label="t('station.settings.thisComputer')">
         <h2 class="text-lg font-semibold">{{ t('station.settings.thisComputer') }}</h2>

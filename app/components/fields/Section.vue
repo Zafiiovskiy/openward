@@ -48,9 +48,7 @@ const form = useForm(schema.value, initial(), async (data) => {
 const dirty = computed(() => JSON.stringify({ columns: form.values.columns, fields: form.values.fields }) !== JSON.stringify(initial()))
 watch(editing, (on) => {
   if (!on) return
-  Object.assign(form.values, initial())
-  form.errors.value = {}
-  form.formError.value = ''
+  form.reset(initial())
 })
 const columnModel = (key: string) => computed({
   get: () => String((form.values.columns as Record<string, string>)[key] ?? ''),

@@ -135,7 +135,7 @@ function labelAt(shape: RoomShape, p: BedPlace) {
 /** The number sits in the middle of the blanket whichever way the bed lies. */
 function numberAt(shape: RoomShape, p: BedPlace) {
   const f = footprint(p)
-  const shift = { 0: [0, 30], 90: [-30, 14], 180: [0, -18], 270: [30, 14] }[p.rotation] as [number, number]
+  const shift = { '0': [0, 30], '90': [-30, 14], '180': [0, -18], '270': [30, 14] }[p.rotation] as [number, number]
   return { x: shape.x + f.x + f.w / 2 + shift[0], y: shape.y + f.y + f.h / 2 + shift[1] }
 }
 const onKey = (e: KeyboardEvent, part: PlanPart, id: string, index?: number) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); emit('activate', part, id, index) } }

@@ -50,6 +50,7 @@ export const admin: Translation<typeof uk> = {
     signIn: { noPassword: 'no password given', firstLogin: 'waiting for first sign-in', passwordAndPin: 'password and PIN', password: 'password' },
     roleOf: 'Role: {name}',
     roleChanged: '{name}: role changed.',
+    saved: '{name}: saved.',
     actionsFor: 'Actions for {name}',
     disable: {
       label: 'Turn off',
