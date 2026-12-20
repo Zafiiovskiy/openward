@@ -58,12 +58,12 @@ const lateNote = (r: JournalRow) => (Math.abs(Date.parse(r.recordedAt) - Date.pa
 const amount = (quantity: number, unit: string) => `${quantity} ${unitText(unit)}`
 
 const columns = computed(() => defineColumns<JournalRow>([
-  { key: 'time', label: t('ward.journal.columns.time'), width: '96px' },
-  { key: 'patient', label: t('ward.journal.columns.patient') },
+  { key: 'time', label: t('ward.journal.columns.time'), width: '96px', sort: (r) => r.givenAt },
+  { key: 'patient', label: t('ward.journal.columns.patient'), sort: (r) => r.patientName },
   { key: 'history', label: t('ward.journal.columns.history'), width: '96px', value: (r) => r.historyNo },
-  { key: 'drug', label: t('ward.journal.columns.drug') },
-  { key: 'quantity', label: t('ward.journal.columns.quantity'), width: '110px', align: 'right', value: (r) => amount(r.quantity, r.unit), class: 'font-semibold' },
-  { key: 'signed', label: t('ward.journal.columns.signed'), width: '190px' },
+  { key: 'drug', label: t('ward.journal.columns.drug'), sort: (r) => r.drug },
+  { key: 'quantity', label: t('ward.journal.columns.quantity'), width: '110px', align: 'right', value: (r) => amount(r.quantity, r.unit), sort: (r) => r.quantity, class: 'font-semibold' },
+  { key: 'signed', label: t('ward.journal.columns.signed'), width: '190px', sort: (r) => displayName(r.signedBy) },
   { key: 'action', label: t('ward.journal.columns.actions'), width: '130px', srOnly: true, align: 'right' },
 ]))
 </script>

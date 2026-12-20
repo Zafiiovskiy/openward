@@ -2,7 +2,8 @@
 import type { PatientStatus } from '#shared/schemas/patients'
 import type { PatientListRow } from '#shared/types/patients'
 import { formatValue } from '#shared/fields/engine'
-import type { Column } from '~/utils/table'
+import type { FieldDef, FieldValues } from '#shared/fields/types'
+import type { Column, SortValue } from '~/utils/table'
 
 definePageMeta({ can: 'patients.view' })
 useHead({ title: () => t('ward.patients.title') })
@@ -25,21 +26,27 @@ const DAY = 86_400_000
 const days = (iso: string | null) => (iso ? Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / DAY)) : null)
 
 const fieldDefs = useFieldDefs()
+/** Numbers and dates sort by the value itself; everything else by the words shown. */
+const rawSort = (d: FieldDef, values: (r: PatientListRow) => FieldValues) => (r: PatientListRow): SortValue => {
+  const v = values(r)[d.key]
+  if ((d.type === 'number' && typeof v === 'number') || (d.type === 'date' && typeof v === 'string')) return v
+  return formatValue(d, values(r))
+}
 /** The clinic's fields marked "show in list" become columns (age, diagnosis…). */
 const fieldColumns = computed<Column<PatientListRow>[]>(() => [
-  ...fieldDefs.of('patient').filter((d) => d.showInList).map((d) => ({ key: `p.${d.key}`, label: d.label, width: d.type === 'computed' ? '104px' : undefined, value: (r: PatientListRow) => formatValue(d, r.fields), class: 'whitespace-nowrap' })),
-  ...fieldDefs.of('admission').filter((d) => d.showInList).map((d) => ({ key: `a.${d.key}`, label: d.label, value: (r: PatientListRow) => formatValue(d, r.stayFields), class: 'truncate' })),
+  ...fieldDefs.of('patient').filter((d) => d.showInList).map((d) => ({ key: `p.${d.key}`, label: d.label, width: d.type === 'computed' ? '104px' : undefined, value: (r: PatientListRow) => formatValue(d, r.fields), sort: rawSort(d, (r: PatientListRow) => r.fields), class: 'whitespace-nowrap' })),
+  ...fieldDefs.of('admission').filter((d) => d.showInList).map((d) => ({ key: `a.${d.key}`, label: d.label, value: (r: PatientListRow) => formatValue(d, r.stayFields), sort: rawSort(d, (r: PatientListRow) => r.stayFields), class: 'truncate' })),
 ])
 
 const all = (): Record<string, Column<PatientListRow>> => ({
   patient: { key: 'patient', label: t('ward.patients.columns.patient'), value: (r) => r.name, class: 'font-semibold whitespace-nowrap' },
   history: { key: 'history', label: t('ward.patients.columns.history'), width: '96px', value: (r) => r.historyNo },
   bed: { key: 'bed', label: t('ward.patients.columns.bed'), width: '84px', value: (r) => r.bed?.code ?? '—' },
-  admitted: { key: 'admitted', label: t('ward.patients.columns.admitted'), width: '116px', value: (r) => (r.admittedAt ? formatDate(r.admittedAt) : '—') },
+  admitted: { key: 'admitted', label: t('ward.patients.columns.admitted'), width: '116px', value: (r) => (r.admittedAt ? formatDate(r.admittedAt) : '—'), sort: (r) => r.admittedAt },
   days: { key: 'days', label: t('ward.patients.columns.days'), width: '64px', align: 'right', value: (r) => days(r.admittedAt) },
-  discharged: { key: 'discharged', label: t('ward.patients.columns.discharged'), width: '116px', value: (r) => (r.dischargedAt ? formatDate(r.dischargedAt) : '—') },
-  status: { key: 'status', label: t('ward.patients.columns.status'), width: '200px' },
-  dose: { key: 'dose', label: t('ward.patients.columns.dose'), width: '230px' },
+  discharged: { key: 'discharged', label: t('ward.patients.columns.discharged'), width: '116px', value: (r) => (r.dischargedAt ? formatDate(r.dischargedAt) : '—'), sort: (r) => r.dischargedAt },
+  status: { key: 'status', label: t('ward.patients.columns.status'), width: '200px', sort: (r) => r.status?.label },
+  dose: { key: 'dose', label: t('ward.patients.columns.dose'), width: '230px', sort: (r) => r.lastDose?.at },
 })
 const columns = computed(() => {
   const byKey = all()

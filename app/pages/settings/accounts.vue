@@ -32,11 +32,11 @@ const signIn = (a: AccountRow) => t(!a.hasPassword ? 'admin.accounts.signIn.noPa
 const extras = (a: AccountRow) => a.extraPermissions.map((p) => t(PERMISSION_LABEL[p])).join(', ') || '—'
 
 const columns = computed(() => defineColumns<AccountRow>([
-  { key: 'person', label: t('admin.accounts.columns.person') },
-  { key: 'role', label: t('admin.accounts.columns.role'), width: '230px' },
+  { key: 'person', label: t('admin.accounts.columns.person'), sort: (a) => a.name },
+  { key: 'role', label: t('admin.accounts.columns.role'), width: '230px', sort: (a) => roleOptions.value.find((o) => o.value === a.role)?.label },
   { key: 'extra', label: t('admin.accounts.columns.extra'), value: extras, class: 'text-sm text-muted' },
-  { key: 'signin', label: t('admin.accounts.columns.signIn'), width: '170px' },
-  { key: 'last', label: t('admin.accounts.columns.last'), width: '150px', value: (a) => formatWhen(a.lastSeenAt), class: 'text-sm text-muted' },
+  { key: 'signin', label: t('admin.accounts.columns.signIn'), width: '170px', sort: signIn },
+  { key: 'last', label: t('admin.accounts.columns.last'), width: '150px', value: (a) => formatWhen(a.lastSeenAt), sort: (a) => a.lastSeenAt, class: 'text-sm text-muted' },
   { key: 'actions', label: t('common.actions'), width: '64px', srOnly: true, align: 'right' },
 ]))
 

@@ -74,7 +74,18 @@ export const app: Translation<typeof uk> = {
   },
   ui: {
     field: { optional: 'optional' },
-    table: { empty: 'Nothing found' },
+    table: {
+      empty: 'Nothing found',
+      sortDesc: '{column}: sort descending',
+      sortAsc: '{column}: sort ascending',
+      sortOff: '{column}: back to the usual order',
+      pages: 'Pages of the table “{caption}”',
+      range: '{from}–{to} of {total}',
+      previous: 'Previous page',
+      next: 'Next page',
+      page: 'Page {page}',
+      pageOf: '{page} of {count}',
+    },
     day: {
       label: 'Day',
       previous: 'Previous day',

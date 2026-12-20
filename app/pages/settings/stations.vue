@@ -33,9 +33,9 @@ async function revoke(s: StationRow) {
 const actions = (s: StationRow): MenuItem[] => (s.revoked ? [] : [{ label: t('station.settings.revoke'), danger: true, select: () => revoke(s) }])
 
 const columns = computed(() => defineColumns<StationRow>([
-  { key: 'name', label: t('station.settings.columns.name') },
+  { key: 'name', label: t('station.settings.columns.name'), sort: (s) => s.name },
   { key: 'createdBy', label: t('station.settings.columns.createdBy'), width: '200px', value: (s) => displayName(s.createdBy), class: 'whitespace-nowrap' },
-  { key: 'lastSeen', label: t('station.settings.columns.lastSeen'), width: '180px', value: (s) => (s.lastSeenAt ? formatWhen(s.lastSeenAt) : t('station.settings.never')), class: 'whitespace-nowrap' },
+  { key: 'lastSeen', label: t('station.settings.columns.lastSeen'), width: '180px', value: (s) => (s.lastSeenAt ? formatWhen(s.lastSeenAt) : t('station.settings.never')), sort: (s) => s.lastSeenAt, class: 'whitespace-nowrap' },
   { key: 'state', label: t('station.settings.columns.state'), width: '140px', value: (s) => t(s.revoked ? 'station.settings.revokedState' : 'station.settings.active') },
   { key: 'menu', label: t('common.actions'), width: '64px', srOnly: true, align: 'right' },
 ]))

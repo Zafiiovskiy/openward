@@ -97,7 +97,7 @@ const columns = computed(() => defineColumns<BedRow>([
   { key: 'bed', label: t('ward.beds.columns.bed'), width: '96px', value: ({ room, bed }) => bedCode(room.name, bed.number), class: 'text-muted' },
   { key: 'patient', label: t('ward.beds.columns.patient'), value: ({ bed }) => bed.patient?.fullName ?? t(bed.state === 'free' ? 'ward.bed.free' : 'ward.bed.closed'), class: 'font-semibold' },
   { key: 'history', label: t('ward.beds.columns.history'), width: '110px', value: ({ bed }) => bed.patient?.historyNo },
-  { key: 'state', label: t('ward.beds.columns.state'), width: '200px' },
+  { key: 'state', label: t('ward.beds.columns.state'), width: '200px', sort: ({ bed }) => bed.status?.label ?? bedStateText(bed.state) },
   { key: 'action', label: t('ward.beds.columns.actions'), width: '200px', srOnly: true, align: 'right' },
 ]))
 </script>

@@ -34,13 +34,13 @@ const month = (ym: string | null) => (ym ? `${ym.slice(5, 7)}${intlLocale() === 
 const lasts = (r: StockRow) => (r.daysLeft === null ? '—' : r.daysLeft > 99 ? t('stock.list.lastsOver') : t('stock.list.days', { count: r.daysLeft }))
 
 const columns = computed(() => defineColumns<StockRow>([
-  { key: 'name', label: t('stock.list.columns.drug') },
-  { key: 'stock', label: t('stock.list.columns.stock'), width: '110px', align: 'right', value: (r) => `${r.stock} ${unitText(r.unit)}`, class: 'font-semibold whitespace-nowrap' },
+  { key: 'name', label: t('stock.list.columns.drug'), sort: (r) => r.name },
+  { key: 'stock', label: t('stock.list.columns.stock'), width: '110px', align: 'right', value: (r) => `${r.stock} ${unitText(r.unit)}`, sort: (r) => r.stock, class: 'font-semibold whitespace-nowrap' },
   { key: 'min', label: t('stock.list.columns.min'), width: '90px', align: 'right', value: (r) => r.minStock },
   { key: 'week', label: t('stock.list.columns.week'), width: '96px', align: 'right', value: (r) => r.usedWeek },
-  { key: 'lasts', label: t('stock.list.columns.lasts'), width: '140px', value: lasts, class: 'whitespace-nowrap' },
-  { key: 'expiry', label: t('stock.list.columns.expiry'), width: '160px', value: (r) => month(r.nearestExpiry) },
-  { key: 'state', label: t('stock.list.columns.state'), width: '140px' },
+  { key: 'lasts', label: t('stock.list.columns.lasts'), width: '140px', value: lasts, sort: (r) => r.daysLeft, class: 'whitespace-nowrap' },
+  { key: 'expiry', label: t('stock.list.columns.expiry'), width: '160px', value: (r) => month(r.nearestExpiry), sort: (r) => r.nearestExpiry },
+  { key: 'state', label: t('stock.list.columns.state'), width: '140px', sort: (r) => ({ out: 2, low: 1, ok: 0 })[r.state] },
 ]))
 const tabs = computed(() => [
   { value: 'all', label: t('stock.list.tabs.all'), count: count(() => true) },

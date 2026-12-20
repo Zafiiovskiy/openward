@@ -59,7 +59,7 @@ type Row = Record<string, Cell> & { __i: number }
 const rows = computed<Row[]>(() => (result.value?.rows ?? []).map((r, i) => ({ ...r, __i: i })))
 const columns = computed<Column<Row>[]>(() => (result.value?.columns ?? [])
   .filter((c) => c.key !== definition.value?.groupBy || (definition.value?.columns ?? []).includes(c.key))
-  .map((c) => ({ key: c.key.replace(/\./g, '_'), label: c.label, align: c.kind === 'number' ? 'right' : 'left', value: (r: Row) => formatCell(r[c.key] ?? null, c.kind), class: c.kind === 'number' ? 'tabular-nums whitespace-nowrap' : 'whitespace-nowrap' })))
+  .map((c) => ({ key: c.key.replace(/\./g, '_'), label: c.label, align: c.kind === 'number' ? 'right' : 'left', value: (r: Row) => formatCell(r[c.key] ?? null, c.kind), sort: (r: Row) => (c.kind === 'text' ? formatCell(r[c.key] ?? null, c.kind) : r[c.key]), class: c.kind === 'number' ? 'tabular-nums whitespace-nowrap' : 'whitespace-nowrap' })))
 const groupKey = computed(() => definition.value?.groupBy ?? null)
 const groupColumn = computed(() => result.value?.columns.find((c) => c.key === groupKey.value))
 const totals = computed(() => (result.value ? result.value.columns.filter((c) => c.key in result.value!.totals).map((c) => `${c.label}: ${formatCell(result.value!.totals[c.key]!, 'number')}`) : []))

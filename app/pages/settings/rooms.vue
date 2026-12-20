@@ -75,8 +75,8 @@ const bedActions = (room: WardRoomSetup, bed: WardBedSetup): MenuItem[] => room.
 type RowState = 'none' | 'archived' | 'closed' | 'occupied' | 'free'
 const state = (r: Row): RowState => (!r.bed ? 'none' : r.bed.archived || r.room.archived ? 'archived' : !r.bed.inUse ? 'closed' : r.bed.occupied ? 'occupied' : 'free')
 const columns = computed(() => defineColumns<Row>([
-  { key: 'bed', label: t('plan.rooms.columns.bed'), width: '120px', value: (r) => (r.bed ? t('plan.rooms.bedNumber', { number: r.bed.number }) : t('common.empty')) },
-  { key: 'state', label: t('plan.rooms.columns.state'), width: '160px' },
+  { key: 'bed', label: t('plan.rooms.columns.bed'), width: '120px', value: (r) => (r.bed ? t('plan.rooms.bedNumber', { number: r.bed.number }) : t('common.empty')), sort: (r) => r.bed?.number },
+  { key: 'state', label: t('plan.rooms.columns.state'), width: '160px', sort: (r) => t(`plan.rooms.states.${state(r)}`) },
   { key: 'plan', label: t('plan.rooms.columns.plan'), value: (r) => (!r.bed ? '' : r.bed.place ? t('plan.rooms.placed') : t('plan.rooms.notPlaced')), class: 'text-muted' },
   { key: 'menu', label: t('common.actions'), width: '64px', srOnly: true, align: 'right' },
 ]))

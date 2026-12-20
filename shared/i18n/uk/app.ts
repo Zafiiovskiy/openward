@@ -75,7 +75,18 @@ export const app = {
   /** The shared controls in app/components/ui. */
   ui: {
     field: { optional: 'за бажанням' },
-    table: { empty: 'Нічого не знайдено' },
+    table: {
+      empty: 'Нічого не знайдено',
+      sortDesc: '{column}: сортувати за спаданням',
+      sortAsc: '{column}: сортувати за зростанням',
+      sortOff: '{column}: повернути звичайний порядок',
+      pages: 'Сторінки таблиці «{caption}»',
+      range: '{from}–{to} з {total}',
+      previous: 'Попередня сторінка',
+      next: 'Наступна сторінка',
+      page: 'Сторінка {page}',
+      pageOf: '{page} з {count}',
+    },
     day: {
       label: 'День',
       previous: 'Попередній день',

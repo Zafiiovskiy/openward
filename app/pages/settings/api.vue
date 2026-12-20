@@ -32,12 +32,12 @@ const state = (k: ApiKeyRow) => t(k.revoked ? 'admin.keys.state.revoked' : k.exp
 const permissionsText = (k: ApiKeyRow) => k.permissions.map((p) => t(PERMISSION_LABEL[p])).join(', ')
 
 const columns = computed(() => defineColumns<ApiKeyRow>([
-  { key: 'name', label: t('admin.keys.columns.key') },
+  { key: 'name', label: t('admin.keys.columns.key'), sort: (k) => k.name },
   { key: 'owner', label: t('admin.keys.columns.owner'), width: '180px', value: (k) => displayName(k.owner), class: 'whitespace-nowrap' },
-  { key: 'perms', label: t('admin.keys.columns.permissions'), width: '300px' },
-  { key: 'patient', label: t('admin.keys.columns.patientData'), width: '140px' },
-  { key: 'used', label: t('admin.keys.columns.used'), width: '160px', value: (k) => formatWhen(k.lastUsedAt), class: 'whitespace-nowrap' },
-  { key: 'state', label: t('admin.keys.columns.state'), width: '160px' },
+  { key: 'perms', label: t('admin.keys.columns.permissions'), width: '300px', sort: permissionsText },
+  { key: 'patient', label: t('admin.keys.columns.patientData'), width: '140px', sort: (k) => k.patientData },
+  { key: 'used', label: t('admin.keys.columns.used'), width: '160px', value: (k) => formatWhen(k.lastUsedAt), sort: (k) => k.lastUsedAt, class: 'whitespace-nowrap' },
+  { key: 'state', label: t('admin.keys.columns.state'), width: '160px', sort: state },
   { key: 'menu', label: t('common.actions'), width: '64px', srOnly: true, align: 'right' },
 ]))
 </script>

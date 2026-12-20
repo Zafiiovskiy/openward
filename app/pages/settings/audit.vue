@@ -25,10 +25,10 @@ const pad = (n: number) => String(n).padStart(2, '0')
 const time = (iso: string) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}` }
 
 const columns = computed(() => defineColumns<AuditRow>([
-  { key: 'time', label: t('admin.audit.columns.time'), width: '100px', value: (r) => time(r.at), class: 'tabular-nums' },
-  { key: 'who', label: t('admin.audit.columns.who') },
-  { key: 'what', label: t('admin.audit.columns.what') },
-  { key: 'target', label: t('admin.audit.columns.target') },
+  { key: 'time', label: t('admin.audit.columns.time'), width: '100px', value: (r) => time(r.at), sort: (r) => r.at, class: 'tabular-nums' },
+  { key: 'who', label: t('admin.audit.columns.who'), sort: (r) => (r.who ? displayName(r.who) : null) },
+  { key: 'what', label: t('admin.audit.columns.what'), sort: (r) => r.text },
+  { key: 'target', label: t('admin.audit.columns.target'), sort: (r) => r.target },
 ]))
 const kindOptions = computed(() => [{ value: 'all' as const, label: t('common.all') }, ...AUDIT_KINDS.map((k) => ({ value: k, label: t(AUDIT_KIND_LABEL[k]) }))])
 </script>
