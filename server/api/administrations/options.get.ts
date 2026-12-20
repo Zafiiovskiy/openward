@@ -1,9 +1,5 @@
-import { z } from 'zod'
+import { writeOffOptionsQuery } from '#shared/schemas/administrations'
 import { writeOffOptions } from '../../services/administrations'
 
-/** Drugs to offer in the write-off for a stay: every active drug with stock, recent ones first. */
-export default defineApi({
-  can: 'administrations.write',
-  query: z.object({ admissionId: z.string().min(1) }),
-  handler: ({ db, query }) => writeOffOptions(db, query.admissionId),
-})
+/** Drugs to offer in the write-off for a stay (?admissionId=…): every active drug with stock, recent ones first. */
+export default defineApi({ can: 'administrations.write', query: writeOffOptionsQuery, handler: ({ db, query }) => writeOffOptions(db, query) })

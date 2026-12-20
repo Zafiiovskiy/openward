@@ -16,7 +16,7 @@ export async function needsSetup(db: Db): Promise<boolean> {
 
 /**
  * The very first account on a fresh install: an administrator, the ward and the chosen template's fields and statuses.
- * @returns `{ token }`: the administrator is signed in
+ * @returns `{ message, token }`: the administrator is signed in
  * @throws AppError 409 `already_set_up` once anyone exists
  */
 export async function setupFirstAdmin(db: Db, input: { name: string; login: string; password: string; template: string }, userAgent: string | null, now = new Date()) {
@@ -28,6 +28,6 @@ export async function setupFirstAdmin(db: Db, input: { name: string; login: stri
     await db.insertInto('wards').values({ id: newId('ward'), name: t('app.setup.wardName'), floor_plan: null, fields: '{}' }).execute()
   }
   await audit(db, { userId: id, action: 'setup', object: 'user', objectId: id }, now)
-  await applyTemplate(db, { id }, input.template)
-  return { token: await createSession(db, id, userAgent, now) }
+  await applyTemplate(db, { id }, { template: input.template }, now)
+  return { message: t('app.setup.done', { name: input.name }), token: await createSession(db, id, userAgent, now) }
 }

@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { validateFields } from '#shared/fields/engine'
 import type { FieldDef } from '#shared/fields/types'
-import { admitInput } from '#shared/schemas/patients'
-import type { BedRef, KnownPatient } from '#shared/types/patients'
-import { fullName } from '#shared/utils/names'
+import { admitInput, askedOnAdmission } from '#shared/schemas/patients'
+import type { BedRef, HistoryLookup, KnownPatient } from '#shared/types/patients'
 
 /**
  * Admit a patient to a free bed. The history number comes first: if it is already on file,
@@ -16,9 +15,8 @@ const emit = defineEmits<{ saved: [patientId: string] }>()
 const toast = useToast()
 const fieldDefs = useFieldDefs()
 
-const asked = (d: FieldDef) => d.type !== 'computed' && (d.askOnAdmit || d.required || Boolean(d.requiredWhen))
-const patientDefs = computed(() => fieldDefs.of('patient').filter(asked))
-const stayDefs = computed(() => fieldDefs.of('admission').filter(asked))
+const patientDefs = computed(() => fieldDefs.of('patient').filter(askedOnAdmission))
+const stayDefs = computed(() => fieldDefs.of('admission').filter(askedOnAdmission))
 
 const beds = ref<BedRef[]>([])
 /** The record found by history number (dates and ids arrive as plain JSON). */
@@ -57,11 +55,11 @@ const stayFields = computed({ get: () => values.stayFields as Record<string, unk
 async function lookup() {
   const number = String(values.historyNo ?? '').trim()
   if (!number) { known.value = null; return }
-  const { patient } = await $fetch(`/api/history-numbers/${encodeURIComponent(number)}`).catch(() => ({ patient: null }))
+  const { patient, alreadyIn } = await $fetch<HistoryLookup>(`/api/history-numbers/${encodeURIComponent(number)}`).catch((): HistoryLookup => ({ patient: null, alreadyIn: null }))
   known.value = patient
   if (!patient) return
-  if (patient.bed) {
-    errors.value = { ...errors.value, historyNo: t('ward.admit.alreadyIn', { name: fullName(patient.lastName, patient.firstName), bed: patient.bed.label }) }
+  if (alreadyIn) {
+    errors.value = { ...errors.value, historyNo: alreadyIn }
     return
   }
   Object.assign(values, { lastName: patient.lastName, firstName: patient.firstName, fields: { ...patient.fields } })

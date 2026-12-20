@@ -1,10 +1,10 @@
-import { endSession } from '../../services/sessions'
+import { signOut } from '../../services/sessions'
 
-/** Sign out of this browser. */
+/** Sign out of this browser or app: its session ends. */
 export default definePublicApi({
   handler: async ({ event, db }) => {
-    await endSession(db, readSessionToken(event))
+    const reply = await signOut(db, sessionToken(event))
     clearSessionToken(event)
-    return { ok: true as const }
+    return reply
   },
 })

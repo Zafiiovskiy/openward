@@ -1,16 +1,19 @@
 import { newId, type StationId, type UserId } from '#shared/ids'
 import { t } from '#shared/i18n'
 import type { Reply } from '#shared/types/reply'
+import type { CurrentUser, StationUser } from '#shared/types/auth'
 import type { StationRow, ThisStation } from '#shared/types/stations'
 import type { Db } from '../db/client'
 import { audit, type Actor } from './audit'
 import { AppError, notFound } from './errors'
 import { randomToken, sha256 } from './secrets'
+import { stationUsers } from './users'
 import { isStale } from '../utils/touch'
 
 /**
  * Station computers. A ward PC is made a station once, by an administrator in its own browser:
- * the browser gets a long-lived key (a cookie; only its hash is stored here). A station opens
+ * the browser gets a long-lived key (a cookie, or `X-OpenWard-Station` from a ward tablet's app;
+ * only its hash is stored here). A station opens
  * straight to "Хто працює?" and a PIN signs in; every other device needs a login and password.
  * A station is not a person: it can't do anything by itself, it only lets people sign in by PIN.
  */
@@ -42,9 +45,10 @@ export async function stationForToken(db: Db, token: string | undefined, now = n
 
 /**
  * Every station, the revoked ones last, with who added it.
- * @param currentId the station this browser is, marked `current`
+ * @param currentToken the key of the station this request came from, marked `current`
  */
-export async function listStations(db: Db, currentId: string | null = null): Promise<StationRow[]> {
+export async function listStations(db: Db, currentToken: string | undefined = undefined): Promise<StationRow[]> {
+  const currentId = (await stationForToken(db, currentToken))?.id ?? null
   const rows = await db.selectFrom('stations').innerJoin('users', 'users.id', 'stations.created_by')
     .select(['stations.id', 'stations.name', 'stations.created_at', 'stations.last_seen_at', 'stations.revoked_at', 'users.name as createdBy'])
     .orderBy('stations.revoked_at').orderBy('stations.name').execute()
@@ -53,15 +57,19 @@ export async function listStations(db: Db, currentId: string | null = null): Pro
   }))
 }
 
-/** The station's browser goes back to signing in with a password. Revoking one already revoked changes nothing. */
-export async function revokeStation(db: Db, actor: Actor, id: string, now = new Date()): Promise<Reply> {
-  const row = await db.selectFrom('stations').select(['id', 'name', 'revoked_at']).where('id', '=', id as StationId).executeTakeFirst()
+/**
+ * The station's browser goes back to signing in with a password. Revoking one already revoked changes nothing.
+ * @param currentToken the key of the station this request came from
+ * @returns `{ message, current }`: `current` when it was this very station, whose key should then be forgotten
+ */
+export async function revokeStation(db: Db, actor: Actor, id: string, currentToken: string | undefined = undefined, now = new Date()): Promise<Reply & { current: boolean }> {
+  const row = await db.selectFrom('stations').select(['id', 'name', 'revoked_at', 'token_hash']).where('id', '=', id as StationId).executeTakeFirst()
   if (!row) throw notFound({ message: t('station.notFound') })
   if (!row.revoked_at) {
     await db.updateTable('stations').set({ revoked_at: now.toISOString() }).where('id', '=', row.id).execute()
     await audit(db, { userId: actor.id, action: 'revoke', object: 'station', objectId: row.id, data: { name: row.name } }, now)
   }
-  return { message: t('station.revoked', { name: row.name }) }
+  return { message: t('station.revoked', { name: row.name }), current: Boolean(currentToken) && row.token_hash === sha256(currentToken ?? '') }
 }
 
 /**
@@ -72,4 +80,15 @@ export async function requireStation(db: Db, token: string | undefined, now = ne
   const station = await stationForToken(db, token, now)
   if (!station) throw new AppError(403, 'not_station', t('station.notStation'))
   return station
+}
+
+/**
+ * The people who can sign in with a PIN (names, roles and PIN lengths only), for a station before
+ * anyone signs in or for a signed-in device switching person (also while it is locked).
+ * @param from the session's person, if any, and the station key the request came with
+ * @throws AppError 403 `not_station` with neither
+ */
+export async function stationPeople(db: Db, from: { user: CurrentUser | null; stationToken: string | undefined }, now = new Date()): Promise<StationUser[]> {
+  if (!from.user) await requireStation(db, from.stationToken, now)
+  return stationUsers(db)
 }

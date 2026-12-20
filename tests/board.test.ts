@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { migrate, openDb, type Db } from '../server/db/client'
 import { seedDemo } from '../server/db/seed'
 import { getBoard } from '../server/services/board'
+import { getPatient } from '../server/services/patients'
 import { bedState } from '../shared/utils/beds'
 
 let db: Db
@@ -35,6 +36,14 @@ describe('getBoard', () => {
     expect(states.filter((s) => s === 'closed')).toHaveLength(1)
     const isolated = board.rooms.flatMap((r) => r.beds).find((b) => b.state === 'isolation')
     expect(isolated?.status).toMatchObject({ key: 'isolation', label: 'Ізоляція' })
+  })
+
+  it('gives each stay the same next statuses as the patient\'s page, and none to an empty bed', async () => {
+    await seedDemo(db, new Date())
+    const beds = (await getBoard(db)).rooms.flatMap((r) => r.beds)
+    for (const bed of beds.filter((b) => b.patient)) expect(bed.next).toEqual((await getPatient(db, bed.patient!.id)).stay?.next)
+    expect(beds.find((b) => b.patient)?.next.length).toBeGreaterThan(0)
+    expect(beds.filter((b) => !b.patient).every((b) => b.next.length === 0)).toBe(true)
   })
 })
 

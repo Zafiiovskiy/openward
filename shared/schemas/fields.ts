@@ -72,5 +72,11 @@ export const fieldOrderInput = z.object({ object: z.enum(FIELD_OBJECTS), ids: id
 /** A change to a status: only what changes. */
 export const statusPatch = patchOf(updateStatusInput)
 
+/** Which fields to list: one object's, or every object's when left out. */
+export const fieldsQuery = z.object({ object: z.enum(FIELD_OBJECTS).optional() })
+
+/** Deleting configuration for good: `confirm` repeats its name when records would lose values. Sent as `?confirm=`, since many HTTP clients drop a DELETE's body. */
+export const deleteQuery = z.object({ confirm: z.string().optional() })
+
 /** Field values sent with a record; checked against the clinic's definitions on the server. */
 export const fieldValuesInput = z.record(z.string(), z.unknown()).default({})

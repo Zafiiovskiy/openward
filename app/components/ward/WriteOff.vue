@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { z } from 'zod'
 import type { BoardBed } from '#shared/types/board'
 import type { WriteOffDrug, WriteOffOptions } from '#shared/types/administrations'
 import { quantityText, shortQuantity } from '#shared/utils/plural'
 import { bedLabel } from '#shared/utils/beds'
-import { msg } from '#shared/zod'
 import type { MenuItem } from '~/utils/menu'
-import { LATEST_AHEAD_MS, MAX_DOSE_QUANTITY } from '#shared/schemas/administrations'
-import { formatTime } from '#shared/utils/dates'
+import { LATEST_AHEAD_MS, MAX_DOSE_QUANTITY, writeOffDetails } from '#shared/schemas/administrations'
+import { formatTime, givenAtFrom } from '#shared/utils/dates'
 
 /**
  * Write off a drug for the patient on a bed, on the shared UiSignDialog:
@@ -26,28 +24,9 @@ const query = ref('')
 /** The other things you can do for this patient (from the caller), so the dialog is also the way into them. */
 const otherActions = computed<MenuItem[]>(() => actions.map((item) => ({ ...item, select: () => { open.value = false; item.select() } })))
 
-/** Today at the chosen time; a time later than now belongs to yesterday (night shift after midnight). */
-function givenAtFrom(time: string): Date {
-  const [h, m] = time.split(':').map(Number)
-  const date = new Date()
-  date.setHours(h ?? 0, m ?? 0, 0, 0)
-  if (date.getTime() > Date.now() + LATEST_AHEAD_MS) date.setDate(date.getDate() - 1)
-  return date
-}
-
-const details = z.object({
-  drugId: z.string().min(1, msg('ward.writeOff.chooseDrug')),
-  quantity: z.number().int().min(1, msg('ward.writeOff.min')).max(MAX_DOSE_QUANTITY, msg('ward.writeOff.max')),
-  givenAt: z.string().regex(/^\d{2}:\d{2}$/, msg('ward.writeOff.givenAtRequired')),
-})
-const blank = () => ({ drugId: '', quantity: 1, givenAt: formatTime(new Date()) })
-const f = useSignedForm(details, blank(), async (data, pin) => {
-  const result = await $fetch('/api/administrations', {
-    method: 'POST',
-    body: { admissionId: bed!.admissionId!, drugId: data.drugId, quantity: data.quantity, givenAt: givenAtFrom(data.givenAt).toISOString(), pin },
-  })
-  return { message: `${result.message}. ${bed?.patient?.shortName ?? ''}`.trim() }
-}, () => {
+const blank = () => ({ drugId: '', quantity: 1, givenTime: formatTime(new Date()) })
+// The time goes as written: the server decides whether it was today or last night.
+const f = useSignedForm(writeOffDetails, blank(), (data, pin) => $fetch('/api/administrations', { method: 'POST', body: { ...data, admissionId: bed!.admissionId!, pin } }), () => {
   open.value = false
   emit('saved')
 })
@@ -81,8 +60,8 @@ const amount = computed(() => (drug.value ? quantityText(v.quantity, drug.value.
 const inStock = computed(() => (drug.value ? shortQuantity(drug.value.stock, drug.value.unit) : ''))
 const stockWarning = computed(() => (drug.value && v.quantity > drug.value.stock ? t('ward.writeOff.stockWarning', { stock: inStock.value }) : undefined))
 const recordedNote = computed(() => {
-  if (!/^\d{2}:\d{2}$/.test(v.givenAt)) return undefined
-  const given = givenAtFrom(v.givenAt)
+  if (!writeOffDetails.shape.givenTime.safeParse(v.givenTime).success) return undefined
+  const given = givenAtFrom(v.givenTime, new Date(), LATEST_AHEAD_MS)
   const now = new Date()
   const times = { given: formatTime(given), now: formatTime(now) }
   return given.getDate() === now.getDate() ? t('ward.writeOff.recordedNote', times) : t('ward.writeOff.recordedNoteYesterday', times)
@@ -135,8 +114,8 @@ const recordedNote = computed(() => {
         <UiField v-slot="field" :label="t('ward.writeOff.quantity')" :error="f.errors.value['quantity']" :help="drug ? t('ward.writeOff.inStock', { stock: inStock }) : undefined" :warning="stockWarning">
           <UiStepper :id="field.id" v-model="quantity" :label="t('ward.writeOff.quantity')" :max="MAX_DOSE_QUANTITY" />
         </UiField>
-        <UiField v-slot="field" :label="t('ward.writeOff.givenAt')" :error="f.errors.value['givenAt']" :help="recordedNote">
-          <UiInput :id="field.id" v-model="v.givenAt" type="time" class="max-w-40 tabular-nums" :invalid="field.invalid" :aria-describedby="field.describedBy" />
+        <UiField v-slot="field" :label="t('ward.writeOff.givenAt')" :error="f.errors.value['givenTime'] ?? f.errors.value['givenAt']" :help="recordedNote">
+          <UiInput :id="field.id" v-model="v.givenTime" type="time" class="max-w-40 tabular-nums" :invalid="field.invalid" :aria-describedby="field.describedBy" />
         </UiField>
       </div>
     </div>

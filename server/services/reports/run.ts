@@ -3,6 +3,7 @@ import type { FieldObject } from '#shared/fields/types'
 import { REPORT_SOURCES, DAY_END, DAY_START, type RunReportInput } from '#shared/schemas/reports'
 import type { ReportResult, ReportSourceInfo } from '#shared/types/reports'
 import { periodRange } from '#shared/utils/dates'
+import { reportToXlsx } from '../xlsx'
 import type { Db } from '../../db/client'
 import { AppError } from '../errors'
 import { FIELD_PREFIX, strip, type Column } from './columns'
@@ -52,9 +53,20 @@ export async function runReport(db: Db, input: RunReportInput, now = new Date())
 
   return {
     name: input.name || saved?.name || t('reports.defaultName'), from, to, fromTime, toTime, generatedAt: now.toISOString(),
-    columns: table.shown.map(strip),
+    groupBy: group?.key ?? null,
+    columns: table.shown.map((c) => (c === group && !columns.includes(c) ? { ...strip(c), groupOnly: true } : strip(c))),
     rows: input.rows === false ? [] : table.rows, count: table.rows.length, totals: table.totals, groups: table.groups,
     summary: reportSummary({ sourceLabel, period, group, filters: def.filters, byKey, skipped }),
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   }
+}
+
+/**
+ * A report as an Excel file, named after the report and its period («Списання 2026-12-01–2026-12-19.xlsx»).
+ * @returns `{ fileName, bytes }`: the route sends the bytes and names the file in Content-Disposition
+ * @throws as `runReport`
+ */
+export async function reportFile(db: Db, input: RunReportInput, now = new Date()): Promise<{ fileName: string; bytes: Uint8Array }> {
+  const result = await runReport(db, input, now)
+  return { fileName: `${result.name} ${result.from}–${result.to}.xlsx`, bytes: reportToXlsx(result) }
 }

@@ -36,7 +36,7 @@ export async function prepareWriteOffs(db: Db, user: Pick<CurrentUser, 'id' | 'v
   const same = (a: { admissionId: string; drugId: string; quantity: number; givenAt: string }, b: typeof a) =>
     a.admissionId === b.admissionId && a.drugId === b.drugId && a.quantity === b.quantity && Math.abs(Date.parse(a.givenAt) - Date.parse(b.givenAt)) < CLOCK_SKEW_MS
   // A dose written down twice (a list sent again, a retry) would be signed twice: refused.
-  const waiting = (await listDrafts(db, undefined, now)).map((d) => ({ ...d, where: 'draft' as const }))
+  const waiting = (await openDrafts(db, undefined, now)).map((d) => ({ ...d, where: 'draft' as const }))
   const journaled = (await db.selectFrom('administrations').select(['admission_id', 'drug_id', 'quantity', 'given_at'])
     .where('given_at', '>=', new Date(now.getTime() - EARLIEST_BEHIND_MS - CLOCK_SKEW_MS).toISOString()).where('corrects_id', 'is', null).execute())
     .map((r) => ({ admissionId: r.admission_id as string, drugId: r.drug_id as string, quantity: r.quantity, givenAt: r.given_at, where: 'journal' as const }))
@@ -57,7 +57,7 @@ export async function prepareWriteOffs(db: Db, user: Pick<CurrentUser, 'id' | 'v
   }))).execute()
   await audit(db, { userId: user.id, action: 'prepare', object: 'administration', objectId: ids[0]!, data: { count: ids.length } }, now)
   // In the order the lines came, like ids.
-  const made = await listDrafts(db, undefined, now)
+  const made = await openDrafts(db, undefined, now)
   return { ids: ids as string[], drafts: (ids as string[]).map((id) => made.find((d) => d.id === id)!), message: t('ward.drafts.prepared', { count: ids.length }) }
 }
 
@@ -69,11 +69,19 @@ export async function listSigners(db: Db) {
 }
 
 /**
+ * Drafts waiting to be signed, as «На підпис» and agents list them.
+ * @param viewer who asks: `mine` keeps the drafts they may sign
+ * @param query.mine 'true': only theirs and those naming nobody
+ */
+export const listDrafts = (db: Db, viewer: Pick<CurrentUser, 'id'>, query: { mine?: 'true' | 'false' | undefined } = {}, now = new Date()): Promise<WriteOffDraft[]> =>
+  openDrafts(db, query.mine === 'true' ? viewer.id : undefined, now)
+
+/**
  * Drafts waiting to be signed, oldest dose first.
  * @param forUser only the drafts this nurse may sign: theirs and those naming nobody
  * @param now the clock: a dose past 72 hours before it is `stale`
  */
-export async function listDrafts(db: Db, forUser?: string, now = new Date()): Promise<WriteOffDraft[]> {
+async function openDrafts(db: Db, forUser?: string, now = new Date()): Promise<WriteOffDraft[]> {
   const defs = await listFieldDefs(db, 'drug')
   let q = db.selectFrom('writeoff_drafts as w')
     .innerJoin('admissions', 'admissions.id', 'w.admission_id')
@@ -107,7 +115,7 @@ export async function listDrafts(db: Db, forUser?: string, now = new Date()): Pr
  * @throws ValidationError 422 (`not_found`, `not_yours`), the dose checks of `recordWriteOff`, 401 `invalid_pin`
  */
 export async function signDrafts(db: Db, user: Pick<CurrentUser, 'id' | 'via'>, input: { ids: string[]; pin: string }, now = new Date()) {
-  const open = await listDrafts(db, undefined, now)
+  const open = await openDrafts(db, undefined, now)
   const errors: { field: string | null; code: string; message: string }[] = []
   const drafts = input.ids.map((id, i) => {
     const d = open.find((x) => x.id === id)
@@ -137,7 +145,7 @@ export async function signDrafts(db: Db, user: Pick<CurrentUser, 'id' | 'via'>, 
  * @throws ValidationError 422 `not_found` for a draft already signed, discarded or unknown
  */
 export async function discardDrafts(db: Db, user: Pick<CurrentUser, 'id' | 'via'>, input: { ids: string[] }, now = new Date()) {
-  const open = new Set((await listDrafts(db, undefined, now)).map((d) => d.id))
+  const open = new Set((await openDrafts(db, undefined, now)).map((d) => d.id))
   const missing = input.ids.map((id, i) => (open.has(id) ? null : { field: `ids.${i}`, code: 'not_found', message: t('ward.drafts.gone') })).filter((e) => e !== null)
   if (missing.length) throw new ValidationError(missing)
   await db.updateTable('writeoff_drafts').set({ discarded_at: now.toISOString(), discarded_by: user.id as UserId }).where('id', 'in', input.ids as DraftId[]).execute()

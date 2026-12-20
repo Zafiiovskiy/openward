@@ -26,6 +26,6 @@ describe('the clinic demo', () => {
     expect(patients.filter((p) => p.status?.key === 'isolation')).toHaveLength(1)
     expect(patients.every((p) => p.stayFields['attending_doctor'])).toBe(true)
     expect((await listStock(db)).length).toBe(10)
-    expect((await journalForDay(db, localDate(now))).length).toBeGreaterThan(0)
+    expect((await journalForDay(db, { id: 'usr_reader', permissions: [] }, localDate(now))).length).toBeGreaterThan(0)
   })
 })

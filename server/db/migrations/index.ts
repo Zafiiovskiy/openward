@@ -11,6 +11,7 @@ import * as m0009 from './0009_preferences'
 import * as m0010 from './0010_avatars'
 import * as m0011 from './0011_stations'
 import * as m0012 from './0012_writeoff_drafts'
+import * as m0013 from './0013_session_client'
 
 /** Migrations only ever add. Never edit one that has shipped; write the next. */
 export const migrations: Record<string, Migration> = {
@@ -26,4 +27,5 @@ export const migrations: Record<string, Migration> = {
   '0010_avatars': m0010,
   '0011_stations': m0011,
   '0012_writeoff_drafts': m0012,
+  '0013_session_client': m0013,
 }

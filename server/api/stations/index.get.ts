@@ -1,7 +1,7 @@
-import { listStations, stationForToken } from '../../services/stations'
+import { listStations } from '../../services/stations'
 
-/** The ward's station computers: name, who added it, when it was last used, revoked or not. */
+/** The ward's station computers: name, who added it, when it was last used, revoked or not, and which one this is. */
 export default defineApi({
   can: 'settings.manage',
-  handler: async ({ event, db }) => listStations(db, (await stationForToken(db, readStationToken(event)))?.id ?? null),
+  handler: ({ event, db }) => listStations(db, stationToken(event)),
 })

@@ -29,6 +29,8 @@ export interface BoardBed {
   admissionId: AdmissionId | null
   patient: BoardPatient | null
   status: StatusBrief | null
+  /** The statuses the stay may move to now, as on the patient's page; none for a free or closed bed. */
+  next: StatusBrief[]
   /** Where it stands in its room on the floor plan; null until placed. */
   place: BedPlace | null
 }

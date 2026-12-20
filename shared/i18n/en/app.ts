@@ -31,6 +31,11 @@ export const app: Translation<typeof uk> = {
     submit: 'Change PIN',
     later: 'Later',
     done: 'PIN changed',
+    currentHint: '{digits} of your current PIN, then the new one.',
+  },
+  session: {
+    locked: 'Screen locked',
+    signedOut: 'Signed out',
   },
   account: {
     name: 'Surname and first name',
@@ -55,12 +60,14 @@ export const app: Translation<typeof uk> = {
     templateLabel: 'Ward template',
     submit: 'Create administrator',
     wardName: 'Ward',
+    done: 'Administrator {name} created',
   },
   welcome: {
     title: 'First sign-in',
     greeting: 'Welcome, {name}',
     intro: 'Replace the temporary password with your own and set a PIN. The PIN lets you switch user quickly on a shared computer and sign write-offs.',
     submit: 'Save and continue',
+    done: 'Password and PIN saved',
   },
   invite: {
     title: 'Invitation',
@@ -142,6 +149,8 @@ export const app: Translation<typeof uk> = {
     tooManyAttempts: 'Too many attempts. Try again in {minutes} min.',
     tooManyKeyAttempts: 'Too many attempts with a wrong key. Try again in {minutes} min.',
     wrongLogin: 'Wrong username or password.',
+    passwordChangeRequired: 'Change your temporary password first.',
+    noTemporaryPassword: 'The temporary password has already been changed.',
     wrongPin: 'Wrong PIN.',
     pinLength: 'The PIN must have {length} digits.',
     alreadySetUp: 'OpenWard is already set up. Sign in with your username.',
@@ -151,5 +160,7 @@ export const app: Translation<typeof uk> = {
     keyRequired: 'An access key is needed: Authorization: Bearer ow_… (Settings › Access keys).',
     noTool: 'There is no tool “{name}”, or the key has no access to it.',
     internal: 'Internal server error',
+    badJson: 'The request body is not JSON.',
+    noRoute: 'There is no such address in the API.',
   },
 }

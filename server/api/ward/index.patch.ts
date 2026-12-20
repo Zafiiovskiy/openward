@@ -1,5 +1,5 @@
-import { wardInput } from '#shared/schemas/ward'
-import { renameWard } from '../../services/ward'
+import { wardPatch } from '#shared/schemas/ward'
+import { updateWard } from '../../services/ward'
 
-/** Rename the ward and set the hospital's name (printed on the journal). */
-export default defineApi({ can: 'settings.manage', body: wardInput, handler: ({ db, user, body }) => renameWard(db, user, body.name, body.hospital) })
+/** Change the ward's name and the hospital's (printed on the journal): send only what changes; `hospital: null` clears it. */
+export default defineApi({ can: 'settings.manage', body: wardPatch, handler: ({ db, user, body }) => updateWard(db, user, body) })

@@ -9,6 +9,8 @@ export type Cell = string | number | null
 export interface ReportColumn {
   key: string
   label: string
+  /** In a report's result: the grouping column, added so each row says its group, though the report doesn't show it as a column. */
+  groupOnly?: boolean
   /** The object it belongs to: Списання, Пацієнт, Перебування, Препарат, Рух. */
   group: string
   kind: CellKind
@@ -28,6 +30,8 @@ export interface SavedReport {
   definition: ReportDefinition
   /** Built-in reports can be run and copied, not changed. */
   builtIn: boolean
+  /** Taken off the list; listed only when asked for archived reports, and can be restored. */
+  archived: boolean
   updatedAt: string | null
 }
 
@@ -40,6 +44,8 @@ export interface ReportResult {
   fromTime: string
   toTime: string
   generatedAt: string
+  /** The column the rows are grouped by, or null. */
+  groupBy: string | null
   columns: ReportColumn[]
   rows: Record<string, Cell>[]
   /** How many rows the report has (also when the rows are left out). */

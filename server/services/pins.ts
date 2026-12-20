@@ -1,5 +1,6 @@
 import { t } from '#shared/i18n'
 import type { UserId } from '#shared/ids'
+import type { Reply } from '#shared/types/reply'
 import type { Db } from '../db/client'
 import { audit } from './audit'
 import { AppError, tooManyAttempts, wrongPin } from './errors'
@@ -41,11 +42,22 @@ export async function requirePin(db: Db, userId: UserId, pin: string | undefined
 }
 
 /**
- * A person sets a new PIN, of the ward's current length.
- * @throws AppError 422 `pin_length`
+ * A person sets a new PIN, of the ward's current length. Someone who has a PIN types it first,
+ * counted like any other PIN (`requirePin`), so an open session can't be used to take over a signature.
+ * @param input.currentPin the PIN they have now; not needed for the first one
+ * @throws AppError 401 `invalid_pin` on the `currentPin` field, 429 `too_many_attempts`, 422 `pin_length` on `pin`
  */
-export async function changePin(db: Db, userId: UserId, pin: string, now = new Date()): Promise<void> {
-  const length = await checkPinLength(db, pin)
-  await db.updateTable('users').set({ pin_hash: await hashSecret(pin), pin_length: length }).where('id', '=', userId).execute()
+export async function changePin(db: Db, userId: UserId, input: { pin: string; currentPin?: string | undefined }, now = new Date()): Promise<Reply> {
+  const user = await db.selectFrom('users').select('pin_hash').where('id', '=', userId).executeTakeFirst()
+  if (user?.pin_hash) {
+    try {
+      await requirePin(db, userId, input.currentPin)
+    } catch (error) {
+      throw error instanceof AppError && error.code === 'invalid_pin' ? new AppError(401, 'invalid_pin', error.message, 'currentPin') : error
+    }
+  }
+  const length = await checkPinLength(db, input.pin)
+  await db.updateTable('users').set({ pin_hash: await hashSecret(input.pin), pin_length: length }).where('id', '=', userId).execute()
   await audit(db, { userId, action: 'change_pin', object: 'user', objectId: userId }, now)
+  return { message: t('app.newPin.done') }
 }

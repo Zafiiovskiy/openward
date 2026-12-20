@@ -115,3 +115,8 @@ export const ROLE_ONLY: readonly Permission[] = ['config.delete']
 export function permissionsFor(role: Role, extra: readonly Permission[] = []): Permission[] {
   return [...new Set([...ROLE_PERMISSIONS[role], ...extra.filter((p) => !ROLE_ONLY.includes(p))])]
 }
+
+/** The extras a person with this role can be given: what the role lacks, role-only permissions aside. */
+export function extrasFor(role: Role): Permission[] {
+  return PERMISSIONS.filter((p) => !ROLE_PERMISSIONS[role].includes(p) && !ROLE_ONLY.includes(p))
+}

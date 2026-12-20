@@ -16,7 +16,7 @@ describe('migrate after a rollback', () => {
     const db = await freshDb()
     await sql`insert into kysely_migration (name, timestamp) values ('9999_future', '2027-01-01T00:00:00.000Z')`.execute(db)
     expect(await migrate(db)).toEqual({ newer: ['9999_future'] })
-    expect(await health(db, '1.0.0')).toEqual({ ok: true, release: '1.0.0', schema: '9999_future' })
+    expect(await health(db, '1.0.0')).toEqual({ ok: true, api: 1, release: '1.0.0', schema: '9999_future' })
   })
 
   it('refuses a database that is newer but lacks a migration this version needs', async () => {
@@ -27,7 +27,7 @@ describe('migrate after a rollback', () => {
   })
 
   it('reports the version and the last migration', async () => {
-    expect(await health(await freshDb(), 'dev')).toEqual({ ok: true, release: 'dev', schema: latest })
+    expect(await health(await freshDb(), 'dev')).toEqual({ ok: true, api: 1, release: 'dev', schema: latest })
   })
 })
 

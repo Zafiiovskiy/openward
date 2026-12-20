@@ -63,7 +63,7 @@ export async function seedDemo(db: Db, now = new Date(), { history: withHistory 
   const stays: { id: ReturnType<typeof newId<'admission'>>; bedId: BedId; n: number }[] = []
 
   // The demo ward is a children's oncology ward: its fields and statuses come from that template.
-  await applyTemplate(db, SYSTEM, 'peds_onco')
+  await applyTemplate(db, SYSTEM, { template: 'peds_onco' })
   const status = new Map((await listStatuses(db)).map((s) => [s.key, s.id]))
   const statusId = (key: string) => status.get(key)!
   const DIAGNOSES = ['all', 'aml', 'all', 'nbl', 'hodgkin', 'all'] as const

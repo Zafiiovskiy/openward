@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { revokeInvite } from '../../services/accounts'
+import { revokeInvite } from '../../../services/accounts'
 
 /** Cancel an invite link. */
 export default defineApi({

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { transferInput } from '#shared/schemas/patients'
-import type { BedRef } from '#shared/types/patients'
+import type { TransferOptions } from '#shared/types/patients'
 import type { StayRef } from '~/composables/usePatientActions'
 
 /** Move a patient to another free bed, or change places with someone (both move in one step). */
@@ -8,9 +8,7 @@ const open = defineModel<boolean>('open', { required: true })
 const { stay } = defineProps<{ stay: StayRef | null }>()
 const emit = defineEmits<{ saved: [] }>()
 const toast = useToast()
-const beds = ref<BedRef[]>([])
-/** Beds with someone in them, to swap with: from the board, without this patient's own. */
-const taken = ref<{ id: string; roomName: string; number: number; patient: string }[]>([])
+const options = ref<TransferOptions>({ free: [], swappable: [] })
 
 const { values, errors, formError, pending, submit, reset } = useForm(transferInput, { bedId: '', swap: false }, async (data) => {
   if (!stay) return
@@ -24,9 +22,11 @@ const { values, errors, formError, pending, submit, reset } = useForm(transferIn
 watch(open, async (isOpen) => {
   if (!isOpen) return
   reset({ bedId: '', swap: false })
-  const [free, board] = await Promise.all([$fetch('/api/beds/free').catch(() => []), $fetch('/api/board').catch(() => null)])
-  beds.value = free
-  taken.value = (board?.rooms ?? []).flatMap((r) => r.beds.filter((b) => b.patient && b.admissionId !== stay?.admissionId).map((b) => ({ id: b.id, roomName: r.name, number: b.number, patient: b.patient!.shortName })))
+  if (!stay) return
+  options.value = await $fetch<TransferOptions>(`/api/admissions/${stay.admissionId}/transfer-options`).catch((error) => {
+    formError.value = firstError(error)
+    return { free: [], swappable: [] }
+  })
 })
 const pick = (bedId: string, swap: boolean) => { values.bedId = bedId; values.swap = swap }
 </script>
@@ -43,9 +43,9 @@ const pick = (bedId: string, swap: boolean) => { values.bedId = bedId; values.sw
     @submit="submit"
   >
     <UiField v-slot="f" :label="t('ward.transfer.freeBeds')" :error="errors['bedId']">
-      <UiCardGrid v-if="beds.length" :id="f.id" min="170px" role="radiogroup" :aria-describedby="f.describedBy">
+      <UiCardGrid v-if="options.free.length" :id="f.id" min="170px" role="radiogroup" :aria-describedby="f.describedBy">
         <UiOptionCard
-          v-for="bed in beds"
+          v-for="bed in options.free"
           :key="bed.id"
           role="radio"
           :aria-checked="bed.id === values.bedId"
@@ -57,17 +57,17 @@ const pick = (bedId: string, swap: boolean) => { values.bedId = bedId; values.sw
       </UiCardGrid>
       <p v-else class="text-[15px] text-muted">{{ t('ward.transfer.noBeds') }}</p>
     </UiField>
-    <UiField v-if="taken.length" v-slot="f" :label="t('ward.transfer.swapWith')" :help="t('ward.transfer.swapHelp')">
+    <UiField v-if="options.swappable.length" v-slot="f" :label="t('ward.transfer.swapWith')" :help="t('ward.transfer.swapHelp')">
       <UiCardGrid :id="f.id" min="170px" role="radiogroup" :aria-describedby="f.describedBy">
         <UiOptionCard
-          v-for="bed in taken"
-          :key="bed.id"
+          v-for="other in options.swappable"
+          :key="other.bed.id"
           role="radio"
-          :aria-checked="bed.id === values.bedId"
-          :title="bed.patient"
-          :subtitle="`${bed.roomName}, ${t('ward.bed.number', { number: bed.number }).toLowerCase()}`"
-          :selected="bed.id === values.bedId"
-          @click="pick(bed.id, true)"
+          :aria-checked="other.bed.id === values.bedId"
+          :title="other.patient"
+          :subtitle="`${other.bed.roomName}, ${t('ward.bed.number', { number: other.bed.number }).toLowerCase()}`"
+          :selected="other.bed.id === values.bedId"
+          @click="pick(other.bed.id, true)"
         />
       </UiCardGrid>
     </UiField>

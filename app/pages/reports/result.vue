@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import type { ReportDefinition } from '#shared/schemas/reports'
-import type { Cell, ReportResult, SavedReport } from '#shared/types/reports'
+import type { Cell, ReportResult } from '#shared/types/reports'
 import { formatPeriod, formatTime } from '#shared/utils/dates'
 import type { Column } from '~/utils/table'
 
@@ -13,15 +12,12 @@ definePageMeta({ can: 'reports.run' })
 const route = useRoute()
 const q = (k: string) => (typeof route.query[k] === 'string' ? (route.query[k] as string) : '')
 const address = computed(() => readReportQuery(route.query))
-const { data: saved } = await useFetch('/api/reports', { default: () => [] as SavedReport[] })
 
-const definition = computed<ReportDefinition | null>(() => {
-  const fromSaved = saved.value.find((r) => r.id === address.value.report)
-  return fromSaved ? fromSaved.definition : address.value.definition
-})
 // Times are in the address only when the period does not cover whole days.
 const times = computed(() => ({ ...(address.value.fromTime ? { fromTime: address.value.fromTime } : {}), ...(address.value.toTime ? { toTime: address.value.toTime } : {}) }))
-const body = computed(() => (definition.value ? { name: address.value.name || t('reports.defaultName'), definition: definition.value, from: address.value.from, to: address.value.to, ...times.value } : null))
+/** A saved report runs by its id (the server knows its definition), anything else by its definition. */
+const what = computed(() => (address.value.report ? { reportId: address.value.report } : address.value.definition ? { definition: address.value.definition } : null))
+const body = computed(() => (what.value ? { ...what.value, ...(address.value.name ? { name: address.value.name } : {}), from: address.value.from, to: address.value.to, ...times.value } : null))
 
 const result = ref<ReportResult | null>(null)
 const problem = ref('')
@@ -54,9 +50,9 @@ const stamp = computed(() => (result.value ? formatTime(result.value.generatedAt
 type Row = Record<string, Cell> & { __i: number }
 const rows = computed<Row[]>(() => (result.value?.rows ?? []).map((r, i) => ({ ...r, __i: i })))
 const columns = computed<Column<Row>[]>(() => (result.value?.columns ?? [])
-  .filter((c) => c.key !== definition.value?.groupBy || (definition.value?.columns ?? []).includes(c.key))
+  .filter((c) => !c.groupOnly)
   .map((c) => ({ key: c.key.replace(/\./g, '_'), label: c.label, align: c.kind === 'number' ? 'right' : 'left', value: (r: Row) => formatCell(r[c.key] ?? null, c.kind), sort: (r: Row) => (c.kind === 'text' ? formatCell(r[c.key] ?? null, c.kind) : r[c.key]), class: c.kind === 'number' ? 'tabular-nums whitespace-nowrap' : 'whitespace-nowrap' })))
-const groupKey = computed(() => definition.value?.groupBy ?? null)
+const groupKey = computed(() => result.value?.groupBy ?? null)
 const groupColumn = computed(() => result.value?.columns.find((c) => c.key === groupKey.value))
 const totals = computed(() => (result.value ? result.value.columns.filter((c) => c.key in result.value!.totals).map((c) => `${c.label}: ${formatCell(result.value!.totals[c.key]!, 'number')}`) : []))
 const subtitle = computed(() => (result.value
@@ -72,13 +68,8 @@ async function excel() {
   if (!input) return
   problem.value = ''
   try {
-    const blob = await progress.track(() => $fetch<Blob>('/api/reports/excel', { method: 'POST', body: input, responseType: 'blob' }), { label: t('reports.result.preparingExcel') })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${result.value?.name ?? t('reports.defaultName')} ${q('from')}–${q('to')}.xlsx`
-    a.click()
-    URL.revokeObjectURL(url)
+    const response = await progress.track(() => $fetch.raw<Blob>('/api/reports/excel', { method: 'POST', body: input, responseType: 'blob' }), { label: t('reports.result.preparingExcel') })
+    if (response._data) saveFile(response._data, fileNameFrom(response.headers.get('content-disposition'), 'report.xlsx'))
   } catch (error) {
     problem.value = firstError(error)
   }

@@ -6,8 +6,7 @@ import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
 import { correctAdministration, recordWriteOff } from '../server/services/administrations'
 import { login } from '../server/services/auth'
-import { BUILT_IN, archiveReport, listReports, reportCatalog, runReport, saveReport, updateReport } from '../server/services/reports'
-import { reportToXlsx } from '../server/services/xlsx'
+import { BUILT_IN, listReports, reportCatalog, reportFile, runReport, saveReport, setReportArchived, updateReport } from '../server/services/reports'
 import { freshDb } from './helpers'
 
 describe('reports', () => {
@@ -126,14 +125,24 @@ describe('reports', () => {
     const renamed = await updateReport(db, head, id, { name: 'Мій тижневий', definition: { groupBy: 'drug.name' } })
     expect(renamed.report).toMatchObject({ name: 'Мій тижневий', definition: { filters: [{ column: 'dose.corrected' }], groupBy: 'drug.name' } })
     await expect(updateReport(db, head, 'builtin:writeoffs', { name: 'x' })).rejects.toMatchObject({ code: 'built_in' })
-    expect((await runReport(db, { reportId: id, from: monthStart, to: today })).name).toBe('Мій тижневий')
-    await archiveReport(db, head, id)
+    const run = await runReport(db, { reportId: id, from: monthStart, to: today })
+    expect(run).toMatchObject({ name: 'Мій тижневий', groupBy: 'drug.name' })
+    expect(run.columns.filter((c) => c.groupOnly)).toEqual([])
+    await setReportArchived(db, head, id, true)
     expect((await listReports(db)).some((r) => r.id === id)).toBe(false)
+    expect((await listReports(db, { archived: 'true' })).map((r) => r.id)).toEqual([id])
+    // Restored only while nobody else took its name.
+    const other = await saveReport(db, head, { name: 'Мій тижневий', definition: built('builtin:writeoffs') })
+    await expect(setReportArchived(db, head, id, false)).rejects.toMatchObject({ code: 'name_taken' })
+    await setReportArchived(db, head, other.id, true)
+    expect((await setReportArchived(db, head, id, false)).message).toBe('Звіт повернено: Мій тижневий')
+    expect((await listReports(db)).some((r) => r.id === id)).toBe(true)
   })
 
   it('writes a valid Excel file with numbers as numbers', async () => {
-    const r = await runReport(db, { name: 'Склад', definition: built('builtin:monthly_stock'), from: monthStart, to: today })
-    const files = unzipSync(reportToXlsx(r))
+    const file = await reportFile(db, { name: 'Склад', definition: built('builtin:monthly_stock'), from: monthStart, to: today })
+    expect(file.fileName).toBe(`Склад ${monthStart}–${today}.xlsx`)
+    const files = unzipSync(file.bytes)
     const sheet = strFromU8(files['xl/worksheets/sheet1.xml']!)
     expect(Object.keys(files)).toContain('xl/workbook.xml')
     expect(sheet).toContain('<t xml:space="preserve">Склад</t>')

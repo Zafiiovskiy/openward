@@ -42,6 +42,9 @@ export const MOVEMENT_KIND: Record<MovementKind, MovementTraits> = {
   adjust: { term: 'corrections', incoming: false, use: false, label: 'stock.kinds.adjust' },
 }
 
+/** A batch "expires soon" when its month is this one or within this many after it. */
+export const EXPIRES_SOON_MONTHS = 2
+
 /** A drug on the stock page. */
 export interface StockRow {
   id: DrugId
@@ -56,6 +59,8 @@ export interface StockRow {
   daysLeft: number | null
   /** The nearest expiry (YYYY-MM) among batches still on the shelf. */
   nearestExpiry: string | null
+  /** The nearest expiry is this month or within EXPIRES_SOON_MONTHS after it. */
+  expiresSoon: boolean
   state: StockState
   active: boolean
 }

@@ -61,15 +61,15 @@ describe('field definitions, statuses and templates', () => {
   it('starts every install with the base fields and statuses; the base template then adds nothing', async () => {
     expect((await listFieldDefs(db)).map((d) => `${d.object}.${d.key}`)).toEqual(['admission.planned_discharge', 'drug.detail', 'patient.patronymic', 'patient.birth_date', 'patient.age'])
     expect((await listStatuses(db)).map((s) => s.key)).toEqual(['treatment', 'isolation', 'leaving', 'discharged'])
-    expect(await applyTemplate(db, SYSTEM, 'base')).toMatchObject({ fields: 0, statuses: 0 })
+    expect(await applyTemplate(db, SYSTEM, { template: 'base' })).toMatchObject({ fields: 0, statuses: 0 })
   })
 
   it('applies a specialty template once, linking new statuses to existing ones', async () => {
-    const first = await applyTemplate(db, SYSTEM, 'peds_onco')
+    const first = await applyTemplate(db, SYSTEM, { template: 'peds_onco' })
     expect(first.fields).toBeGreaterThan(10)
     expect(first.statuses).toBe(1)
     expect((await listStatuses(db)).find((s) => s.key === 'treatment')?.next).toContain('transferred_out')
-    expect(await applyTemplate(db, SYSTEM, 'peds_onco')).toMatchObject({ fields: 0, statuses: 0 })
+    expect(await applyTemplate(db, SYSTEM, { template: 'peds_onco' })).toMatchObject({ fields: 0, statuses: 0 })
   })
 
   it('keeps keys and types, archives removed options, and refuses archiving a field others compute from', async () => {
@@ -82,11 +82,11 @@ describe('field definitions, statuses and templates', () => {
     const { field: renamed } = await updateField(db, SYSTEM, f.id, { label: 'Ризик (група)' })
     expect(renamed).toMatchObject({ label: 'Ризик (група)', section: 'Лікування', options: updated.options })
     const birth = (await listFieldDefs(db, 'patient')).find((d) => d.key === 'birth_date')!
-    await expect(setFieldArchived(db, SYSTEM, birth.id, true)).rejects.toMatchObject({ code: 'field_in_use' })
+    await expect(setFieldArchived(db, SYSTEM, birth.id, { archived: true })).rejects.toMatchObject({ code: 'field_in_use' })
   })
 
   it('checks conditions and keeps them in one form, whatever wrote them', async () => {
-    await applyTemplate(db, SYSTEM, 'peds_onco')
+    await applyTemplate(db, SYSTEM, { template: 'peds_onco' })
     const base = { object: 'admission', label: 'Курс', type: 'number', section: 'Лікування' } as const
     const { field } = await createField(db, SYSTEM, createFieldInput.parse({ ...base, key: 'course_no', visibleWhen: { field: 'diagnosis', eq: 'all' } }))
     expect(field.visibleWhen).toEqual({ field: 'diagnosis', in: ['all'] })
@@ -115,11 +115,11 @@ describe('field definitions, statuses and templates', () => {
   it('reorders by the ids sent and keeps every other one after them, each in its own place', async () => {
     const before = (await listStatuses(db)).sort((a, b) => a.sort - b.sort)
     const last = before.at(-1)!
-    await reorderStatuses(db, SYSTEM, [last.id])
+    await reorderStatuses(db, SYSTEM, { ids: [last.id] })
     const after = (await listStatuses(db)).sort((a, b) => a.sort - b.sort)
     expect(after.map((s) => s.id)).toEqual([last.id, ...before.slice(0, -1).map((s) => s.id)])
     expect(new Set(after.map((s) => s.sort)).size).toBe(after.length)
-    await expect(reorderStatuses(db, SYSTEM, ['sts_nope'])).rejects.toMatchObject({ errors: [{ code: 'unknown_id' }] })
+    await expect(reorderStatuses(db, SYSTEM, { ids: ['sts_nope'] })).rejects.toMatchObject({ errors: [{ code: 'unknown_id' }] })
   })
 })
 
@@ -182,15 +182,15 @@ describe('archiving and deleting configuration', () => {
   it('deletes a field only from the archive, only without dependents, and only with its name typed when it holds data', async () => {
     const { deleteField } = await import('../server/services/fields')
     const allergies = await field('patient', 'allergies')
-    await expect(deleteField(db, SYSTEM, allergies.id, undefined)).rejects.toMatchObject({ code: 'not_archived' })
-    await setFieldArchived(db, SYSTEM, allergies.id, true)
-    await expect(deleteField(db, SYSTEM, allergies.id, 'алергії')).rejects.toMatchObject({ code: 'confirm_required' })
-    await deleteField(db, SYSTEM, allergies.id, 'Алергії')
+    await expect(deleteField(db, SYSTEM, allergies.id, { confirm: undefined })).rejects.toMatchObject({ code: 'not_archived' })
+    await setFieldArchived(db, SYSTEM, allergies.id, { archived: true })
+    await expect(deleteField(db, SYSTEM, allergies.id, { confirm: 'алергії' })).rejects.toMatchObject({ code: 'confirm_required' })
+    await deleteField(db, SYSTEM, allergies.id, { confirm: 'Алергії' })
     const left = await db.selectFrom('patients').select('fields').execute()
     expect(left.some((p) => 'allergies' in JSON.parse(p.fields))).toBe(false)
 
     const weight = await field('admission', 'weight')
-    await expect(setFieldArchived(db, SYSTEM, weight.id, true)).rejects.toMatchObject({ code: 'field_in_use' })
+    await expect(setFieldArchived(db, SYSTEM, weight.id, { archived: true })).rejects.toMatchObject({ code: 'field_in_use' })
   })
 
   it('never deletes a status a stay has had; an unused one goes, and others stop pointing to it', async () => {
@@ -198,10 +198,10 @@ describe('archiving and deleting configuration', () => {
     const { setStatusArchived } = await import('../server/services/statuses')
     const statuses = await listStatuses(db)
     const leaving = statuses.find((s) => s.key === 'leaving')!
-    await setStatusArchived(db, SYSTEM, statuses.find((s) => s.key === 'transferred_out')!.id, true)
+    await setStatusArchived(db, SYSTEM, statuses.find((s) => s.key === 'transferred_out')!.id, { archived: true })
     await expect(deleteStatus(db, SYSTEM, leaving.id)).rejects.toMatchObject({ code: 'not_archived' })
     const discharged = statuses.find((s) => s.key === 'discharged')!
-    await setStatusArchived(db, SYSTEM, discharged.id, true)
+    await setStatusArchived(db, SYSTEM, discharged.id, { archived: true })
     await expect(deleteStatus(db, SYSTEM, discharged.id)).rejects.toMatchObject({ code: 'status_in_use' })
     const out = statuses.find((s) => s.key === 'transferred_out')!
     await deleteStatus(db, SYSTEM, out.id)

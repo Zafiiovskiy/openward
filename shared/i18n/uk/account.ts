@@ -1,4 +1,4 @@
-/** Your own account page: photo, name and language. */
+/** Your own account page: photo, name, language and the devices you are signed in on. */
 export const account = {
   title: 'Мій обліковий запис',
   open: '{name}, {role}. Мій обліковий запис',
@@ -38,6 +38,19 @@ export const account = {
     help: 'Лише для вас, на будь-якому комп’ютері. Мову за замовчуванням для всіх задає адміністратор у Налаштуваннях.',
     label: 'Мова інтерфейсу',
     ward: 'Як у відділенні',
+  },
+  devices: {
+    noun: 'Пристрій',
+    title: 'Пристрої',
+    help: 'Де ви зараз увійшли: браузери й застосунки. Не впізнаєте пристрій або загубили телефон — завершіть сеанс на ньому.',
+    browser: 'Браузер',
+    app: 'Застосунок',
+    current: 'цей пристрій',
+    columns: { device: 'Пристрій', signedIn: 'Вхід', lastSeen: 'Востаннє' },
+    actionsFor: 'Дії з пристроєм {device}',
+    end: 'Завершити сеанс',
+    endConfirm: 'На пристрої «{device}» треба буде увійти знову. Інші пристрої не зміняться.',
+    ended: 'Сеанс завершено',
   },
   validation: {
     required: 'Заповніть',

@@ -25,19 +25,32 @@ export const MAX_STOCK = 100_000
 const maxLength = (n: number) => msg('stock.validation.maxLength', { n })
 const monthYear = yearMonth('stock.validation.monthYear')
 
-/** One drug of a delivery; `receiveInput` adds the PIN. Expiry is a month ("2027-08"), as printed on packs. */
-export const receiveDetails = z.object({
+/** One line of a delivery, as printed on the pack. Expiry is a month ("2027-08"). */
+export const deliveryLine = z.object({
   drugId: z.string().min(1, msg('stock.validation.chooseDrug')),
   quantity: z.number().int().min(1, msg('stock.validation.atLeast', { n: 1 })).max(MAX_RECEIVE_QUANTITY, msg('stock.validation.atMost10000')),
   // A pack whose month has passed doesn't go on the shelf: the month it expires in is still fine.
   expiresOn: monthYear.refine((m) => m >= localMonth(), msg('stock.validation.expired')),
   // The batch as printed; left empty when it can't be read (a photo, a dictated line).
   batch: optionalText(CODE_MAX, maxLength(CODE_MAX)),
+})
+
+/** The app's receive dialog: one line, its document and source; sent as a `deliveryInput` of one line. */
+export const receiveDetails = deliveryLine.extend({
   document: optionalText(CODE_MAX, maxLength(CODE_MAX)),
   source: z.enum(SOURCES, msg('stock.validation.source')),
 })
-/** A delivery with the receiver's PIN. */
-export const receiveInput = receiveDetails.extend({ pin })
+
+/**
+ * A delivery note: one document and source, its lines (one from the app's dialog, a whole invoice
+ * from an agent). Signed with the receiver's PIN in the app; by the key that sends it otherwise.
+ */
+export const deliveryInput = z.object({
+  document: receiveDetails.shape.document,
+  source: receiveDetails.shape.source,
+  lines: z.array(deliveryLine).min(1, msg('stock.validation.oneLine')).max(60),
+  pin: pin.optional(),
+})
 
 /**
  * What is on the shelf when the ward starts using OpenWard, batch by batch. Only for a drug
@@ -52,31 +65,24 @@ export const openingInput = z.object({
   })).min(1, msg('stock.validation.oneBatch')).max(30),
 })
 
-/** Correct the count after counting the shelf: the difference becomes a movement with a reason. */
+/** One drug counted on the shelf: the amount there really is, and why it differs from the books. */
 export const adjustDetails = z.object({
   drugId: z.string().min(1),
   actual: z.number().int().min(0, msg('stock.validation.atLeast', { n: 0 })).max(MAX_STOCK),
   reason: z.string().trim().min(3, msg('stock.validation.reason')).max(NOTE_MAX, maxLength(NOTE_MAX)),
 })
-/** A recount with the PIN of whoever counted. */
-export const adjustInput = adjustDetails.extend({ pin })
 
 /**
- * A whole delivery note at once (an agent reading an invoice): one document and source, its lines.
- * Signed by the key that sends it; in the app, by the receiver's PIN.
+ * A count of the shelf: each drug counted (one from the app's dialog, a whole inventory from an
+ * agent). Signed with the PIN of whoever counted in the app; by the key that sends it otherwise.
  */
-export const deliveryInput = z.object({
-  document: receiveDetails.shape.document,
-  source: receiveDetails.shape.source,
-  lines: z.array(receiveDetails.pick({ drugId: true, quantity: true, expiresOn: true, batch: true })).min(1, msg('stock.validation.oneLine')).max(60),
-  pin: pin.optional(),
-})
-/** A whole count of the shelf: each drug's counted amount and why it differs. */
 export const recountInput = z.object({
   // Each drug once: two counts of one drug would both be measured from the same books.
   counts: z.array(adjustDetails).min(1, msg('stock.validation.oneLine')).max(200).superRefine((counts, ctx) => {
     counts.forEach((c, i) => { if (counts.findIndex((x) => x.drugId === c.drugId) !== i) ctx.addIssue({ code: 'custom', path: [i, 'drugId'], ...msg('stock.validation.countedTwice') }) })
   }),
+  /** Refuse a count that matches the books (`no_change`) instead of listing it as unchanged: a correction, not an inventory. */
+  requireChange: z.boolean().optional(),
   pin: pin.optional(),
 })
 
@@ -124,3 +130,6 @@ export const drugPatch = patchOf(drugInput)
 
 /** The month of movements a drug's page shows (YYYY-MM); this month when left out. */
 export const drugQuery = z.object({ month: yearMonth().optional() })
+
+/** A drug's name as typed, dictated or read off a pack, and its strength if known: which of the ward's drugs it means. */
+export const drugMatchQuery = z.object({ name: z.string().trim().min(1), detail: z.string().optional() })

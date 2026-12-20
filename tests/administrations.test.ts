@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { localDate } from '#shared/utils/dates'
+import { givenAtFrom, localDate } from '#shared/utils/dates'
 import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
 import { journalForDay, recordWriteOff, writeOffOptions } from '../server/services/administrations'
@@ -29,21 +29,28 @@ describe('write-offs', () => {
     const before = (await stockByDrug(db)).get(drugId)
     const result = await writeOff()
     expect(result.stock).toBe((before ?? 0) - 2)
-    expect(result.message).toBe('Списано 2 ампули: Ондансетрон')
-    const journal = await journalForDay(db, localDate(now))
+    expect(result.message).toMatch(/^Списано 2 ампули: Ондансетрон\. \S+ \S\.$/)
+    const journal = await journalForDay(db, nurse, localDate(now))
     expect(journal).toHaveLength(1)
     expect(journal[0]).toMatchObject({ drug: 'Ондансетрон', quantity: 2, unit: 'амп.', signedBy: 'Петренко Олена Василівна' })
-    expect((await writeOffOptions(db, admissionId)).recent).toEqual([drugId])
+    expect((await writeOffOptions(db, { admissionId })).recent).toEqual([drugId])
   })
 
   it('needs the signer\'s own PIN', async () => {
     await expect(writeOff({ pin: '2345' })).rejects.toMatchObject({ code: 'invalid_pin', field: 'pin' })
-    expect(await journalForDay(db, localDate(now))).toHaveLength(0)
+    expect(await journalForDay(db, nurse, localDate(now))).toHaveLength(0)
   })
 
   it('refuses a time in the future or too long ago', async () => {
     await expect(writeOff({ givenAt: new Date(now.getTime() + 60 * 60_000).toISOString() })).rejects.toMatchObject({ code: 'given_in_future' })
     await expect(writeOff({ givenAt: new Date(now.getTime() - 4 * 24 * 60 * 60_000).toISOString() })).rejects.toMatchObject({ code: 'given_too_long_ago' })
+  })
+
+  it('reads a time of day as today, or last night when it is later than now', async () => {
+    const { id } = await recordWriteOff(db, nurse, { admissionId, drugId, quantity: 1, givenTime: '23:59', pin: '1234' }, now)
+    const line = await db.selectFrom('administrations').select('given_at').where('id', '=', id).executeTakeFirstOrThrow()
+    expect(line.given_at).toBe(givenAtFrom('23:59', now).toISOString())
+    expect(Date.parse(line.given_at)).toBeLessThanOrEqual(now.getTime() + 5 * 60_000)
   })
 
   it('refuses a stay that has ended', async () => {

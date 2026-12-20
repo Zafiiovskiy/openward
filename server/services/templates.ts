@@ -3,6 +3,7 @@ import type { CreateFieldInput } from '#shared/schemas/fields'
 import { createFieldInput, statusInput } from '#shared/schemas/fields'
 import { t, type MessageKey } from '#shared/i18n'
 import type { z } from 'zod'
+import type { applyTemplateInput, templatesQuery } from '#shared/schemas/templates'
 import type { Db } from '../db/client'
 import { audit } from './audit'
 import { notFound } from './errors'
@@ -147,6 +148,14 @@ const findTemplate = (key: string) => {
 export const templateSummaries = () => TEMPLATES.map((x) => ({ key: x.key, name: t(x.name), description: t(x.description) }))
 
 /**
+ * The templates on offer, in the reader's language.
+ * @param query.full each in full (`templateDetail`), not only its key, name and description
+ */
+export function listTemplates(query: z.output<typeof templatesQuery>) {
+  return query.full ? TEMPLATES.map((x) => templateDetail(x.key)) : templateSummaries()
+}
+
+/**
  * A template in full: every field and status it brings, as an agent or a manager would check before applying.
  * @throws AppError 404 `not_found` on the `template` field for an unknown key
  */
@@ -199,28 +208,30 @@ function describePlan(plan: Awaited<ReturnType<typeof planTemplate>>) {
  * Apply a template: adds what is missing, matched by key; `dryRun` only says what it would do.
  * The ward's existing initial status stays initial.
  * @returns `{ fields, statuses, message }`: how many were added
+ * @throws AppError 404 `not_found` on the `template` field for an unknown key
  */
-export async function applyTemplate(db: Db, user: Actor, key: string, opts: { dryRun?: boolean } = {}) {
+export async function applyTemplate(db: Db, user: Actor, input: z.output<typeof applyTemplateInput>, now = new Date()) {
+  const key = input.template
   const plan = await planTemplate(db, key)
-  if (opts.dryRun) return describePlan(plan)
+  if (input.dryRun) return describePlan(plan)
   let fields = 0
   for (const f of plan.addFields) {
-    await createField(db, user, createFieldInput.parse(f))
+    await createField(db, user, createFieldInput.parse(f), now)
     fields++
   }
   const { have, missing } = plan
   const hasInitial = have.some((s) => s.initial && !s.archived)
   // Create first without "next" (they may point at each other), then link them.
-  for (const s of missing) await createStatus(db, user, statusInput.parse({ ...s, initial: s.initial && !hasInitial, next: [] }))
+  for (const s of missing) await createStatus(db, user, statusInput.parse({ ...s, initial: s.initial && !hasInitial, next: [] }), now)
   for (const s of missing) {
     const created = (await listStatuses(db)).find((x) => x.key === s.key)!
-    if (s.next?.length) await updateStatus(db, user, created.id, { next: s.next })
+    if (s.next?.length) await updateStatus(db, user, created.id, { next: s.next }, now)
   }
   // Existing statuses gain links to newly added ones when the template asks for it.
   for (const { current, add } of plan.links) {
-    await updateStatus(db, user, current.id, { next: [...current.next, ...add] })
+    await updateStatus(db, user, current.id, { next: [...current.next, ...add] }, now)
   }
-  await audit(db, { userId: user.id, action: 'apply_template', object: 'template', objectId: key, data: { fields, statuses: missing.length } })
+  await audit(db, { userId: user.id, action: 'apply_template', object: 'template', objectId: key, data: { fields, statuses: missing.length } }, now)
   return { fields, statuses: missing.length, message: fields + missing.length
     ? t('fields.templates.applied', { fields: t('fields.templates.fieldCount', { count: fields }), statuses: t('fields.templates.statusCount', { count: missing.length }) })
     : t('fields.templates.nothingNew') }

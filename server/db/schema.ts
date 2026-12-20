@@ -41,6 +41,8 @@ export interface SessionsTable {
   user_agent: string | null
   /** Set when the station locked itself after being left idle; only a PIN opens it. */
   locked_at: ColumnType<string | null, string | null | undefined, string | null>
+  /** `web` or `app` (`SessionClient`); null for sessions from before it was kept, which are browsers. */
+  client: ColumnType<string | null, string | null | undefined, string | null>
 }
 
 /** Invite links. Only the hash of the token is stored, so a link is shown once, when created. */

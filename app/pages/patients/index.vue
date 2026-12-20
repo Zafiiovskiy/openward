@@ -6,7 +6,6 @@ import { formatValue } from '#shared/fields/engine'
 import type { FieldDef, FieldValues } from '#shared/fields/types'
 import type { Column, SortValue } from '~/utils/table'
 import { patientPath } from '#shared/routes'
-import { stayDays } from '#shared/utils/dates'
 
 definePageMeta({ can: 'patients.view' })
 useHead({ title: () => t('ward.patients.title') })
@@ -26,8 +25,6 @@ const filtered = computed(() => {
   return q ? rows.value.filter((r) => personScore(q, personText(r)) >= FOUND) : rows.value
 })
 
-const days = (iso: string | null) => (iso ? stayDays(iso) : null)
-
 const fieldDefs = useFieldDefs()
 /** Numbers and dates sort by the value itself; everything else by the words shown. */
 const rawSort = (d: FieldDef, values: (r: PatientListRow) => FieldValues) => (r: PatientListRow): SortValue => {
@@ -46,7 +43,7 @@ const all = (): Record<string, Column<PatientListRow>> => ({
   history: { key: 'history', label: t('ward.patients.columns.history'), width: '96px', value: (r) => r.historyNo },
   bed: { key: 'bed', label: t('ward.patients.columns.bed'), width: '84px', value: (r) => r.bed?.code ?? '—' },
   admitted: { key: 'admitted', label: t('ward.patients.columns.admitted'), width: '116px', value: (r) => (r.admittedAt ? formatDate(r.admittedAt) : '—'), sort: (r) => r.admittedAt },
-  days: { key: 'days', label: t('ward.patients.columns.days'), width: '64px', align: 'right', value: (r) => days(r.admittedAt) },
+  days: { key: 'days', label: t('ward.patients.columns.days'), width: '64px', align: 'right', value: (r) => r.days },
   discharged: { key: 'discharged', label: t('ward.patients.columns.discharged'), width: '116px', value: (r) => (r.dischargedAt ? formatDate(r.dischargedAt) : '—'), sort: (r) => r.dischargedAt },
   status: { key: 'status', label: t('ward.patients.columns.status'), width: '200px', sort: (r) => r.status?.label },
   dose: { key: 'dose', label: t('ward.patients.columns.dose'), width: '230px', sort: (r) => r.lastDose?.at },

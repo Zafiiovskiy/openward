@@ -43,6 +43,8 @@ export const wardInput = z.object({
   name: name(60),
   hospital: z.string().trim().max(120, msg('plan.validation.maxChars', { max: 120 })).nullish().transform((v) => v || null),
 })
+/** A change to the ward's names: only what changes; `hospital: null` clears it. */
+export const wardPatch = patchOf(wardInput)
 
 /** A door or window: on which wall, how far along it and how wide, in centimetres. */
 export const opening = z.object({

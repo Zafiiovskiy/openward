@@ -147,3 +147,18 @@ export function formatPeriod(from: string, to: string, fromTime = DAY_START, toT
   if (fromTime === DAY_START && toTime === DAY_END) return `${formatDay(from)} – ${formatDay(to)}`
   return `${formatDay(from)} ${fromTime} – ${formatDay(to)} ${toTime}`
 }
+
+/**
+ * The instant a dose was given, from the time of day a nurse writes ("02:30"): today at that time,
+ * or yesterday when that would be more than `ahead` ms after now (a night shift writing after midnight).
+ * @param hhmm "HH:MM", local
+ * @param now the clock that decides which day
+ * @param ahead how far past now still counts as today (a clock a little fast)
+ */
+export function givenAtFrom(hhmm: string, now = new Date(), ahead = 5 * MINUTE_MS): Date {
+  const [h = 0, m = 0] = hhmm.split(':').map(Number)
+  const date = new Date(now)
+  date.setHours(h, m, 0, 0)
+  if (date.getTime() > now.getTime() + ahead) date.setDate(date.getDate() - 1)
+  return date
+}

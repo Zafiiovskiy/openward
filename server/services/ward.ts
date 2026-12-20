@@ -1,8 +1,7 @@
 import type { z } from 'zod'
 import { t } from '#shared/i18n'
 import { newId, type BedId, type RoomId, type WardId } from '#shared/ids'
-import type { RoomKind } from '#shared/types/board'
-import { updateRoomInput, type LayoutInput, type roomPatch } from '#shared/schemas/ward'
+import { updateRoomInput, wardInput, type addBedsInput, type archiveInput, type bedUseInput, type createRoomInput, type LayoutInput, type orderInput, type roomPatch, type wardPatch } from '#shared/schemas/ward'
 import type { BedPlace, FloorPlan, LayoutWarning, Rotation, RoomShape, WardInfo, WardSetup } from '#shared/types/ward'
 import { bedLabel } from '#shared/utils/beds'
 import { autoLayout } from '#shared/utils/layout'
@@ -69,14 +68,15 @@ export async function wardInfo(db: Db): Promise<WardInfo> {
 }
 
 /**
- * Names the ward and its hospital.
- * @param hospital left out keeps the hospital's name; null clears it
+ * Names the ward and its hospital: only what the patch sends. `hospital: null` clears it.
+ * @throws ValidationError 422 for an empty or too long name
  */
-export async function renameWard(db: Db, user: Actor, name: string, hospital?: string | null): Promise<Reply> {
+export async function updateWard(db: Db, user: Actor, patch: z.input<typeof wardPatch>, now = new Date()): Promise<Reply> {
   const ward = await theWard(db)
-  const fields = { ...parseJson<Record<string, unknown>>(ward.fields, {}), ...(hospital !== undefined ? { hospital } : {}) }
-  await db.updateTable('wards').set({ name, fields: JSON.stringify(fields) }).where('id', '=', ward.id).execute()
-  await audit(db, { userId: user.id, action: 'update', object: 'ward', objectId: ward.id, data: { name, hospital } })
+  const input = applyPatch(wardInput, { name: ward.name, hospital: hospitalOf(ward.fields) }, patch)
+  const fields = { ...parseJson<Record<string, unknown>>(ward.fields, {}), hospital: input.hospital }
+  await db.updateTable('wards').set({ name: input.name, fields: JSON.stringify(fields) }).where('id', '=', ward.id).execute()
+  await audit(db, { userId: user.id, action: 'update', object: 'ward', objectId: ward.id, data: input }, now)
   return { message: t('plan.ward.saved') }
 }
 
@@ -94,7 +94,7 @@ async function uniqueName(db: Db, wardId: WardId, name: string, except?: string)
  * Add a room with its beds numbered from 1. It appears in the rooms view at once; on the plan once placed.
  * @throws AppError 409 `name_taken` for the name of another active room
  */
-export async function createRoom(db: Db, user: Actor, input: { name: string; kind: RoomKind; beds: number }): Promise<Saved<{ id: string }>> {
+export async function createRoom(db: Db, user: Actor, input: z.output<typeof createRoomInput>, now = new Date()): Promise<Saved<{ id: string }>> {
   const ward = await theWard(db)
   await uniqueName(db, ward.id, input.name)
   const last = await db.selectFrom('rooms').select((eb) => eb.fn.max('sort').as('sort')).where('ward_id', '=', ward.id).executeTakeFirst()
@@ -105,7 +105,7 @@ export async function createRoom(db: Db, user: Actor, input: { name: string; kin
       await trx.insertInto('beds').values({ id: newId('bed'), room_id: id, number: i + 1, sort: i, in_use: 1, x: null, y: null, rotation: null, fields: '{}', archived_at: null }).execute()
     }
   })
-  await audit(db, { userId: user.id, action: 'create', object: 'room', objectId: id, data: { name: input.name, beds: input.beds } })
+  await audit(db, { userId: user.id, action: 'create', object: 'room', objectId: id, data: { name: input.name, beds: input.beds } }, now)
   return { id: id as string, message: t('plan.rooms.added', { room: input.name }) }
 }
 
@@ -113,12 +113,12 @@ export async function createRoom(db: Db, user: Actor, input: { name: string; kin
  * Rename a room or change its kind: only what the patch sends. Its shape and beds stay.
  * @throws AppError 404, 409 `name_taken`
  */
-export async function updateRoom(db: Db, user: Actor, id: string, patch: z.input<typeof roomPatch>) {
+export async function updateRoom(db: Db, user: Actor, id: string, patch: z.input<typeof roomPatch>, now = new Date()): Promise<Reply> {
   const room = await requireRoom(db, id)
   const input = applyPatch(updateRoomInput, { name: room.name, kind: room.kind }, patch)
   await uniqueName(db, room.ward_id, input.name, room.id)
   await db.updateTable('rooms').set({ name: input.name, kind: input.kind }).where('id', '=', room.id).execute()
-  await audit(db, { userId: user.id, action: 'update', object: 'room', objectId: room.id, data: input })
+  await audit(db, { userId: user.id, action: 'update', object: 'room', objectId: room.id, data: input }, now)
   return { message: t('plan.rooms.saved', { room: input.name }) }
 }
 
@@ -126,7 +126,7 @@ export async function updateRoom(db: Db, user: Actor, id: string, patch: z.input
  * Archive a room (and its beds) once nobody lies there; bring it back the same way.
  * @throws AppError 409 `room_in_use` while a patient lies there, 409 `name_taken` when restoring a name another room now has
  */
-export async function setRoomArchived(db: Db, user: Actor, id: string, archived: boolean, now = new Date()) {
+export async function setRoomArchived(db: Db, user: Actor, id: string, { archived }: z.output<typeof archiveInput>, now = new Date()): Promise<Reply> {
   const room = await requireRoom(db, id)
   const beds = await db.selectFrom('beds').select('id').where('room_id', '=', room.id).execute()
   if (archived && (await openStaysIn(db, beds.map((b) => b.id)))) throw new AppError(409, 'room_in_use', t('plan.rooms.inUse', { room: room.name }))
@@ -141,12 +141,12 @@ export async function setRoomArchived(db: Db, user: Actor, id: string, archived:
 }
 
 /** Set the order of rooms on the board and in lists: the ids sent first, every other room after them in its old order. */
-export async function reorderRooms(db: Db, user: Actor, sent: string[]): Promise<Reply> {
-  const ids = fullOrder((await getWard(db)).rooms.map((r) => r.id as string), sent)
+export async function reorderRooms(db: Db, user: Actor, input: z.output<typeof orderInput>, now = new Date()): Promise<Reply> {
+  const ids = fullOrder((await getWard(db)).rooms.map((r) => r.id as string), input.ids)
   await db.transaction().execute(async (trx) => {
     for (const [i, id] of ids.entries()) await trx.updateTable('rooms').set({ sort: i }).where('id', '=', id as RoomId).execute()
   })
-  await audit(db, { userId: user.id, action: 'reorder', object: 'room', objectId: 'all' })
+  await audit(db, { userId: user.id, action: 'reorder', object: 'room', objectId: 'all' }, now)
   return { message: t('plan.rooms.orderSaved') }
 }
 
@@ -157,7 +157,7 @@ export async function reorderRooms(db: Db, user: Actor, sent: string[]): Promise
  * @returns `{ message, beds }`: the new beds with their number and place
  * @throws AppError 409 `room_archived`
  */
-export async function addBeds(db: Db, user: Actor, roomId: string, count: number) {
+export async function addBeds(db: Db, user: Actor, roomId: string, { count }: z.output<typeof addBedsInput>, now = new Date()) {
   const room = await requireRoom(db, roomId)
   if (room.archived_at) throw new AppError(409, 'room_archived', t('plan.rooms.isArchived'))
   const beds = await db.selectFrom('beds').select(['number', 'sort']).where('room_id', '=', room.id).execute()
@@ -186,7 +186,7 @@ export async function addBeds(db: Db, user: Actor, roomId: string, count: number
     }
     if (ward.floorPlan) await trx.updateTable('wards').set({ floor_plan: JSON.stringify(floorOf(after.rooms)) }).where('id', '=', ward.id).execute()
   })
-  await audit(db, { userId: user.id, action: 'add_beds', object: 'room', objectId: room.id, data: { count } })
+  await audit(db, { userId: user.id, action: 'add_beds', object: 'room', objectId: room.id, data: { count } }, now)
   // The new beds, so a caller (an agent) can place or close them without reading the ward again.
   const added = ids.map((id, i) => ({ id: id as string, number: start + i + 1, place: after.beds[id] ?? null }))
   return { message: t('plan.rooms.bedsAdded', { room: room.name, count }), beds: added }
@@ -194,14 +194,14 @@ export async function addBeds(db: Db, user: Actor, roomId: string, count: number
 
 /**
  * Close a bed for a while (repair, cleaning) or open it again. A bed with a patient stays open.
- * @param reason why it is closed, kept in the action log
+ * @param input.reason why it is closed, kept in the action log
  * @throws AppError 409 `bed_occupied`
  */
-export async function setBedInUse(db: Db, user: Actor, id: string, inUse: boolean, reason: string | null) {
+export async function setBedInUse(db: Db, user: Actor, id: string, { inUse, reason }: z.output<typeof bedUseInput>, now = new Date()): Promise<Reply> {
   const bed = await requireBed(db, id)
   if (!inUse && (await openStaysIn(db, [bed.id]))) throw new AppError(409, 'bed_occupied', t('plan.beds.occupied'))
   await db.updateTable('beds').set({ in_use: inUse ? 1 : 0 }).where('id', '=', bed.id).execute()
-  await audit(db, { userId: user.id, action: inUse ? 'open' : 'close', object: 'bed', objectId: bed.id, data: { reason } })
+  await audit(db, { userId: user.id, action: inUse ? 'open' : 'close', object: 'bed', objectId: bed.id, data: { reason } }, now)
   return { message: t(inUse ? 'plan.beds.opened' : 'plan.beds.closed', { bed: bedLabel(bed.room, bed.number) }) }
 }
 
@@ -209,7 +209,7 @@ export async function setBedInUse(db: Db, user: Actor, id: string, inUse: boolea
  * Remove a bed for good (archived) or bring it back. Other beds keep their numbers.
  * @throws AppError 409 `bed_occupied`
  */
-export async function setBedArchived(db: Db, user: Actor, id: string, archived: boolean, now = new Date()) {
+export async function setBedArchived(db: Db, user: Actor, id: string, { archived }: z.output<typeof archiveInput>, now = new Date()): Promise<Reply> {
   const bed = await requireBed(db, id)
   if (archived && (await openStaysIn(db, [bed.id]))) throw new AppError(409, 'bed_occupied', t('plan.beds.occupied'))
   await db.updateTable('beds').set({ archived_at: archived ? now.toISOString() : null }).where('id', '=', bed.id).execute()
@@ -226,7 +226,7 @@ export async function setBedArchived(db: Db, user: Actor, id: string, archived: 
  * saved and returned as warnings. Only the rooms and beds sent change.
  * @throws AppError 404 for a room or bed the ward hasn't, 422 `invalid_input` with every place that is wrong
  */
-export async function saveLayout(db: Db, user: Actor, input: LayoutInput): Promise<{ message: string; warnings: LayoutWarning[] }> {
+export async function saveLayout(db: Db, user: Actor, input: LayoutInput, now = new Date()): Promise<{ message: string; warnings: LayoutWarning[] }> {
   const ward = await getWard(db)
   const roomIds = new Set<string>(ward.rooms.map((r) => r.id))
   const bedIds = new Set<string>(ward.rooms.flatMap((r) => r.beds.map((b) => b.id)))
@@ -244,7 +244,7 @@ export async function saveLayout(db: Db, user: Actor, input: LayoutInput): Promi
     for (const r of input.rooms) await trx.updateTable('rooms').set({ shape: r.shape ? JSON.stringify(r.shape) : null }).where('id', '=', r.id as RoomId).execute()
     for (const b of input.beds) await trx.updateTable('beds').set({ x: b.place?.x ?? null, y: b.place?.y ?? null, rotation: b.place?.rotation ?? null }).where('id', '=', b.id as BedId).execute()
   })
-  await audit(db, { userId: user.id, action: 'layout', object: 'ward', objectId: ward.id, data: { rooms: input.rooms.length, beds: input.beds.length } })
+  await audit(db, { userId: user.id, action: 'layout', object: 'ward', objectId: ward.id, data: { rooms: input.rooms.length, beds: input.beds.length } }, now)
   return { message: t('plan.rules.saved'), warnings }
 }
 

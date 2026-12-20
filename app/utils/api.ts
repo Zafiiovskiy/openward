@@ -6,13 +6,16 @@ export type ApiErrorItem = ApiError
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
-/** Pulls `{ errors: [...] }` out of a failed $fetch, whatever shape the failure took. */
+/**
+ * Pulls `{ errors: [...] }` out of a failed $fetch, whatever shape the failure took: the API's
+ * body (`error.data.errors`), or the shape before it (`error.data.data.errors`) from a server
+ * not yet updated.
+ */
 export function apiErrors(error: unknown): ApiErrorItem[] {
   // No answer at all (not an error from the server): the connection dropped, so nothing was saved.
   if (isRecord(error) && error['name'] === 'FetchError' && !error['response']) return [{ field: null, code: 'offline', message: t('connection.failed') }]
   const body = isRecord(error) && isRecord(error['data']) ? error['data'] : null
-  const data = body && isRecord(body['data']) ? body['data'] : null
-  const errors = data?.['errors']
+  const errors = body?.['errors'] ?? (body && isRecord(body['data']) ? body['data']['errors'] : undefined)
   return Array.isArray(errors) ? errors.filter((e): e is ApiErrorItem => isRecord(e) && typeof e['message'] === 'string') : []
 }
 

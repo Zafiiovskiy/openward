@@ -14,7 +14,7 @@ describe('ward templates in the reader’s language', () => {
     const db = await freshDb()
     setLocaleSource(() => 'en')
     expect(templateSummaries().find((x) => x.key === 'peds_onco')?.name).toBe('Paediatric oncology and haematology')
-    const result = await applyTemplate(db, SYSTEM, 'peds_onco')
+    const result = await applyTemplate(db, SYSTEM, { template: 'peds_onco' })
     expect(result.message).toMatch(/^Template applied: added \d+ fields and 1 status$/)
 
     const defs = await listFieldDefs(db, 'admission')

@@ -5,9 +5,9 @@ import { newId, type DrugId, type UserId } from '#shared/ids'
 import type { CurrentUser } from '#shared/types/auth'
 import { SOURCE_LABEL, drugInput, type Source, type drugPatch } from '#shared/schemas/stock'
 import { matchDrugs } from '#shared/utils/drugMatch'
-import { MOVEMENT_KIND, type DrugCandidate, type DrugDetail, type MovementRow, type StockRow, type StockState } from '#shared/types/stock'
+import { EXPIRES_SOON_MONTHS, MOVEMENT_KIND, type DrugCandidate, type DrugDetail, type MovementRow, type StockRow, type StockState } from '#shared/types/stock'
 import { bedCode } from '#shared/utils/beds'
-import { DAY_MS, formatMonth, formatShortDateTime, localMonth, monthRange } from '#shared/utils/dates'
+import { DAY_MS, addMonths, formatMonth, formatShortDateTime, localMonth, monthRange } from '#shared/utils/dates'
 import { fullName } from '#shared/utils/names'
 import { quantityText, unitText } from '#shared/utils/plural'
 import type { Db } from '../db/client'
@@ -24,7 +24,7 @@ type StockActor = Pick<CurrentUser, 'id' | 'via'>
 
 /**
  * The stock page: every active drug with what is left, how fast it goes and what expires first.
- * @param now the clock, for the week's use
+ * @param now the clock, for the week's use and what expires soon
  */
 export async function listStock(db: Db, now = new Date()): Promise<StockRow[]> {
   const [drugs, moves, defs] = await Promise.all([
@@ -33,6 +33,7 @@ export async function listStock(db: Db, now = new Date()): Promise<StockRow[]> {
     listFieldDefs(db, 'drug'),
   ])
   const weekAgo = new Date(now.getTime() - 7 * DAY_MS).toISOString()
+  const soonLimit = addMonths(localMonth(now), EXPIRES_SOON_MONTHS)
   const byDrug = new Map<string, LedgerRow[]>()
   for (const m of moves) {
     const own = byDrug.get(m.drug_id)
@@ -43,12 +44,12 @@ export async function listStock(db: Db, now = new Date()): Promise<StockRow[]> {
     const own = byDrug.get(d.id) ?? []
     const stock = balance(own)
     const usedWeek = -balance(own.filter((m) => MOVEMENT_KIND[m.kind].use && m.created_at >= weekAgo))
-    const batches = batchesOf(own)
+    const nearestExpiry = batchesOf(own).find((b) => b.expiresOn)?.expiresOn ?? null
     return {
       id: d.id, name: d.name, detail: drugDetail(defs, d.fields), unit: d.unit,
       stock, minStock: d.min_stock, usedWeek: Math.max(0, usedWeek),
       daysLeft: usedWeek > 0 ? Math.floor(stock / (usedWeek / 7)) : null,
-      nearestExpiry: batches.find((b) => b.expiresOn)?.expiresOn ?? null,
+      nearestExpiry, expiresSoon: nearestExpiry !== null && nearestExpiry <= soonLimit,
       state: stateOf(stock, d.min_stock), active: true,
     }
   })
@@ -150,14 +151,14 @@ type DeliveryLine = { drugId: string; quantity: number; expiresOn: string; batch
 type Count = { drugId: string; actual: number; reason: string }
 
 /**
- * A delivery onto the ward's shelf: one document (the invoice), one source, its lines. All or
- * nothing: a line whose drug isn't there stops the whole delivery. Signed with the receiver's
- * PIN in the app, or by a key (an agent reading the invoice).
+ * A delivery onto the ward's shelf: one document (the invoice), one source, its lines (one from
+ * the app's dialog, a whole invoice from an agent). All or nothing: a line whose drug isn't there
+ * stops the whole delivery. Signed with the receiver's PIN in the app, or by a key.
  * @param input.pin the receiver's PIN; left out when a key signs
- * @returns `{ message, lines }`: each line with the drug's stock after it
+ * @returns `{ message, lines }`: each line with the drug's stock after it; the message names the drug for one line
  * @throws ValidationError 422 `not_found` for every line whose drug isn't active, 401 `invalid_pin`
  */
-export async function receiveDelivery(db: Db, user: StockActor, input: { document: string | null; source: Source; lines: DeliveryLine[]; pin?: string }, now = new Date()) {
+export async function receiveDelivery(db: Db, user: StockActor, input: { document: string | null; source: Source; lines: DeliveryLine[]; pin?: string | undefined }, now = new Date()) {
   const drugs = await lineDrugs(db, input.lines, 'lines')
   await signed(db, user, input.pin)
   await insertMovements(db, user, input.lines.map((l, i) => ({
@@ -172,49 +173,40 @@ export async function receiveDelivery(db: Db, user: StockActor, input: { documen
   return { message, lines }
 }
 
-/** One line received in the app, signed with the receiver's PIN: the same as a delivery of one. */
-export async function receive(db: Db, user: StockActor, input: DeliveryLine & { document: string | null; source: Source; pin: string }, now = new Date()) {
-  const { document, source, pin, ...line } = input
-  return receiveDelivery(db, user, { document, source, pin, lines: [line] }, now)
-}
-
 /**
- * An inventory: what was counted on the shelf, drug by drug, each with a reason. A drug whose
- * count matches the books is listed as unchanged; the rest get a correction in one go. Signed with
- * a PIN in the app, or by a key with stock.recount.
+ * A count of the shelf, drug by drug, each with a reason. A drug whose count matches the books is
+ * listed as unchanged (refused with `requireChange`); the rest get a correction in one go. Signed
+ * with a PIN in the app, or by a key with stock.recount.
+ * @param input.requireChange refuse a count that matches the books: a correction, not an inventory
  * @returns `{ message, changed, unchanged }`
- * @throws ValidationError 422 `counted_twice`, `not_found`; 401 `invalid_pin`
+ * @throws ValidationError 422 `counted_twice`, `not_found`, `no_change`; 401 `invalid_pin`
  */
-export async function recount(db: Db, user: StockActor, input: { counts: Count[]; pin?: string }, now = new Date()) {
+export async function recount(db: Db, user: StockActor, input: { counts: Count[]; requireChange?: boolean | undefined; pin?: string | undefined }, now = new Date()) {
   const twice = input.counts.map((c, i) => (input.counts.findIndex((x) => x.drugId === c.drugId) !== i ? { field: `counts.${i}.drugId`, code: 'counted_twice', message: t('stock.validation.countedTwice') } : null)).filter((e) => e !== null)
   if (twice.length) throw new ValidationError(twice)
   const drugs = await lineDrugs(db, input.counts, 'counts')
-  await signed(db, user, input.pin)
   const before = await stockByDrug(db, input.counts.map((c) => c.drugId))
-  const changed: { drugId: string; drug: string; detail: string; unit: string; from: number; to: number }[] = []
+  const fromOf = (c: Count) => before.get(c.drugId) ?? 0
+  if (input.requireChange) {
+    const same = input.counts.map((c, i) => (fromOf(c) === c.actual ? { field: `counts.${i}.actual`, code: 'no_change', message: t('stock.adjust.alreadyCounted', { stock: c.actual, unit: unitText(drugs[i]!.unit) }) } : null)).filter((e) => e !== null)
+    if (same.length) throw new ValidationError(same)
+  }
+  await signed(db, user, input.pin)
+  const changed: { drugId: string; drug: string; detail: string; unit: string; from: number; to: number; reason: string }[] = []
   const unchanged: { drugId: string; drug: string; detail: string; unit: string; stock: number }[] = []
   for (const [i, c] of input.counts.entries()) {
     const d = drugs[i]!
-    const from = before.get(c.drugId) ?? 0
+    const from = fromOf(c)
     if (from === c.actual) unchanged.push({ drugId: c.drugId, drug: d.name, detail: d.detail, unit: d.unit, stock: c.actual })
-    else changed.push({ drugId: c.drugId, drug: d.name, detail: d.detail, unit: d.unit, from, to: c.actual })
+    else changed.push({ drugId: c.drugId, drug: d.name, detail: d.detail, unit: d.unit, from, to: c.actual, reason: c.reason })
   }
-  const reasonOf = (drugId: string) => input.counts.find((x) => x.drugId === drugId)!.reason
-  await insertMovements(db, user, changed.map((c) => ({ drugId: c.drugId, kind: 'adjust', quantity: c.to - c.from, fields: { reason: reasonOf(c.drugId) } })), now)
-  for (const c of changed) await audit(db, { userId: user.id, action: 'adjust', object: 'drug', objectId: c.drugId, data: { from: c.from, to: c.to, reason: reasonOf(c.drugId) } }, now)
-  return { message: t('stock.adjust.recounted', { changed: changed.length, unchanged: unchanged.length }), changed, unchanged }
-}
-
-/**
- * After counting one drug on the shelf: a recount of one, refused when it matches the books.
- * @throws AppError 404, 422 `no_change` when the count matches the books, 401 `invalid_pin`
- */
-export async function adjust(db: Db, user: StockActor, input: Count & { pin?: string }, now = new Date()) {
-  const d = await activeDrug(db, input.drugId)
-  if (await stockOf(db, d.id) === input.actual) throw new AppError(422, 'no_change', t('stock.adjust.alreadyCounted', { stock: input.actual, unit: unitText(d.unit) }), 'actual')
-  const { pin, ...count } = input
-  await recount(db, user, { counts: [count], pin }, now)
-  return { message: t('stock.adjust.done', { drug: d.name, stock: input.actual, unit: unitText(d.unit) }) }
+  await insertMovements(db, user, changed.map((c) => ({ drugId: c.drugId, kind: 'adjust', quantity: c.to - c.from, fields: { reason: c.reason } })), now)
+  for (const c of changed) await audit(db, { userId: user.id, action: 'adjust', object: 'drug', objectId: c.drugId, data: { from: c.from, to: c.to, reason: c.reason } }, now)
+  const only = changed.length === 1 && !unchanged.length ? changed[0]! : null
+  const message = only
+    ? t('stock.adjust.done', { drug: only.drug, stock: only.to, unit: unitText(only.unit) })
+    : t('stock.adjust.recounted', { changed: changed.length, unchanged: unchanged.length })
+  return { message, changed, unchanged }
 }
 
 /**

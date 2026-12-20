@@ -29,6 +29,12 @@ export const app = {
     submit: 'Змінити PIN',
     later: 'Пізніше',
     done: 'PIN змінено',
+    currentHint: '{digits} вашого теперішнього PIN, потім новий.',
+  },
+  /** Replies about the session itself: locking it, signing out. */
+  session: {
+    locked: 'Екран заблоковано',
+    signedOut: 'Ви вийшли',
   },
   /** Words for the people's own details: sign-in, first setup, first sign-in, invitations. */
   account: {
@@ -55,12 +61,14 @@ export const app = {
     submit: 'Створити адміністратора',
     /** The ward's name until someone sets it in Settings › Відділення. */
     wardName: 'Відділення',
+    done: 'Адміністратора {name} створено',
   },
   welcome: {
     title: 'Перший вхід',
     greeting: 'Вітаємо, {name}',
     intro: 'Замініть тимчасовий пароль на свій і задайте PIN. PIN потрібен, щоб швидко змінити користувача на спільному комп’ютері та підписувати списання.',
     submit: 'Зберегти й продовжити',
+    done: 'Пароль і PIN збережено',
   },
   invite: {
     title: 'Запрошення',
@@ -144,6 +152,8 @@ export const app = {
     tooManyAttempts: 'Забагато спроб. Спробуйте за {minutes} хв.',
     tooManyKeyAttempts: 'Забагато спроб з неправильним ключем. Спробуйте через {minutes} хв.',
     wrongLogin: 'Неправильний логін або пароль.',
+    passwordChangeRequired: 'Спершу змініть тимчасовий пароль.',
+    noTemporaryPassword: 'Тимчасовий пароль уже змінено.',
     wrongPin: 'Неправильний PIN.',
     pinLength: 'PIN має бути з {length} цифр.',
     alreadySetUp: 'OpenWard уже налаштовано. Увійдіть зі своїм логіном.',
@@ -153,5 +163,7 @@ export const app = {
     keyRequired: 'Потрібен ключ доступу: Authorization: Bearer ow_… (Налаштування › Ключі доступу).',
     noTool: 'Немає інструмента «{name}» або ключ не має до нього доступу.',
     internal: 'Внутрішня помилка сервера',
+    badJson: 'Тіло запиту — не JSON.',
+    noRoute: 'Такої адреси в API немає.',
   },
 }

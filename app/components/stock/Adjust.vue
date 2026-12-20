@@ -2,14 +2,17 @@
 import { adjustDetails, MAX_STOCK } from '#shared/schemas/stock'
 import { unitText } from '#shared/utils/plural'
 
-/** Виправити залишок: after counting the shelf, set the real number and say why; signed. */
+/** Виправити залишок: after counting the shelf, set the real number and say why; a recount of one drug, signed. */
 const open = defineModel<boolean>('open', { required: true })
 const { drug } = defineProps<{ drug: { id: string; name: string; unit: string; stock: number } | null }>()
 const emit = defineEmits<{ saved: [] }>()
 const auth = useAuth()
 
 const blank = () => ({ drugId: drug?.id ?? '', actual: drug?.stock ?? 0, reason: '' })
-const f = useSignedForm(adjustDetails, blank(), (data, pin) => $fetch('/api/stock/adjust', { method: 'POST', body: { ...data, pin } }), () => {
+const f = useSignedForm(adjustDetails, blank(), (count, pin) => $fetch('/api/stock/recount', {
+  method: 'POST',
+  body: { counts: [count], requireChange: true, pin },
+}).catch(unnestErrors('counts.0.')), () => {
   open.value = false
   emit('saved')
 })

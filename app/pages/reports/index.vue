@@ -107,7 +107,7 @@ async function archive() {
   if (!(await confirm({ title: t('reports.setup.archiveConfirm.title'), text: t('reports.setup.archiveConfirm.text', { name: r.name }), confirmLabel: t('reports.setup.archiveConfirm.confirm'), danger: true }))) return
   form.formError.value = ''
   try {
-    const result = await $fetch<{ message: string }>(`/api/reports/${r.id}/archive`, { method: 'POST' })
+    const result = await $fetch(`/api/reports/${r.id}/archive`, { method: 'POST', body: { archived: true } })
     toast.success(result.message)
     await refreshSaved()
     load('new', blankDefinition(), t('reports.setup.newReport'))

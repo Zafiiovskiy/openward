@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { AUDIT_KIND_LABEL, AUDIT_KINDS, type AuditKind } from '#shared/schemas/audit'
 import type { AuditRow } from '#shared/types/audit'
-import type { AccountRow } from '#shared/types/auth'
 import { formatTime, localDate } from '#shared/utils/dates'
 
 definePageMeta({ can: 'settings.manage' })
@@ -12,13 +11,12 @@ useHead({ title: () => t('admin.audit.title') })
  * newest first. Every record is already stamped with who and when, so this page and reports
  * answer "who did what on the shift" without a separate handover.
  */
-const auth = useAuth()
 const date = ref(localDate())
 const kind = ref<'all' | AuditKind>('all')
 const person = ref('')
 const query = computed(() => ({ date: date.value, ...(kind.value !== 'all' ? { kind: kind.value } : {}), ...(person.value ? { userId: person.value } : {}) }))
 const { data: rows, error } = await useFetch<AuditRow[]>('/api/audit', { query, default: () => [] })
-const { data: people } = await useFetch<AccountRow[]>('/api/accounts', { default: () => [], immediate: auth.can('accounts.manage') })
+const { data: people } = await useFetch('/api/accounts', { default: () => [] })
 const personOptions = computed(() => [{ value: '', label: t('admin.audit.allPeople') }, ...people.value.map((p) => ({ value: p.id, label: p.name }))])
 
 const columns = computed(() => defineColumns<AuditRow>([
@@ -43,7 +41,7 @@ const kindOptions = computed(() => [{ value: 'all' as const, label: t('common.al
       <p class="max-w-[70ch] text-muted">{{ t('admin.audit.intro') }}</p>
       <div class="flex flex-wrap items-center gap-3">
         <UiDayStepper v-model="date" />
-        <UiSelect v-if="auth.can('accounts.manage')" v-model="person" :options="personOptions" :aria-label="t('admin.audit.whose')" class="w-full sm:w-72" />
+        <UiSelect v-model="person" :options="personOptions" :aria-label="t('admin.audit.whose')" class="w-full sm:w-72" />
         <span class="ml-auto text-[15px] text-muted">{{ t('admin.audit.count', { count: rows.length }) }}</span>
       </div>
       <UiAlert v-if="error">{{ t('admin.audit.loadError') }}</UiAlert>

@@ -30,7 +30,7 @@ const GROUPS = [
   ['Склад і препарати', /^\/api\/(stock|drugs)/],
   ['Звіти', /^\/api\/reports/],
   ['Поля, статуси, шаблони', /^\/api\/(fields|statuses|templates)/],
-  ['Облікові записи і вхід', /^\/api\/(auth|accounts|invites|setup)/],
+  ['Облікові записи і вхід', /^\/api\/(auth|account|accounts|invites|setup|station|stations)\b/],
   ['Інше', /./],
 ]
 
@@ -42,9 +42,9 @@ export function render() {
     '',
     'Generated from `server/api` by `npm run api:docs`. Do not edit by hand.',
     '',
-    'Every screen in OpenWard uses this API, so anything a nurse or an administrator can do in the app, a script or an agent can do too (MCP tools are built on the same services). Requests and responses are JSON. Input is checked with the same zod schemas the app uses (`shared/schemas`); problems come back as `{ "errors": [{ "field": "fields.protocol", "code": "required_when", "message": "…", "because": "Діагноз: ГЛЛ" }] }` with status 4xx.',
+    'Every screen in OpenWard uses this API, so anything a nurse or an administrator can do in the app, a script or an agent can do too (MCP tools are built on the same services). Requests and responses are JSON. Input is checked with the same zod schemas the app uses (`shared/schemas`); problems come back as `{ "errors": [{ "field": "fields.protocol", "code": "required_when", "message": "…", "because": "Діагноз: ГЛЛ" }] }` with status 4xx (also for a body that isn\'t JSON, `bad_json`, and a path that isn\'t a route, `not_found`; 500 is `server_error`, 429 says when to try again in `Retry-After`). `GET /api/health` gives `api`, the contract\'s version: within it changes only add.',
     '',
-    'Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Authorization: Bearer ow_…` (Settings › Ключі доступу). AI agents can use the same through MCP: see [MCP.md](MCP.md).',
+    'Sign in with `POST /api/auth/login` (a session cookie; an app sends `X-OpenWard-Client: app` and gets a token for `Authorization: Bearer ows_…`, see [CLIENTS.md](CLIENTS.md)), or send an API key: `Authorization: Bearer ow_…` (Settings › Ключі доступу). AI agents can use the same through MCP: see [MCP.md](MCP.md).',
     '',
   ]
   for (const [title, re] of GROUPS) {

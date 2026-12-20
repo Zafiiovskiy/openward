@@ -3,13 +3,14 @@ import { newId, type AdmissionId, type PatientId, type UserId } from '#shared/id
 import type { PatientAuditAction, PatientAuditData } from '#shared/types/audit'
 import type { CurrentUser } from '#shared/types/auth'
 import type { StayStatus } from '#shared/fields/types'
-import type { KnownPatient, PatientDetail, PatientListRow, StayEvent } from '#shared/types/patients'
+import type { HistoryLookup, KnownPatient, PatientDetail, PatientListRow, StayEvent, TransferOptions } from '#shared/types/patients'
 import { t } from '#shared/i18n'
 import { CLOCK_SKEW_MS } from '#shared/schemas/administrations'
 import type { PatientStatus } from '#shared/schemas/patients'
 import { FOUND, personScore, personText } from '#shared/utils/personMatch'
 import { fullName, shortName } from '#shared/utils/names'
 import { quantityText } from '#shared/utils/plural'
+import { stayDays } from '#shared/utils/dates'
 import type { Db } from '../db/client'
 import { audit } from './audit'
 import { bedRefs, plainRef, requireFreeBed, requireOpenBed } from './beds'
@@ -38,8 +39,18 @@ async function openStay(db: Db, admissionId: string) {
 
 /* ---------- reading ---------- */
 
-/** The patients list: who is on the ward, who has left, or both. */
-export async function listPatients(db: Db, status: PatientStatus): Promise<PatientListRow[]> {
+/** The patient field a clinic keeps the patronymic in, when it has one. */
+const PATRONYMIC = 'patronymic'
+
+/** "Павленко Назар Олегович": surname, first name and the patronymic field when it has a value. */
+const nameInFull = (lastName: string, firstName: string, fields: Record<string, unknown>) =>
+  [lastName, firstName, fields[PATRONYMIC]].filter((x): x is string => typeof x === 'string' && x !== '').join(' ')
+
+/**
+ * The patients list: who is on the ward, who has left, or both.
+ * @param now the clock for days on the ward
+ */
+export async function listPatients(db: Db, status: PatientStatus, now = new Date()): Promise<PatientListRow[]> {
   const [beds, stays, statuses, defs] = await Promise.all([
     bedRefs(db),
     db.selectFrom('admissions').innerJoin('patients', 'patients.id', 'admissions.patient_id')
@@ -89,6 +100,7 @@ export async function listPatients(db: Db, status: PatientStatus): Promise<Patie
       bed: onWard && bed ? plainRef(bed) : null,
       admittedAt: s.admitted_at,
       dischargedAt: s.discharged_at,
+      days: stayDays(s.admitted_at, s.discharged_at, now),
       status: st ? brief(st) : null,
       fields,
       stayFields,
@@ -109,28 +121,33 @@ export async function listPatients(db: Db, status: PatientStatus): Promise<Patie
  * left, with their stay (admissionId, bed, status) when on the ward. Names match in any case and
  * either order (shared/utils/personMatch), so «Павленку Назару» finds Павленко Назар.
  */
-export async function findPatients(db: Db, query: string, limit = 10): Promise<(PatientListRow & { score: number })[]> {
+export async function findPatients(db: Db, { q }: { q: string }, limit = 10): Promise<(PatientListRow & { score: number })[]> {
   const rows = await listPatients(db, 'all')
-  return rows.map((r) => ({ ...r, score: personScore(query, personText(r)) }))
+  return rows.map((r) => ({ ...r, score: personScore(q, personText(r)) }))
     .filter((r) => r.score >= FOUND)
     .sort((a, b) => b.score - a.score || Number(Boolean(b.bed)) - Number(Boolean(a.bed)))
     .slice(0, limit)
 }
 
-/** Find someone by history number while admitting, to re-admit instead of creating a duplicate. */
-export async function findByHistory(db: Db, historyNo: string): Promise<KnownPatient | null> {
+/**
+ * Find someone by history number while admitting, to re-admit instead of creating a duplicate.
+ * @returns `{ patient, alreadyIn }`: `alreadyIn` the words `admit` refuses with while they are on the ward
+ */
+export async function findByHistory(db: Db, historyNo: string): Promise<HistoryLookup> {
   const p = await db.selectFrom('patients').selectAll().where('history_no', '=', historyNo.trim()).executeTakeFirst()
-  if (!p) return null
+  if (!p) return { patient: null, alreadyIn: null }
   const open = await openStayOf(db, p.id)
   const bed = open ? (await bedRefs(db)).get(open.bed_id) : undefined
-  return { lastName: p.last_name, firstName: p.first_name, fields: readFields(p.fields), bed: bed ? plainRef(bed) : null }
+  const patient: KnownPatient = { lastName: p.last_name, firstName: p.first_name, fields: readFields(p.fields), bed: bed ? plainRef(bed) : null }
+  return { patient, alreadyIn: bed ? t('ward.admit.alreadyIn', { name: fullName(p.last_name, p.first_name), bed: bed.label }) : null }
 }
 
 /**
  * Everything on the patient's page in one request: details, the current or last stay with its next steps, the stays' history, recent doses and changes.
+ * @param now the clock for days on the ward
  * @throws AppError 404
  */
-export async function getPatient(db: Db, id: string): Promise<PatientDetail> {
+export async function getPatient(db: Db, id: string, now = new Date()): Promise<PatientDetail> {
   const p = await db.selectFrom('patients').selectAll().where('id', '=', id as PatientId).executeTakeFirst()
   if (!p) throw notFound(t('ward.nouns.patient'))
 
@@ -170,10 +187,10 @@ export async function getPatient(db: Db, id: string): Promise<PatientDetail> {
   const fields = readFields(p.fields)
   const stayFields = current ? readFields(current.fields) : {}
   return {
-    id: p.id, historyNo: p.history_no, lastName: p.last_name, firstName: p.first_name, fields,
+    id: p.id, historyNo: p.history_no, lastName: p.last_name, firstName: p.first_name, fullName: nameInFull(p.last_name, p.first_name, fields), fields,
     stay: current
       ? {
-          id: current.id, bed: currentBed ? plainRef(currentBed) : null, admittedAt: current.admitted_at, dischargedAt: current.discharged_at,
+          id: current.id, bed: currentBed ? plainRef(currentBed) : null, admittedAt: current.admitted_at, dischargedAt: current.discharged_at, days: stayDays(current.admitted_at, current.discharged_at, now),
           status: status ? brief(status) : null, next, fields: stayFields, fieldsText: readableFields(defs, 'admission', stayFields),
         }
       : null,
@@ -301,6 +318,30 @@ export async function transfer(db: Db, user: CurrentUser, admissionId: string, b
     admissionId: stay.id, bed: plainRef(to),
     ...(there ? { swapped: { admissionId: there.id as string, bed: plainRef(from) } } : {}),
     warnings: await isolationWarnings(db, [stay.id, ...(there ? [there.id] : [])]),
+  }
+}
+
+/**
+ * Where a stay can be moved: the free beds, and the beds of everyone else on the ward to change
+ * places with (`transfer` with `swap: true`), both in board order.
+ * @throws AppError 409 `not_admitted` for a stay that ended
+ */
+export async function transferOptions(db: Db, admissionId: string): Promise<TransferOptions> {
+  const stay = await openStay(db, admissionId)
+  const [beds, others] = await Promise.all([
+    bedRefs(db),
+    db.selectFrom('admissions').innerJoin('patients', 'patients.id', 'admissions.patient_id')
+      .select(['admissions.id', 'admissions.bed_id', 'patients.last_name', 'patients.first_name'])
+      .where('admissions.discharged_at', 'is', null).where('admissions.id', '!=', stay.id).execute(),
+  ])
+  const byBed = new Map(others.map((o) => [o.bed_id as string, o]))
+  const open = [...beds.values()].filter((b) => b.inUse && b.id !== stay.bed_id)
+  return {
+    free: open.filter((b) => !byBed.has(b.id)).map(plainRef),
+    swappable: open.flatMap((b) => {
+      const o = byBed.get(b.id)
+      return o ? [{ bed: plainRef(b), admissionId: o.id, patient: shortName(o.last_name, o.first_name) }] : []
+    }),
   }
 }
 

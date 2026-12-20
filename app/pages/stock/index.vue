@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { StockRow } from '#shared/types/stock'
-import { addMonths, formatMonth, localMonth } from '#shared/utils/dates'
+import { formatMonth } from '#shared/utils/dates'
 import { shortQuantity } from '#shared/utils/plural'
 import { drugPath } from '#shared/routes'
 
@@ -16,9 +16,7 @@ const receiveOpen = ref(false)
 const drugOpen = ref(false)
 const { data: rows, error, refresh } = await useFetch('/api/stock', { default: () => [] as StockRow[] })
 
-/** Expiring "soon": this month or the next two. */
-const soonLimit = addMonths(localMonth(), 2)
-const isSoon = (r: StockRow) => Boolean(r.nearestExpiry && r.nearestExpiry <= soonLimit)
+const isSoon = (r: StockRow) => r.expiresSoon
 const isLow = (r: StockRow) => r.state !== 'ok'
 const filtered = computed(() => {
   return (rows.value as StockRow[])
@@ -27,7 +25,6 @@ const filtered = computed(() => {
 })
 const count = (f: (r: StockRow) => boolean) => (rows.value as StockRow[]).filter(f).length
 
-const STATE = { ok: { label: 'stock.state.ok', tone: 'neutral' }, low: { label: 'stock.state.low', tone: 'marigold' }, out: { label: 'stock.state.out', tone: 'danger' } } as const
 /** "03.2028", or "03/2028" in English. */
 const lasts = (r: StockRow) => (r.daysLeft === null ? '—' : r.daysLeft > 99 ? t('stock.list.lastsOver') : t('stock.list.days', { count: r.daysLeft }))
 
@@ -79,7 +76,7 @@ const emptyText = computed(() => t(search.value ? 'stock.list.empty.search' : `s
         </span>
       </template>
       <template #cell-state="{ row }">
-        <UiBadge :tone="STATE[row.state].tone">{{ t(STATE[row.state].label) }}</UiBadge>
+        <StockStateBadge :state="row.state" />
       </template>
     </UiDataTable>
 

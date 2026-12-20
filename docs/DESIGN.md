@@ -66,9 +66,11 @@ One URL, three ways in:
 
 ```
 /         UI for nurses and doctors    session cookie
-/api/...  REST, /api/openapi.json      Bearer token
-/mcp      Claude Code, Claude Desktop  Bearer token
+/api/...  REST (the web app, apps)     session cookie, or Bearer ows_… (an app's session), or Bearer ow_… (API key)
+/mcp      Claude Code, Claude Desktop  Bearer ow_… (API keys only)
 ```
+
+A native app (a phone, a ward tablet) signs in like the web app and gets its session as a token instead of a cookie, with the same idle lock, expiry and PIN limits: see [CLIENTS.md](CLIENTS.md).
 
 - Staff log in with username and password. On the shared nurse-station PC they switch user with a short PIN.
 - API tokens are created on the admin page, stored hashed, and carry scopes, for example `stock:read`, `administrations:write`, `patients:read`, `schema:write`.

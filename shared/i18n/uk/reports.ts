@@ -40,6 +40,7 @@ export const reports = {
   builtin: { writeoffs: 'Списання з даними пацієнта', monthlyStock: 'Місячний звіт для складу' },
   saved: 'Звіт збережено: {name}',
   archived: 'Звіт прибрано: {name}',
+  restored: 'Звіт повернено: {name}',
   errors: {
     noColumns: 'Жодне з обраних полів більше не існує. Додайте поля.',
     unknownColumn: 'У звіті «{source}» немає поля {key}. Поля є в каталозі звітів.',

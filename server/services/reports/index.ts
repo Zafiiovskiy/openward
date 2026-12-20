@@ -6,6 +6,6 @@
  * `sources/` says what each source reads, `engine.ts` filters, groups and sums without a database,
  * `saved.ts` keeps the ward's saved reports, `run.ts` puts them together.
  */
-export { reportCatalog, runReport } from './run'
-export { BUILT_IN, archiveReport, listReports, saveReport, updateReport } from './saved'
+export { reportCatalog, reportFile, runReport } from './run'
+export { BUILT_IN, listReports, saveReport, setReportArchived, updateReport } from './saved'
 export { CATALOG_ABOUT } from './sources'

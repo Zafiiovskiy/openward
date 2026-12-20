@@ -35,25 +35,26 @@ export const setupInput = z.object({ name: personName, login: loginName, passwor
 export const switchInput = z.object({ userId: z.string(), pin: z.string().min(1, msg('app.validation.pinRequired')) })
 /** The first sign-in: a password of one's own and a PIN. */
 export const firstLoginInput = z.object({ password, pin })
-/** Choose a new PIN, of the length the ward now asks for. */
-export const changePinInput = z.object({ pin })
+/** Choose a new PIN, of the length the ward now asks for; `currentPin` is the one they have, if any. */
+export const changePinInput = z.object({ pin, currentPin: z.string().min(1, msg('app.validation.pinRequired')).optional() })
 
-/** An account an administrator makes; it gets a temporary password, changed at the first sign-in. */
-export const createAccountInput = z.object({ name: personName, login: loginName, role })
-
-/** Roles staff may be added with in bulk: every role but administrator. */
+/** Roles anyone who manages settings, or an agent, may add people with: every role but administrator. */
 export const STAFF_ROLES = ['nurse', 'head_nurse', 'doctor', 'head_of_ward'] as const
+/** One person to add: whole name, role and, optionally, a login (made from the name otherwise). */
+export const staffPerson = z.object({
+  name: personName,
+  role,
+  login: loginName.optional(),
+})
 /**
- * Staff added in bulk by a manager or an agent (API, MCP): name, role and, optionally, a login
- * (made from the name otherwise). Never administrators, and never with a password.
+ * People to add, one or many, by the app (Settings › Облікові записи), the API or MCP. Someone with
+ * `accounts.manage` in the app gets a temporary password for each and may add administrators; anyone
+ * else who manages settings, and every API key, adds people without passwords and never administrators.
  */
 export const addStaffInput = z.object({
-  people: z.array(z.object({
-    name: personName,
-    role: z.enum(STAFF_ROLES, msg('app.validation.staffRole')),
-    login: loginName.optional(),
-  })).min(1, msg('app.validation.staffRequired')).max(200),
+  people: z.array(staffPerson).min(1, msg('app.validation.staffRequired')).max(200),
 })
+export type AddStaffInput = z.output<typeof addStaffInput>
 /** Change a person's role or extra permissions, or switch the account off; role-only permissions can't be extras. */
 export const updateAccountInput = z.object({
   role: role.optional(),
@@ -68,5 +69,6 @@ export const createInviteInput = z.object({
   expiresInDays: z.number().int().min(1).max(30),
   maxUses: z.number().int().min(1).max(100).nullable(),
 })
+export type CreateInviteInput = z.output<typeof createInviteInput>
 /** Join through an invite with one's own name, login, password and PIN. */
 export const acceptInviteInput = z.object({ token: z.string().min(10), name: personName, login: loginName, password, pin })

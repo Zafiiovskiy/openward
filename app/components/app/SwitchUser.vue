@@ -41,7 +41,7 @@ async function load() {
   chosen.value = null
   pin.value = ''
   error.value = ''
-  people.value = await $fetch('/api/auth/station-users')
+  people.value = await $fetch('/api/station/people')
 }
 
 function choose(person: StationUser) {

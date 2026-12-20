@@ -29,7 +29,7 @@ export interface JournalRow {
   quantity: number
   unit: string
   signedBy: string
-  /** Who gave the dose: one may correct one's own lines for a day. */
+  /** Who gave the dose. */
   givenById: string
   correctsId: string | null
   reason: string | null
@@ -37,6 +37,8 @@ export interface JournalRow {
   original: { recordedAt: string; quantity: number } | null
   /** For a line that was corrected: when. Such a line is shown struck through. */
   correctedAt: string | null
+  /** Whether the reader may correct this line now (their own within a day, or anyone's with administrations.correct); a corrected line is final. */
+  canCorrect: boolean
 }
 
 /** A write-off prepared for signing, as «На підпис» and agents read it. */

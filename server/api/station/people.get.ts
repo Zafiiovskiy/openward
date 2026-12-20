@@ -1,10 +1,6 @@
-import { stationUsers } from '../../services/users'
-import { requireStation } from '../../services/stations'
+import { stationPeople } from '../../services/stations'
 
-/** At a station, before anyone signs in: the people who can sign in with a PIN (names and roles only). */
+/** The people who can sign in or switch with a PIN (names, roles, PIN lengths): at a station before sign-in, or for anyone signed in (also while locked). */
 export default definePublicApi({
-  handler: async ({ event, db }) => {
-    await requireStation(db, readStationToken(event))
-    return stationUsers(db)
-  },
+  handler: ({ event, db, user }) => stationPeople(db, { user, stationToken: stationToken(event) }),
 })

@@ -88,3 +88,6 @@ export const reportPatch = z.object({
     groupBy: z.string().nullable().optional(),
   }).optional(),
 })
+
+/** `archived=true`: the ward's archived reports (to restore one) instead of the list. */
+export const reportsQuery = z.object({ archived: z.enum(['true', 'false']).optional() })

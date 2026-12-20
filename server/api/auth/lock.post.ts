@@ -1,10 +1,7 @@
 import { lockSession } from '../../services/sessions'
 
-/** Lock the shared station now; a PIN opens it again. */
+/** Lock this session now (the shared station left idle); a PIN opens it again (`POST /api/auth/switch`). */
 export default defineApi({
   whileLocked: true,
-  handler: async ({ event, db }) => {
-    await lockSession(db, readSessionToken(event))
-    return { ok: true as const }
-  },
+  handler: ({ event, db }) => lockSession(db, sessionToken(event)),
 })

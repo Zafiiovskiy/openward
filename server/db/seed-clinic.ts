@@ -10,7 +10,7 @@ import { admit, changeStatus } from '../services/patients'
 import { hashSecret } from '../services/secrets'
 import { createDrug } from '../services/stock'
 import { applyTemplate } from '../services/templates'
-import { createRoom, renameWard, saveLayout, suggestLayout } from '../services/ward'
+import { createRoom, saveLayout, suggestLayout, updateWard } from '../services/ward'
 
 /**
  * A lean demo for a children's oncology ward in Ukraine, to show a clinic how OpenWard would
@@ -78,8 +78,8 @@ export async function seedClinicDemo(db: Db, passwords: { people: string; admin:
   const doctor = await person(headOfWard, 'zaviduvach', 'head_of_ward', '2222')
 
   await db.insertInto('wards').values({ id: newId('ward'), name: 'Відділення', floor_plan: null, fields: '{}' }).execute()
-  await renameWard(db, admin, 'Відділення дитячої онкогематології, 5 поверх', null)
-  await applyTemplate(db, SYSTEM, 'peds_onco')
+  await updateWard(db, admin, { name: 'Відділення дитячої онкогематології, 5 поверх', hospital: null })
+  await applyTemplate(db, SYSTEM, { template: 'peds_onco' })
   const beds: string[][] = []
   for (const room of ROOMS) {
     await createRoom(db, admin, room)

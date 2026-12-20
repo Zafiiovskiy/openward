@@ -4,13 +4,16 @@ import { Building2 } from 'lucide-vue-next'
 import { LOCALES, LOCALE_NAME, type Locale } from '#shared/i18n'
 import { ROLE_LABEL } from '#shared/permissions'
 import { AVATAR_SOURCE_MAX_BYTES, nameParts, profileInput } from '#shared/schemas/account'
+import type { DeviceRow } from '#shared/types/auth'
+import type { MenuItem } from '~/utils/menu'
 
 useHead({ title: () => t('account.title') })
 
 /**
  * Your own account: the photo people see in the menu, at the station and beside your signature;
  * your name; and the language the app speaks to you. Opened from your name at the bottom of
- * the menu. Passwords and PINs stay where they are (first sign-in, the PIN prompt).
+ * the menu; and the devices you are signed in on. Passwords and PINs stay where they are
+ * (first sign-in, the PIN prompt).
  */
 const auth = useAuth()
 const i18n = useI18n()
@@ -101,6 +104,21 @@ const languageOptions = computed(() => {
 async function chooseLanguage(preference: Locale | null) {
   await run(async () => ({ message: await i18n.choose(preference) }))
 }
+
+/* ---- devices ---- */
+const { data: devices, refresh: refreshDevices } = await useFetch<DeviceRow[]>('/api/account/sessions', { default: () => [] })
+const deviceLabel = (d: DeviceRow) => [t(d.client === 'app' ? 'account.devices.app' : 'account.devices.browser'), describeUserAgent(d.userAgent)].filter(Boolean).join(' · ')
+async function endDevice(d: DeviceRow) {
+  if (!(await confirm({ title: t('account.devices.end'), text: t('account.devices.endConfirm', { device: deviceLabel(d) }), confirmLabel: t('account.devices.end'), danger: true }))) return
+  await run(() => $fetch(`/api/account/sessions/${d.id}`, { method: 'DELETE' }), refreshDevices)
+}
+const deviceActions = (d: DeviceRow): MenuItem[] => (d.current ? [] : [{ label: t('account.devices.end'), danger: true, select: () => endDevice(d) }])
+const deviceColumns = computed(() => defineColumns<DeviceRow>([
+  { key: 'device', label: t('account.devices.columns.device'), sort: (d) => deviceLabel(d) },
+  { key: 'createdAt', label: t('account.devices.columns.signedIn'), width: '170px', value: (d) => formatWhen(d.createdAt), sort: (d) => d.createdAt, class: 'whitespace-nowrap' },
+  { key: 'lastSeenAt', label: t('account.devices.columns.lastSeen'), width: '170px', value: (d) => formatWhen(d.lastSeenAt), sort: (d) => d.lastSeenAt, class: 'whitespace-nowrap' },
+  { key: 'menu', label: t('common.actions'), width: '64px', srOnly: true, align: 'right' },
+]))
 </script>
 
 <template>
@@ -154,6 +172,27 @@ async function chooseLanguage(preference: Locale | null) {
         <UiField v-slot="f" :label="t('account.language.label')" :help="t('account.language.help')">
           <UiIconSelect :id="f.id" v-model="language" class="sm:max-w-sm" :options="languageOptions" :aria-describedby="f.describedBy" />
         </UiField>
+      </UiEditableSection>
+
+      <UiEditableSection :editing="false" :title="t('account.devices.title')">
+        <p class="text-[15px] text-muted">{{ t('account.devices.help') }}</p>
+        <UiDataTable
+          :caption="t('account.devices.title')"
+          :columns="deviceColumns"
+          :rows="devices"
+          :row-key="(d) => d.id"
+          min-width="560px"
+        >
+          <template #cell-device="{ row }">
+            <span class="flex min-w-0 items-center gap-2">
+              <span class="truncate" :title="row.userAgent ?? undefined">{{ deviceLabel(row) }}</span>
+              <UiBadge v-if="row.current" tone="ballpoint">{{ t('account.devices.current') }}</UiBadge>
+            </span>
+          </template>
+          <template #cell-menu="{ row }">
+            <UiMenu v-if="deviceActions(row).length" :items="deviceActions(row)" :label="t('account.devices.actionsFor', { device: deviceLabel(row) })" />
+          </template>
+        </UiDataTable>
       </UiEditableSection>
     </div>
     <AccountAvatarCrop v-model:open="cropping" :image="picked" @save="savePhoto" />

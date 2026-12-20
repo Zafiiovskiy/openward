@@ -22,8 +22,8 @@ const rows = computed<Row[]>(() => rooms.value.flatMap((room): Row[] => {
 }))
 const active = computed(() => rooms.value.filter((r) => !r.archived))
 
-const call = (url: string, body: Record<string, unknown>, method: 'POST' | 'PATCH' = 'POST') =>
-  run(() => $fetch<{ message: string }>(url, { method, body }), refresh)
+const call = (url: string, body: Record<string, unknown>) =>
+  run(() => $fetch<{ message: string }>(url, { method: 'POST', body }), refresh)
 
 function move(room: WardRoomSetup, by: -1 | 1) {
   const ids = active.value.map((r) => r.id as string)
@@ -59,8 +59,8 @@ const bedActions = (room: WardRoomSetup, bed: WardBedSetup): MenuItem[] => room.
     ? [{ label: t('plan.rooms.menu.restoreBed'), select: () => call(`/api/beds/${bed.id}/archive`, { archived: false }) }]
     : [
         bed.inUse
-          ? { label: t('plan.rooms.menu.closeBed'), select: () => call(`/api/beds/${bed.id}`, { inUse: false }, 'PATCH') }
-          : { label: t('plan.rooms.menu.openBed'), select: () => call(`/api/beds/${bed.id}`, { inUse: true }, 'PATCH') },
+          ? { label: t('plan.rooms.menu.closeBed'), select: () => call(`/api/beds/${bed.id}/in-use`, { inUse: false }) }
+          : { label: t('plan.rooms.menu.openBed'), select: () => call(`/api/beds/${bed.id}/in-use`, { inUse: true }) },
         { label: t('plan.rooms.menu.archiveBed'), danger: true, select: () => archiveBed(room, bed) },
       ]
 

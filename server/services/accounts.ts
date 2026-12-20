@@ -1,22 +1,39 @@
 import { t } from '#shared/i18n'
 import { newId, type InviteId, type UserId } from '#shared/ids'
 import type { Permission, Role } from '#shared/permissions'
-import type { AccountRow, InviteRow, StaffRow } from '#shared/types/auth'
+import type { AddStaffInput, CreateInviteInput } from '#shared/schemas/auth'
+import type { AccountRow, AddedPerson, CurrentUser, InviteRow } from '#shared/types/auth'
 import type { Reply } from '#shared/types/reply'
 import { DAY_MS } from '#shared/utils/dates'
 import { displayName } from '#shared/utils/names'
 import { keyFromLabel } from '#shared/utils/translit'
 import type { Db } from '../db/client'
 import { audit, type Actor } from './audit'
-import { AppError, notFound } from './errors'
+import { AppError, ValidationError, forbidden, notFound } from './errors'
 import { checkPinLength } from './pins'
 import { avatarsFor } from './profile'
 import { hashSecret, randomToken, sha256, temporaryPassword } from './secrets'
 import { createSession, endAllSessions } from './sessions'
-import { insertUser, parsePermissions } from './users'
+import { insertUser, parsePermissions, setTemporaryPassword, updateUserRow } from './users'
 
-/** Every account for Settings › Облікові записи: role, extra permissions, whether it can sign in, the last time it was used. */
-export async function listAccounts(db: Db): Promise<AccountRow[]> {
+/** Who may read and add the ward's people: settings managers (names and roles), account managers (everything). */
+type Viewer = Pick<CurrentUser, 'id' | 'permissions' | 'via'>
+
+const managesAccounts = (viewer: Viewer) => !viewer.via && viewer.permissions.includes('accounts.manage')
+
+function assertSeesStaff(viewer: Viewer) {
+  if (!viewer.permissions.includes('settings.manage') && !viewer.permissions.includes('accounts.manage')) throw forbidden()
+}
+
+/**
+ * The ward's people, for Settings, the audit filter and agents: names, logins, roles, whether they can
+ * sign in yet. Someone with `accounts.manage` in the app also gets extra permissions, whether a
+ * temporary password is waiting to be changed, and the last time each one was seen.
+ * @param viewer who asks: needs `settings.manage` or `accounts.manage`
+ * @throws AppError 403 `forbidden`
+ */
+export async function listStaff(db: Db, viewer: Viewer): Promise<AccountRow[]> {
+  assertSeesStaff(viewer)
   const rows = await db.selectFrom('users')
     .leftJoin('sessions', 'sessions.user_id', 'users.id')
     .select(['users.id', 'users.name', 'users.login', 'users.role', 'users.extra_permissions', 'users.active', 'users.pin_hash', 'users.password_hash', 'users.must_change_password'])
@@ -25,37 +42,19 @@ export async function listAccounts(db: Db): Promise<AccountRow[]> {
     .orderBy('users.name')
     .execute()
   const avatars = await avatarsFor(db, rows.map((r) => r.id))
+  const details = managesAccounts(viewer)
   return rows.map((r) => ({
     id: r.id, name: r.name, login: r.login, role: r.role, avatar: avatars.get(r.id) ?? null,
-    extraPermissions: parsePermissions(r.extra_permissions),
-    active: r.active === 1, hasPin: r.pin_hash !== null, hasPassword: r.password_hash !== null, mustChangePassword: r.must_change_password === 1,
-    lastSeenAt: r.lastSeenAt ?? null,
+    active: r.active === 1, hasPin: r.pin_hash !== null, hasPassword: r.password_hash !== null,
+    ...(details
+      ? { extraPermissions: parsePermissions(r.extra_permissions), mustChangePassword: r.must_change_password === 1, lastSeenAt: r.lastSeenAt ?? null }
+      : {}),
   }))
 }
 
 async function assertLoginFree(db: Db, login: string) {
   const taken = await db.selectFrom('users').select('id').where('login', '=', login).executeTakeFirst()
   if (taken) throw new AppError(409, 'login_taken', t('admin.accounts.errors.loginTaken'), 'login')
-}
-
-/**
- * An account created by hand, for staff without email: shown a temporary password once.
- * @returns `{ id, temporaryPassword }`: the password is changed at the first sign-in
- * @throws AppError 409 `login_taken`
- */
-export async function createAccount(db: Db, actor: Actor, input: { name: string; login: string; role: Role }, now = new Date()) {
-  await assertLoginFree(db, input.login)
-  const id = newId('user')
-  const password = temporaryPassword()
-  await insertUser(db, { id, name: input.name, login: input.login, role: input.role, password_hash: await hashSecret(password) }, now)
-  await audit(db, { userId: actor.id, action: 'create', object: 'user', objectId: id, data: { role: input.role } }, now)
-  return { id, temporaryPassword: password }
-}
-
-/** The ward's people for an agent: names, roles and whether they can sign in yet. */
-export async function listStaff(db: Db): Promise<StaffRow[]> {
-  const rows = await db.selectFrom('users').select(['id', 'name', 'login', 'role', 'active', 'password_hash', 'pin_hash']).orderBy('name').execute()
-  return rows.map((r) => ({ id: r.id, name: r.name, login: r.login, role: r.role, active: r.active === 1, hasPassword: r.password_hash !== null, hasPin: r.pin_hash !== null }))
 }
 
 /** "Петренко Олена Василівна" → "petrenko.o" */
@@ -65,35 +64,48 @@ const loginFromName = (name: string) => {
 }
 
 /**
- * Staff added by a manager or an agent through the API or MCP: accounts with no password, so no
- * secret ever passes through the agent. An administrator gives each person a temporary password
- * in Settings › Облікові записи (or they're invited). People already on the staff by name are skipped.
+ * Add people, one or many. Someone with `accounts.manage` in the app gets a temporary password for
+ * each (shown once, changed at the first sign-in) and may add administrators. Anyone else who
+ * manages settings, and every API key, adds people without a password, so no secret ever passes
+ * through an agent: an administrator gives passwords out later. People already on the staff by
+ * name are skipped, so repeating a list is safe.
+ * @param actor who adds them: needs `settings.manage` or `accounts.manage`
  * @returns `{ added, skipped, message }`: each skipped name with the reason
+ * @throws AppError 403 `forbidden`; 422 with `people.<i>.role` `admin_by_person` (an administrator without `accounts.manage`) or `people.<i>.login` `login_taken`: nothing is added then
  */
-export async function addStaff(db: Db, actor: Actor, input: { people: { name: string; role: Exclude<Role, 'admin'>; login?: string | undefined }[] }, now = new Date()) {
+export async function addStaff(db: Db, actor: Viewer, input: AddStaffInput, now = new Date()) {
+  assertSeesStaff(actor)
+  const withPasswords = managesAccounts(actor)
   const existing = await db.selectFrom('users').select(['name', 'login']).execute()
   const names = new Set(existing.map((u) => u.name.toLowerCase()))
   const logins = new Set(existing.map((u) => u.login))
-  const added: StaffRow[] = []
+  const refused = input.people.flatMap((p, i) => [
+    ...(p.role === 'admin' && !withPasswords ? [{ field: `people.${i}.role`, code: 'admin_by_person', message: t('app.validation.staffRole') }] : []),
+    ...(p.login && logins.has(p.login) && !names.has(p.name.toLowerCase()) ? [{ field: `people.${i}.login`, code: 'login_taken', message: t('admin.accounts.errors.loginTaken') }] : []),
+  ])
+  if (refused.length) throw new ValidationError(refused)
+
+  const added: AddedPerson[] = []
   const skipped: { name: string; reason: string }[] = []
   for (const p of input.people) {
     if (names.has(p.name.toLowerCase())) { skipped.push({ name: p.name, reason: t('admin.accounts.staff.exists') }); continue }
     let login = p.login ?? loginFromName(p.name)
-    if (p.login && logins.has(login)) { skipped.push({ name: p.name, reason: t('admin.accounts.staff.loginTaken', { login }) }); continue }
     for (let n = 2; logins.has(login); n++) login = `${loginFromName(p.name)}${n}`
     const id = newId('user')
-    await insertUser(db, { id, name: p.name, login, role: p.role }, now)
-    await audit(db, { userId: actor.id, action: 'add_staff', object: 'user', objectId: id, data: { role: p.role } }, now)
+    const password = withPasswords ? temporaryPassword() : null
+    await insertUser(db, { id, name: p.name, login, role: p.role, ...(password ? { password_hash: await hashSecret(password) } : {}) }, now)
+    await audit(db, { userId: actor.id, action: 'create', object: 'user', objectId: id, data: { role: p.role, password: password !== null } }, now)
     names.add(p.name.toLowerCase())
     logins.add(login)
-    added.push({ id, name: p.name, login, role: p.role, active: true, hasPassword: false, hasPin: false })
+    added.push({ id, name: p.name, login, role: p.role, ...(password ? { temporaryPassword: password } : {}) })
   }
-  return {
-    added, skipped,
-    message: skipped.length
-      ? t('admin.accounts.staff.addedSkipped', { added: added.length, skipped: skipped.length })
-      : t('admin.accounts.staff.added', { added: added.length }),
-  }
+  return { added, skipped, message: addedMessage(added.length, skipped, withPasswords) }
+}
+
+function addedMessage(added: number, skipped: { name: string }[], withPasswords: boolean) {
+  if (!added) return t('admin.accounts.staff.noneAdded', { names: skipped.map((s) => s.name).join(', ') })
+  if (withPasswords) return skipped.length ? t('admin.accounts.staff.withPasswordsSkipped', { added, skipped: skipped.length }) : t('admin.accounts.staff.withPasswords', { added })
+  return skipped.length ? t('admin.accounts.staff.addedSkipped', { added, skipped: skipped.length }) : t('admin.accounts.staff.added', { added })
 }
 
 async function countActiveAdmins(db: Db): Promise<number> {
@@ -117,11 +129,7 @@ export async function updateAccount(db: Db, actor: Actor, id: string, input: { r
   if (losesAdmin && (await countActiveAdmins(db)) <= 1) {
     throw new AppError(422, 'last_admin', t('admin.accounts.errors.lastAdmin'), 'role')
   }
-  await db.updateTable('users').set({
-    ...(input.role ? { role: input.role } : {}),
-    ...(input.extraPermissions ? { extra_permissions: JSON.stringify(input.extraPermissions) } : {}),
-    ...(input.active === undefined ? {} : { active: input.active ? 1 : 0 }),
-  }).where('id', '=', user.id).execute()
+  await updateUserRow(db, user.id, input)
   if (input.active === false) await endAllSessions(db, user.id)
   await audit(db, { userId: actor.id, action: 'update', object: 'user', objectId: user.id, data: input }, now)
   const name = user.name
@@ -134,24 +142,26 @@ export async function updateAccount(db: Db, actor: Actor, id: string, input: { r
 
 /**
  * A new temporary password for someone who forgot theirs: shown once, changed at their next sign-in. Their sessions end.
- * @returns `{ temporaryPassword }`
+ * @returns `{ id, temporaryPassword, message }`
+ * @throws AppError 404
  */
 export async function resetPassword(db: Db, actor: Actor, id: string, now = new Date()) {
-  const user = await db.selectFrom('users').select('id').where('id', '=', id as UserId).executeTakeFirst()
+  const user = await db.selectFrom('users').select(['id', 'name']).where('id', '=', id as UserId).executeTakeFirst()
   if (!user) throw notFound(t('admin.nouns.account'))
   const password = temporaryPassword()
-  await db.updateTable('users').set({ password_hash: await hashSecret(password), must_change_password: 1 }).where('id', '=', user.id).execute()
+  await setTemporaryPassword(db, user.id, await hashSecret(password))
   await endAllSessions(db, user.id)
   await audit(db, { userId: actor.id, action: 'reset_password', object: 'user', objectId: user.id }, now)
-  return { temporaryPassword: password }
+  return { id: user.id, temporaryPassword: password, message: t('admin.accounts.password.done', { name: displayName(user.name) }) }
 }
 
 /**
  * A link someone opens to create their own account. Only the token's hash is stored.
  * @param input.maxUses null for a link anyone may use until it expires
- * @returns `{ id, token }`: the token goes into the link, shown once
+ * @param origin where the app is reached, `https://ward.local`: the link starts with it
+ * @returns `{ id, url, message }`: the link holds the token and is shown once
  */
-export async function createInvite(db: Db, actor: Actor, input: { role: Role; label?: string | undefined; expiresInDays: number; maxUses: number | null }, now = new Date()) {
+export async function createInvite(db: Db, actor: Actor, input: CreateInviteInput, origin: string, now = new Date()) {
   const token = randomToken(18)
   const id = newId('invite')
   await db.insertInto('invites').values({
@@ -160,7 +170,7 @@ export async function createInvite(db: Db, actor: Actor, input: { role: Role; la
     created_by: actor.id as UserId, created_at: now.toISOString(), revoked_at: null,
   }).execute()
   await audit(db, { userId: actor.id, action: 'create', object: 'invite', objectId: id, data: { role: input.role } }, now)
-  return { id, token }
+  return { id, url: `${origin}/invite/${token}`, message: t('admin.accounts.invites.created') }
 }
 
 /** Invite links that still work: not revoked, not expired, not used up. Newest first. */

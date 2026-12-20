@@ -5,7 +5,8 @@ import type { Actor } from './audit'
 import { activeDefs, conditionProblems, describeCondition, formatValue, isEmpty, isVisible, normalizeCondition, validateFields, type ValidateOptions } from '#shared/fields/engine'
 import { hasOwnOptions, type Condition, type FieldDef, type FieldObject, type FieldOption, type FieldValues, type IgnoredValue, type Usage } from '#shared/fields/types'
 import type { z } from 'zod'
-import { updateFieldInput, type createFieldInput, type fieldPatch } from '#shared/schemas/fields'
+import { updateFieldInput, type createFieldInput, type deleteQuery, type fieldOrderInput, type fieldPatch } from '#shared/schemas/fields'
+import type { archiveInput } from '#shared/schemas/ward'
 import type { Db } from '../db/client'
 import type { FieldDefsTable } from '../db/schema'
 import { audit } from './audit'
@@ -188,7 +189,7 @@ export async function createField(db: Db, user: Actor, input: CreateInput, now =
  * sent replace the list: ones left out are archived, so values already stored still read.
  * @returns `{ field, message }`: the field as saved
  */
-export async function updateField(db: Db, user: Actor, id: string, patch: FieldPatch): Promise<{ field: FieldDef; message: string }> {
+export async function updateField(db: Db, user: Actor, id: string, patch: FieldPatch, now = new Date()): Promise<{ field: FieldDef; message: string }> {
   const row = await db.selectFrom('field_defs').selectAll().where('id', '=', id as FieldDefId).executeTakeFirst()
   if (!row) throw notFound(t('fields.nouns.field'))
   const def = toDef(row)
@@ -202,7 +203,7 @@ export async function updateField(db: Db, user: Actor, id: string, patch: FieldP
     visible_when: visibleWhen ? JSON.stringify(visibleWhen) : null, compute: input.compute ? JSON.stringify(input.compute) : null,
     section: input.section, show_in_list: input.showInList ? 1 : 0, ask_on_admit: input.askOnAdmit ? 1 : 0, personal: input.personal ? 1 : 0,
   }).where('id', '=', def.id).execute()
-  await audit(db, { userId: user.id, action: 'update', object: 'field', objectId: def.id, data: { key: def.key } })
+  await audit(db, { userId: user.id, action: 'update', object: 'field', objectId: def.id, data: { key: def.key } }, now)
   return { field: await readField(db, def.id), message: t('fields.messages.saved', { label: input.label }) }
 }
 
@@ -210,7 +211,7 @@ export async function updateField(db: Db, user: Actor, id: string, patch: FieldP
  * Archive or bring back a field. Archived fields keep their values and can't be filled in.
  * @throws AppError 409 `field_in_use` while an active computed field is calculated from it
  */
-export async function setFieldArchived(db: Db, user: Actor, id: string, archived: boolean, now = new Date()): Promise<Reply> {
+export async function setFieldArchived(db: Db, user: Actor, id: string, { archived }: z.output<typeof archiveInput>, now = new Date()): Promise<Reply> {
   const row = await db.selectFrom('field_defs').select(['id', 'object', 'key']).where('id', '=', id as FieldDefId).executeTakeFirst()
   if (!row) throw notFound(t('fields.nouns.field'))
   if (archived) {
@@ -223,12 +224,12 @@ export async function setFieldArchived(db: Db, user: Actor, id: string, archived
 }
 
 /** Change the order of one object's fields: the ids sent first, every other field after them in its old order. */
-export async function reorderFields(db: Db, user: Actor, object: FieldObject, sent: string[]): Promise<Reply> {
+export async function reorderFields(db: Db, user: Actor, { object, ids: sent }: z.output<typeof fieldOrderInput>, now = new Date()): Promise<Reply> {
   const ids = fullOrder((await listFieldDefs(db, object)).sort((a, b) => a.sort - b.sort).map((d) => d.id as string), sent)
   await db.transaction().execute(async (trx) => {
     for (const [i, id] of ids.entries()) await trx.updateTable('field_defs').set({ sort: (i + 1) * 10 }).where('id', '=', id as FieldDefId).where('object', '=', object).execute()
   })
-  await audit(db, { userId: user.id, action: 'reorder', object: 'field', objectId: object })
+  await audit(db, { userId: user.id, action: 'reorder', object: 'field', objectId: object }, now)
   return { message: t('fields.messages.orderSaved') }
 }
 
@@ -282,7 +283,7 @@ export async function fieldUsage(db: Db, id: string): Promise<Usage> {
  * what was written. `confirm` must repeat the field's name when records hold values.
  * @throws AppError 409 `not_archived`, 409 `field_in_use`, 422 `confirm_required`
  */
-export async function deleteField(db: Db, user: Actor, id: string, confirm: string | undefined) {
+export async function deleteField(db: Db, user: Actor, id: string, { confirm }: z.output<typeof deleteQuery>, now = new Date()): Promise<Reply> {
   const row = await db.selectFrom('field_defs').selectAll().where('id', '=', id as FieldDefId).executeTakeFirst()
   if (!row) throw notFound(t('fields.nouns.field'))
   const def = toDef(row)
@@ -294,6 +295,6 @@ export async function deleteField(db: Db, user: Actor, id: string, confirm: stri
     if (def.type !== 'computed') await sql`UPDATE ${sql.table(TABLE[def.object])} SET fields = json_remove(fields, ${`$.${def.key}`})`.execute(trx)
     await trx.deleteFrom('field_defs').where('id', '=', def.id).execute()
   })
-  await audit(db, { userId: user.id, action: 'delete', object: 'field', objectId: def.id, data: { object: def.object, key: def.key, label: def.label, records: usage.records } })
+  await audit(db, { userId: user.id, action: 'delete', object: 'field', objectId: def.id, data: { object: def.object, key: def.key, label: def.label, records: usage.records } }, now)
   return { message: t('fields.messages.deleted', { label: def.label }) }
 }

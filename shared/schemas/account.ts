@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { msg } from '../zod'
 import { NAME_MAX } from './common'
+import { patchOf } from './patch'
 
 /** One word of a name: "Коваленко", "Коваленко-Шевчук". Spaces separate surname, first name and patronymic. */
 const namePart = z.string().trim().min(1, msg('account.validation.required')).max(NAME_MAX, msg('account.validation.tooLong')).regex(/^\S+$/, msg('account.validation.oneWord'))
@@ -12,6 +13,9 @@ export const profileInput = z.object({
   patronymic: z.string().trim().max(NAME_MAX, msg('account.validation.tooLong')).regex(/^\S*$/, msg('account.validation.oneWord')).default(''),
 })
 export type ProfileInput = z.output<typeof profileInput>
+/** `PATCH /api/account`: only the parts of the name that change. */
+export const profilePatch = patchOf(profileInput)
+export type ProfilePatch = z.output<typeof profilePatch>
 
 /** Pixels on each side of a stored photo, drawn as a circle. */
 export const AVATAR_SIZE = 256

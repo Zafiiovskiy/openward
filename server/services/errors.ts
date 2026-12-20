@@ -42,7 +42,14 @@ export const wrongPin = () => new AppError(401, 'invalid_pin', t('app.errors.wro
  * @param key the words: wrong passwords and PINs, or wrong API keys
  */
 export const tooManyAttempts = (waitSeconds: number, key: 'app.errors.tooManyAttempts' | 'app.errors.tooManyKeyAttempts' = 'app.errors.tooManyAttempts') =>
-  new AppError(429, 'too_many_attempts', t(key, { minutes: Math.ceil(waitSeconds / 60) }))
+  new TooManyAttempts(waitSeconds, t(key, { minutes: Math.ceil(waitSeconds / 60) }))
+
+/** 429 `too_many_attempts`, with the seconds to wait: the reply's `Retry-After`. */
+export class TooManyAttempts extends AppError {
+  constructor(readonly retryAfter: number, message: string) {
+    super(429, 'too_many_attempts', message)
+  }
+}
 /**
  * 409 `bed_taken` on the `bedId` field.
  * @param label the bed in words ("Палата 506, ліжко 1")

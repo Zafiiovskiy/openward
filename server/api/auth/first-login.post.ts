@@ -4,9 +4,8 @@ import { completeFirstLogin } from '../../services/auth'
 
 /** First sign-in with a temporary password: set a new password and a PIN. */
 export default defineApi({
+  person: true,
+  beforePasswordChange: true,
   body: firstLoginInput,
-  handler: async ({ db, user, body }) => {
-    await completeFirstLogin(db, user.id as UserId, body)
-    return { ok: true as const }
-  },
+  handler: ({ db, user, body }) => completeFirstLogin(db, user.id as UserId, body),
 })

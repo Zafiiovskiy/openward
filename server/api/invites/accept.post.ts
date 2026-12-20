@@ -6,7 +6,6 @@ export default definePublicApi({
   body: acceptInviteInput,
   handler: async ({ event, db, body }) => {
     const { token, message } = await acceptInvite(db, body, userAgentOf(event))
-    writeSessionToken(event, token)
-    return { message }
+    return { message, ...(await grantTo(event, token)) }
   },
 })

@@ -13,21 +13,26 @@ import { columnsFor, sourceText } from './sources'
 /** Ready-made reports every ward starts with; they can be run and copied. Names are translated when listed. */
 export const BUILT_IN: (Omit<SavedReport, 'name'> & { name: MessageKey })[] = [
   {
-    id: 'builtin:writeoffs', name: 'reports.builtin.writeoffs', builtIn: true, updatedAt: null,
+    id: 'builtin:writeoffs', name: 'reports.builtin.writeoffs', builtIn: true, archived: false, updatedAt: null,
     definition: { source: 'administrations', columns: ['dose.givenAt', 'patient.name', 'patient.historyNo', 'stay.diagnosis', 'drug.name', 'drug.detail', 'dose.quantity', 'dose.unit', 'dose.signer'], filters: [], groupBy: null },
   },
   {
-    id: 'builtin:monthly_stock', name: 'reports.builtin.monthlyStock', builtIn: true, updatedAt: null,
+    id: 'builtin:monthly_stock', name: 'reports.builtin.monthlyStock', builtIn: true, archived: false, updatedAt: null,
     definition: { source: 'stock', columns: ['drug.name', 'drug.detail', 'drug.unit', 'stock.opening', 'stock.received', 'stock.writtenOff', 'stock.corrections', 'stock.closing'], filters: [], groupBy: null },
   },
 ]
 
 const isBuiltIn = (id: string) => id.startsWith('builtin:')
 
-/** Built-in reports (in the reader's language), then the ward's saved ones by name; archived ones are left out. */
-export async function listReports(db: Db): Promise<SavedReport[]> {
-  const rows = await db.selectFrom('reports').selectAll().where('archived_at', 'is', null).orderBy('name').execute()
-  return [...BUILT_IN.map((r) => ({ ...r, name: t(r.name) })), ...rows.map((r) => ({ id: r.id, name: r.name, definition: JSON.parse(r.definition) as ReportDefinition, builtIn: false, updatedAt: r.updated_at }))]
+/**
+ * Built-in reports (in the reader's language), then the ward's saved ones by name.
+ * @param query.archived 'true': only the ward's archived reports, to restore one
+ */
+export async function listReports(db: Db, query: { archived?: 'true' | 'false' | undefined } = {}): Promise<SavedReport[]> {
+  const archived = query.archived === 'true'
+  const rows = await db.selectFrom('reports').selectAll().where('archived_at', archived ? 'is not' : 'is', null).orderBy('name').execute()
+  const saved = rows.map((r) => ({ id: r.id, name: r.name, definition: JSON.parse(r.definition) as ReportDefinition, builtIn: false, archived, updatedAt: r.updated_at }))
+  return archived ? saved : [...BUILT_IN.map((r) => ({ ...r, name: t(r.name) })), ...saved]
 }
 
 /**
@@ -63,7 +68,7 @@ export async function saveReport(db: Db, user: CurrentUser, input: { name: strin
   const at = now.toISOString()
   const id = newId('report')
   await db.insertInto('reports').values({ id, name: input.name, definition: JSON.stringify(input.definition), created_by: user.id as UserId, created_at: at, updated_at: at, archived_at: null }).execute()
-  await audit(db, { userId: user.id, action: 'create', object: 'report', objectId: id, data: { name: input.name } })
+  await audit(db, { userId: user.id, action: 'create', object: 'report', objectId: id, data: { name: input.name } }, now)
   return { id: id as string, report: await savedReport(db, id), message: t('reports.saved', { name: input.name }) }
 }
 
@@ -81,19 +86,24 @@ export async function updateReport(db: Db, user: CurrentUser, id: string, patch:
   await checkSaved(db, definition, now)
   await uniqueReportName(db, name, id)
   await db.updateTable('reports').set({ name, definition: JSON.stringify(definition), updated_at: now.toISOString() }).where('id', '=', id as ReportId).execute()
-  await audit(db, { userId: user.id, action: 'update', object: 'report', objectId: id, data: { name } })
+  await audit(db, { userId: user.id, action: 'update', object: 'report', objectId: id, data: { name } }, now)
   return { id, report: await savedReport(db, id), message: t('reports.saved', { name }) }
 }
 
 /**
- * Saved reports are archived, not deleted: the audit log may refer to them.
- * @throws AppError 409 `built_in`, 404
+ * Take a saved report off the list (archived: true) or bring it back (false). Reports are archived,
+ * not deleted: the audit log may refer to them.
+ * @returns `{ id, message }`
+ * @throws AppError 409 `built_in`, 404, 409 `name_taken` when another report took its name meanwhile
  */
-export async function archiveReport(db: Db, user: CurrentUser, id: string, now = new Date()) {
+export async function setReportArchived(db: Db, user: CurrentUser, id: string, archived: boolean, now = new Date()) {
   if (isBuiltIn(id)) throw new AppError(409, 'built_in', t('reports.errors.builtIn'))
-  const row = await db.selectFrom('reports').select(['id', 'name']).where('id', '=', id as ReportId).where('archived_at', 'is', null).executeTakeFirst()
+  const row = await db.selectFrom('reports').select(['id', 'name', 'archived_at']).where('id', '=', id as ReportId).executeTakeFirst()
   if (!row) throw notFound(t('reports.nouns.report'))
-  await db.updateTable('reports').set({ archived_at: now.toISOString() }).where('id', '=', row.id).execute()
-  await audit(db, { userId: user.id, action: 'archive', object: 'report', objectId: row.id, data: { name: row.name } })
-  return { message: t('reports.archived', { name: row.name }) }
+  if (!archived) await uniqueReportName(db, row.name, row.id)
+  if ((row.archived_at !== null) !== archived) {
+    await db.updateTable('reports').set({ archived_at: archived ? now.toISOString() : null }).where('id', '=', row.id).execute()
+    await audit(db, { userId: user.id, action: archived ? 'archive' : 'restore', object: 'report', objectId: row.id, data: { name: row.name } }, now)
+  }
+  return { id, message: t(archived ? 'reports.archived' : 'reports.restored', { name: row.name }) }
 }

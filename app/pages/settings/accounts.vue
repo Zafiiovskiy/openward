@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { createAccountInput } from '#shared/schemas/auth'
-import { PERMISSIONS, PERMISSION_LABEL, ROLE_LABEL, ROLE_ONLY, ROLE_PERMISSIONS, ROLE_SUMMARY, ROLES, type Permission, type Role } from '#shared/permissions'
+import { loginName, staffPerson } from '#shared/schemas/auth'
+import type { Permission, Role } from '#shared/permissions'
 import type { AccountRow } from '#shared/types/auth'
 
 definePageMeta({ can: 'accounts.manage' })
@@ -10,6 +10,9 @@ const auth = useAuth()
 const { confirm } = useConfirm()
 const { data: accounts, refresh: refreshAccounts } = await useFetch('/api/accounts', { default: () => [] })
 const { data: invites, refresh: refreshInvites } = await useFetch('/api/invites', { default: () => [] })
+const { data: catalog } = await useFetch('/api/permissions', { default: () => ({ roles: [], permissions: [] }) })
+const roleLabel = (role: Role) => catalog.value.roles.find((r) => r.id === role)?.label ?? role
+const permissionLabel = (p: Permission) => catalog.value.permissions.find((x) => x.id === p)?.label ?? p
 
 type Tab = 'active' | 'invites' | 'off'
 const tab = ref<Tab>('active')
@@ -23,9 +26,9 @@ const tabs = computed(() => [
   { value: 'off' as const, label: t('admin.accounts.tabs.off'), count: disabled.value.length },
 ])
 
-const roleOptions = computed(() => ROLES.map((role) => ({ value: role, label: t(ROLE_LABEL[role]) })))
+const roleOptions = computed(() => catalog.value.roles.map((role) => ({ value: role.id, label: role.label })))
 const signIn = (a: AccountRow) => t(!a.hasPassword ? 'admin.accounts.signIn.noPassword' : a.mustChangePassword ? 'admin.accounts.signIn.firstLogin' : a.hasPin ? 'admin.accounts.signIn.passwordAndPin' : 'admin.accounts.signIn.password')
-const extras = (a: AccountRow) => a.extraPermissions.map((p) => t(PERMISSION_LABEL[p])).join(', ') || '—'
+const extras = (a: AccountRow) => (a.extraPermissions ?? []).map(permissionLabel).join(', ') || '—'
 
 const columns = computed(() => defineColumns<AccountRow>([
   { key: 'person', label: t('admin.accounts.columns.person'), sort: (a) => a.name },
@@ -82,10 +85,10 @@ const menu = (a: AccountRow) => [
 const extrasFor = ref<AccountRow | null>(null)
 const extrasChosen = ref<Permission[]>([])
 const extrasOpen = computed({ get: () => extrasFor.value !== null, set: (open) => { if (!open) extrasFor.value = null } })
-const extraOptions = computed(() => (extrasFor.value ? PERMISSIONS.filter((p) => !ROLE_PERMISSIONS[extrasFor.value!.role].includes(p) && !ROLE_ONLY.includes(p)) : []))
+const extraOptions = computed(() => catalog.value.roles.find((r) => r.id === extrasFor.value?.role)?.extras ?? [])
 function openExtras(a: AccountRow) {
   extrasFor.value = a
-  extrasChosen.value = [...a.extraPermissions]
+  extrasChosen.value = [...(a.extraPermissions ?? [])]
 }
 async function saveExtras() {
   if (!extrasFor.value) return
@@ -104,7 +107,7 @@ const uses = ref<'1' | '5' | 'none'>('5')
 const createdLink = ref('')
 const linkPending = ref(false)
 const linkError = ref('')
-const roleChoices = computed(() => ROLES.map((role) => ({ value: role, label: t(ROLE_LABEL[role]), description: t(ROLE_SUMMARY[role]) })))
+const roleChoices = computed(() => catalog.value.roles.map((role) => ({ value: role.id, label: role.label, description: role.summary })))
 const dayOptions = computed(() => [1, 3, 7, 14, 30].map((d) => ({ value: d, label: t('admin.accounts.dialog.days', { count: d }) })))
 
 function openInvite() {
@@ -131,11 +134,15 @@ async function createLink() {
 }
 
 const manualResult = ref('')
-const manual = useForm(createAccountInput.omit({ role: true }), { name: '', login: '' }, async (data) => {
-  const result = await $fetch('/api/accounts', { method: 'POST', body: { ...data, role: inviteRole.value } })
-  manualResult.value = result.temporaryPassword
+const manual = useForm(staffPerson.omit({ role: true }).extend({ login: loginName }), { name: '', login: '' }, async (data) => {
+  const result = await $fetch('/api/accounts', { method: 'POST', body: { people: [{ ...data, role: inviteRole.value }] } })
+  const added = result.added[0]
+  if (added?.temporaryPassword) manualResult.value = added.temporaryPassword
+  else manual.formError.value = result.message
   await refreshAccounts()
 })
+/** A problem with one of the form's fields, from the form or from the server (which keys it by the person sent: `people.0.login`). */
+const manualError = (key: 'name' | 'login') => manual.errors.value[key] ?? manual.errors.value[`people.0.${key}`]
 
 async function revoke(id: string) {
   const ok = await confirm({
@@ -146,10 +153,10 @@ async function revoke(id: string) {
     danger: true,
   })
   if (!ok) return
-  await run(() => $fetch<{ message: string }>(`/api/invites/${id}`, { method: 'DELETE' }), refreshInvites)
+  await run(() => $fetch(`/api/invites/${id}/revoke`, { method: 'POST' }), refreshInvites)
 }
 const usesText = (used: number, max: number | null) => (max === null ? t('admin.accounts.invites.usesUnlimited', { used }) : t('admin.accounts.invites.usesOf', { used, max }))
-const inviteName = (invite: { label: string | null; role: Role }) => invite.label || t('admin.accounts.invites.named', { role: t(ROLE_LABEL[invite.role]).toLowerCase() })
+const inviteName = (invite: { label: string | null; role: Role }) => invite.label || t('admin.accounts.invites.named', { role: roleLabel(invite.role).toLowerCase() })
 </script>
 
 <template>
@@ -199,7 +206,7 @@ const inviteName = (invite: { label: string | null; role: Role }) => invite.labe
             <span class="font-semibold">{{ inviteName(invite) }}</span>
             <span class="text-sm text-muted">{{ t('admin.accounts.invites.details', { uses: usesText(invite.uses, invite.maxUses), date: formatDate(invite.expiresAt), who: invite.createdBy }) }}</span>
           </span>
-          <UiBadge>{{ t(ROLE_LABEL[invite.role]) }}</UiBadge>
+          <UiBadge>{{ roleLabel(invite.role) }}</UiBadge>
           <UiButton variant="quiet" size="sm" class="text-danger hover:bg-danger-soft" @click="revoke(invite.id)">{{ t('admin.accounts.invites.revoke') }}</UiButton>
         </div>
         <UiEmptyState v-if="!invites.length" :title="t('admin.accounts.invites.emptyTitle')" :text="t('admin.accounts.invites.emptyText')">
@@ -239,10 +246,10 @@ const inviteName = (invite: { label: string | null; role: Role }) => invite.labe
         <template v-else>
           <UiAlert v-if="manual.formError.value">{{ manual.formError.value }}</UiAlert>
           <div v-if="!manualResult" class="grid grid-cols-2 gap-5">
-            <UiField v-slot="field" :label="t('admin.accounts.dialog.name')" :error="manual.errors.value['name']" class="col-span-2">
+            <UiField v-slot="field" :label="t('admin.accounts.dialog.name')" :error="manualError('name')" class="col-span-2">
               <UiInput :id="field.id" v-model="manual.values.name" :invalid="field.invalid" :aria-describedby="field.describedBy" />
             </UiField>
-            <UiField v-slot="field" :label="t('admin.accounts.dialog.login')" :error="manual.errors.value['login']" :help="t('admin.accounts.dialog.loginHelp')">
+            <UiField v-slot="field" :label="t('admin.accounts.dialog.login')" :error="manualError('login')" :help="t('admin.accounts.dialog.loginHelp')">
               <UiInput :id="field.id" v-model="manual.values.login" autocapitalize="none" :invalid="field.invalid" :aria-describedby="field.describedBy" />
             </UiField>
           </div>
@@ -265,7 +272,7 @@ const inviteName = (invite: { label: string | null; role: Role }) => invite.labe
         <legend class="sr-only">{{ t('admin.accounts.extras.label') }}</legend>
         <label v-for="permission in extraOptions" :key="permission" class="flex min-h-11 items-center gap-3 text-base">
           <input v-model="extrasChosen" type="checkbox" :value="permission" class="size-5 accent-[var(--ballpoint)]">
-          {{ t(PERMISSION_LABEL[permission]) }}
+          {{ permissionLabel(permission) }}
         </label>
         <p v-if="!extraOptions.length" class="text-muted">{{ t('admin.accounts.extras.allAlready') }}</p>
       </fieldset>

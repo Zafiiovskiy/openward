@@ -8,7 +8,9 @@ import { AppError } from '../services/errors'
 
 /**
  * MCP over Streamable HTTP at /mcp. Send `Authorization: Bearer ow_…` (Settings › Ключі
- * доступу). Stateless: each POST carries JSON-RPC and gets a JSON reply; no SSE stream.
+ * доступу). Only API keys: a browser's cookie or an app's session token is refused, so an
+ * agent always works with a key's cut-down rights. Stateless: each POST carries JSON-RPC and
+ * gets a JSON reply; no SSE stream.
  */
 export default defineEventHandler((event) => {
   const db = useDb()
@@ -24,7 +26,7 @@ async function serve(event: H3Event, db: Db) {
   }
   let user
   try {
-    user = await requestUser(event, db)
+    user = await keyUser(event, db)
   } catch (error) {
     if (error instanceof AppError) { setResponseStatus(event, error.status); return { error: error.message } }
     throw error

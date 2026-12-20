@@ -6,7 +6,7 @@ import { CORRECTION_REASON_LABEL } from '#shared/schemas/stock'
 import type { CurrentUser } from '#shared/types/auth'
 import type { JournalRow, WriteOffOptions } from '#shared/types/administrations'
 import { bedCode } from '#shared/utils/beds'
-import { dayRange } from '#shared/utils/dates'
+import { dayRange, givenAtFrom } from '#shared/utils/dates'
 import { fullName, shortName } from '#shared/utils/names'
 import { quantityText } from '#shared/utils/plural'
 import type { Db } from '../db/client'
@@ -17,7 +17,7 @@ import { drugDetail, listFieldDefs } from './fields'
 import { insertMovements, stockByDrug, stockOf } from './ledger'
 
 /** What the write-off dialog offers: every active drug with its stock, and this stay's recent drugs. */
-export async function writeOffOptions(db: Db, admissionId: string): Promise<WriteOffOptions> {
+export async function writeOffOptions(db: Db, { admissionId }: { admissionId: string }): Promise<WriteOffOptions> {
   const [drugs, stock, recentRows, defs] = await Promise.all([
     db.selectFrom('drugs').select(['id', 'name', 'fields', 'unit']).where('active', '=', 1).orderBy('name').execute(),
     stockByDrug(db),
@@ -36,7 +36,7 @@ export async function writeOffOptions(db: Db, admissionId: string): Promise<Writ
 /** A dose given: to which stay, of which drug, how much, when (ISO). */
 export type DoseInput = { admissionId: string; drugId: string; quantity: number; givenAt: string }
 /** A dose `checkDose` accepted, with its stay and drug. */
-export type CheckedDose = { admission: { id: AdmissionId; bed_id: string; patient_id: string }; drug: { id: DrugId; name: string; unit: string }; given: Date; quantity: number }
+export type CheckedDose = { admission: { id: AdmissionId; bed_id: string; patient_id: string; last_name: string; first_name: string }; drug: { id: DrugId; name: string; unit: string }; given: Date; quantity: number }
 
 /**
  * A dose may be journaled: given within the last 72 hours (not ahead), to a stay still open, of a drug on the list.
@@ -47,7 +47,9 @@ export async function checkDose(db: Db, input: DoseInput, now: Date, path = ''):
   const given = new Date(input.givenAt)
   if (given.getTime() > now.getTime() + LATEST_AHEAD_MS) throw new AppError(422, 'given_in_future', t('ward.writeOff.givenInFuture'), `${path}givenAt`)
   if (given.getTime() < now.getTime() - EARLIEST_BEHIND_MS) throw new AppError(422, 'given_too_long_ago', t('ward.writeOff.givenTooLongAgo'), `${path}givenAt`)
-  const admission = await db.selectFrom('admissions').select(['id', 'bed_id', 'patient_id', 'discharged_at']).where('id', '=', input.admissionId as AdmissionId).executeTakeFirst()
+  const admission = await db.selectFrom('admissions').innerJoin('patients', 'patients.id', 'admissions.patient_id')
+    .select(['admissions.id', 'admissions.bed_id', 'admissions.patient_id', 'admissions.discharged_at', 'patients.last_name', 'patients.first_name'])
+    .where('admissions.id', '=', input.admissionId as AdmissionId).executeTakeFirst()
   if (!admission) throw notFound({ message: t('ward.drafts.noStay', { id: input.admissionId }), field: `${path}admissionId` })
   if (admission.discharged_at) throw new AppError(409, 'not_admitted', t('ward.writeOff.notAdmitted'), `${path}admissionId`)
   const drug = await db.selectFrom('drugs').select(['id', 'name', 'unit', 'active']).where('id', '=', input.drugId as DrugId).executeTakeFirst()
@@ -103,21 +105,61 @@ export async function signedByNurse(db: Db, user: Pick<CurrentUser, 'id'>, pin: 
  * One line of the journal: the drug given to a patient on a bed, signed with the
  * nurse's PIN. Writes the administration and its stock movement in one transaction.
  * @param user the nurse who gave the dose and signs it
+ * @param input.givenAt the instant given, or `givenTime` ("HH:MM"): today, or last night when later than now (`givenAtFrom`)
  * @param now the clock: a dose may be given up to 72 hours before it
- * @returns `{ id, stock, message }`: the drug's stock after it
+ * @returns `{ id, stock, message }`: the drug's stock after it; the message names the patient
  * @throws AppError 422 `given_in_future`, 422 `given_too_long_ago`, 409 `not_admitted`, 409 `drug_archived`, 401 `invalid_pin`, 429 `too_many_attempts`
  */
-export async function recordWriteOff(db: Db, user: Pick<CurrentUser, 'id' | 'via'>, input: DoseInput & { pin: string }, now = new Date()) {
-  const dose = await checkDose(db, input, now)
+export async function recordWriteOff(
+  db: Db,
+  user: Pick<CurrentUser, 'id' | 'via'>,
+  input: Omit<DoseInput, 'givenAt'> & { givenAt?: string | undefined; givenTime?: string | undefined; pin: string },
+  now = new Date(),
+) {
+  if (!input.givenAt && !input.givenTime) throw new AppError(422, 'given_at_required', t('ward.writeOff.givenAtRequired'), 'givenAt')
+  const givenAt = input.givenAt ?? givenAtFrom(input.givenTime!, now, LATEST_AHEAD_MS).toISOString()
+  const dose = await checkDose(db, { ...input, givenAt }, now)
   await signedByNurse(db, user, input.pin)
   const id = await db.transaction().execute((trx) => writeDose(trx as unknown as Db, user, dose, now))
   await audit(db, { userId: user.id, action: 'create', object: 'administration', objectId: id, data: { drug: dose.drug.id, quantity: input.quantity } }, now)
   const stock = await stockOf(db, dose.drug.id)
-  return { id, stock, message: t('ward.writeOff.done', { amount: quantityText(input.quantity, dose.drug.unit), drug: dose.drug.name }) }
+  const patient = shortName(dose.admission.last_name, dose.admission.first_name)
+  return { id, stock, message: t('ward.writeOff.done', { amount: quantityText(input.quantity, dose.drug.unit), drug: dose.drug.name, patient }) }
 }
 
-/** The journal for one day, newest first, in the paper journal's columns. */
-export async function journalForDay(db: Db, date: string): Promise<JournalRow[]> {
+/** Who reads the journal: whether they may correct a line depends on who they are. */
+export type JournalViewer = Pick<CurrentUser, 'id' | 'permissions'> & { via?: CurrentUser['via'] }
+
+/**
+ * Whether `viewer` may correct a line: a person signing with a PIN (never a key) who writes off,
+ * on their own line within a day of recording it, or on anyone's with `administrations.correct`.
+ * @param line who gave it and when it was recorded
+ */
+export function mayCorrect(viewer: JournalViewer, line: { givenBy: string; recordedAt: string }, now: Date): boolean {
+  if (viewer.via || !viewer.permissions.includes('administrations.write')) return false
+  if (viewer.permissions.includes('administrations.correct')) return true
+  return line.givenBy === viewer.id && now.getTime() - Date.parse(line.recordedAt) < CORRECTION_WINDOW_MS
+}
+
+/** Newest first, each correction right under the line it corrects, as in the paper journal. */
+function correctionsUnderLines(rows: JournalRow[]): JournalRow[] {
+  const byOriginal = new Map(rows.filter((r) => r.correctsId).map((r) => [r.correctsId!, r]))
+  const out: JournalRow[] = []
+  for (const r of rows.filter((x) => !x.correctsId)) {
+    out.push(r)
+    for (let next = byOriginal.get(r.id); next; next = byOriginal.get(next.id)) out.push(next)
+  }
+  const placed = new Set(out)
+  return [...out, ...rows.filter((r) => !placed.has(r))]
+}
+
+/**
+ * The journal for one day in the paper journal's columns: newest first, each correction under the
+ * line it corrects, and on each line whether `viewer` may correct it (`canCorrect`).
+ * @param date a local day, YYYY-MM-DD
+ * @param now the clock for the day-long window on one's own lines
+ */
+export async function journalForDay(db: Db, viewer: JournalViewer, date: string, now = new Date()): Promise<JournalRow[]> {
   const [from, to] = dayRange(date)
   const defs = await listFieldDefs(db, 'drug')
   const rows = await db.selectFrom('administrations as a')
@@ -140,7 +182,7 @@ export async function journalForDay(db: Db, date: string): Promise<JournalRow[]>
     .where('a.given_at', '>=', from).where('a.given_at', '<', to)
     .orderBy('a.given_at', 'desc').orderBy(sql`a.rowid`, 'desc')
     .execute()
-  return rows.map((r) => ({
+  return correctionsUnderLines(rows.map((r) => ({
     id: r.id, givenAt: r.given_at, recordedAt: r.recorded_at,
     patientName: fullName(r.last_name, r.first_name), patientShort: shortName(r.last_name, r.first_name), historyNo: r.history_no,
     bed: bedCode(r.room, r.bedNumber),
@@ -148,7 +190,8 @@ export async function journalForDay(db: Db, date: string): Promise<JournalRow[]>
     quantity: r.quantity, unit: r.unit, signedBy: r.signer, givenById: r.given_by, correctsId: r.corrects_id, reason: r.reason,
     original: r.corrects_id && r.origRecorded ? { recordedAt: r.origRecorded, quantity: r.origQuantity ?? 0 } : null,
     correctedAt: r.fixedAt ?? null,
-  }))
+    canCorrect: !r.fixedAt && mayCorrect(viewer, { givenBy: r.given_by, recordedAt: r.recorded_at }, now),
+  })))
 }
 
 /**
@@ -175,10 +218,7 @@ export async function correctAdministration(
   if (!original) throw notFound(t('ward.nouns.record'))
   const already = await db.selectFrom('administrations').select('id').where('corrects_id', '=', original.id).executeTakeFirst()
   if (already) throw new AppError(409, 'already_corrected', t('ward.correct.alreadyCorrected'))
-  const own = original.given_by === user.id && now.getTime() - Date.parse(original.recorded_at) < CORRECTION_WINDOW_MS
-  if (!own && !user.permissions.includes('administrations.correct')) {
-    throw forbidden({ message: t('ward.correct.notYours') })
-  }
+  if (!mayCorrect(user, { givenBy: original.given_by, recordedAt: original.recorded_at }, now)) throw forbidden({ message: t('ward.correct.notYours') })
   if (input.quantity === original.quantity) throw new AppError(422, 'no_change', t('ward.correct.noChange'), 'quantity')
   await requirePin(db, user.id as UserId, input.pin)
 

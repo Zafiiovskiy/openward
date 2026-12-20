@@ -13,3 +13,6 @@ export interface ApiError {
   /** For a value not among the options: the ones that are. */
   allowed?: Option[]
 }
+
+/** The body of every failed /api reply: `{ errors: [...] }`, with the HTTP status saying what kind. */
+export interface ApiErrorBody { errors: ApiError[] }

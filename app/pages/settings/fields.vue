@@ -70,7 +70,7 @@ async function remove(def: FieldDef) {
     danger: true,
     requireText: hasData ? def.label : undefined,
   }))) return
-  await run(() => $fetch<{ message: string }>(`/api/fields/${def.id}`, { method: 'DELETE', body: { confirm: def.label } }), fieldDefs.refresh)
+  await run(() => $fetch<{ message: string }>(`/api/fields/${def.id}`, { method: 'DELETE', query: { confirm: def.label } }), fieldDefs.refresh)
 }
 
 const actions = (def: FieldDef): MenuItem[] => def.archived

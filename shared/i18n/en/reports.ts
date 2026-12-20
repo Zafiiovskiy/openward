@@ -35,6 +35,7 @@ export const reports: Translation<typeof uk> = {
   builtin: { writeoffs: 'Write-offs with patient details', monthlyStock: 'Monthly stock report' },
   saved: 'Report saved: {name}',
   archived: 'Report removed: {name}',
+  restored: 'Report restored: {name}',
   errors: {
     noColumns: 'None of the chosen fields exists any more. Add fields.',
     unknownColumn: 'The “{source}” report has no field {key}. The report catalog lists the fields.',

@@ -69,6 +69,8 @@ The updater relies on one rule: **the previous release still runs on the upgrade
 - A new column is nullable or has a default, so the previous release can still insert rows without it.
 - Don't change what an existing value means. Add a new field instead.
 
+The API follows the same rule for apps and scripts: `/api/health` gives `api`, the contract's version (`API_VERSION` in `server/services/health.ts`), and within it changes only add: new routes, new fields in replies, new optional input. Removing or renaming anything, or changing what a field means, is a new version (see [CLIENTS.md](CLIENTS.md)).
+
 When OpenWard starts on a database that is newer than itself, it says so in the log and runs on it unchanged (`migrate()` in `server/db/client.ts`). `/api/health` shows the running version and the database's last migration.
 
 ## Remote access for support

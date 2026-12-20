@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { localDate } from '#shared/utils/dates'
 import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
-import { addStaff, listAccounts } from '../server/services/accounts'
+import { addStaff, listStaff } from '../server/services/accounts'
 import { listAudit } from '../server/services/audit'
 import { login, switchUser } from '../server/services/auth'
 import { changePin } from '../server/services/pins'
@@ -54,8 +54,9 @@ describe('the shared station', () => {
     expect(nurse.pinLength).toBe(4)
     const { user } = await switchUser(db, { userId: nurse.id, pin: '2345' }, null)
     expect(user.pinOutdated).toBe(true)
-    await expect(changePin(db, nurse.id as never, '1111')).rejects.toMatchObject({ code: 'pin_length', field: 'pin' })
-    await changePin(db, nurse.id as never, '135790')
+    await expect(changePin(db, nurse.id as never, { pin: '1111', currentPin: '2345' })).rejects.toMatchObject({ code: 'pin_length', field: 'pin' })
+    await expect(changePin(db, nurse.id as never, { pin: '135790' })).rejects.toMatchObject({ code: 'invalid_pin', field: 'currentPin' })
+    await changePin(db, nurse.id as never, { pin: '135790', currentPin: '2345' })
     expect((await stationUsers(db)).find((p) => p.id === nurse.id)?.pinLength).toBe(6)
     const { user: after } = await switchUser(db, { userId: nurse.id, pin: '135790' }, null)
     expect(after.pinOutdated).toBe(false)
@@ -81,10 +82,11 @@ describe('setting a ward up through the API', () => {
   })
 
   it('adds staff without passwords, makes logins from names, and skips people already there', async () => {
-    const r = await addStaff(db, admin, { people: [{ name: 'Бондаренко Ірина Петрівна', role: 'nurse' }, { name: 'Петренко Олена Василівна', role: 'nurse' }, { name: 'Бондаренко Іван', role: 'doctor' }] })
+    const key = { ...admin, permissions: admin.permissions.filter((p) => p !== 'accounts.manage'), via: { keyId: 'key_1', keyName: 'Агент', patientData: false } }
+    const r = await addStaff(db, key, { people: [{ name: 'Бондаренко Ірина Петрівна', role: 'nurse' }, { name: 'Петренко Олена Василівна', role: 'nurse' }, { name: 'Бондаренко Іван', role: 'doctor' }] })
     expect(r.added.map((p) => p.login)).toEqual(['bondarenko.i', 'bondarenko.i2'])
     expect(r.skipped).toEqual([{ name: 'Петренко Олена Василівна', reason: 'вже є в персоналі' }])
-    const row = (await listAccounts(db)).find((a) => a.login === 'bondarenko.i')!
+    const row = (await listStaff(db, admin)).find((a) => a.login === 'bondarenko.i')!
     expect(row).toMatchObject({ hasPassword: false, hasPin: false, mustChangePassword: true })
     await expect(login(db, { login: 'bondarenko.i', password: '' }, null)).rejects.toMatchObject({ code: 'invalid_credentials' })
   })

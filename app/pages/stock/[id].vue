@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
-import type { DrugDetail, MovementKind, MovementRow, StockRow } from '#shared/types/stock'
+import type { DrugDetail, MovementKind, MovementRow } from '#shared/types/stock'
 import { intlLocale } from '#shared/i18n'
 import { MOVEMENT_KIND } from '#shared/types/stock'
 import { addMonths, formatMonth, formatShortDateTime, localMonth } from '#shared/utils/dates'
@@ -39,12 +39,11 @@ const monthLabel = computed(() => {
 const shift = (by: number) => { month.value = addMonths(month.value, by) }
 const isCurrent = computed(() => month.value >= localMonth())
 
-const STATE = { ok: { label: 'stock.state.ok', tone: 'neutral' }, low: { label: 'stock.state.low', tone: 'marigold' }, out: { label: 'stock.state.out', tone: 'danger' } } as const
 const KIND_TONE = { receive: 'ballpoint', administer: 'neutral', correction: 'marigold', adjust: 'marigold', opening: 'ballpoint' } as const satisfies Record<MovementKind, string>
 const exp = (ym: string | null) => formatMonth(ym, t('stock.drug.noExpiry'))
 
-/** For the receive dialog, which takes the stock list's rows. */
-const asRow = computed<StockRow[]>(() => (d.value ? [{ id: d.value.id, name: d.value.name, detail: d.value.detail, unit: d.value.unit, stock: d.value.stock, minStock: d.value.minStock, usedWeek: 0, daysLeft: null, nearestExpiry: null, state: d.value.state, active: true }] : []))
+/** The receive dialog's one drug: this one. */
+const receiveDrugs = computed(() => (d.value ? [{ id: d.value.id, name: d.value.name, detail: d.value.detail, unit: d.value.unit, stock: d.value.stock, minStock: d.value.minStock }] : []))
 
 const columns = computed(() => defineColumns<MovementRow>([
   { key: 'when', label: t('stock.drug.columns.when'), width: '110px', value: (m) => formatShortDateTime(m.at), sort: (m) => m.at, class: 'whitespace-nowrap tabular-nums' },
@@ -116,7 +115,7 @@ const summaryItems = computed(() => (d.value
           <h2 class="text-[13px] text-muted">{{ t('stock.drug.stock') }}</h2>
           <p class="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span class="text-[32px] leading-10 font-semibold tabular-nums">{{ shortQuantity(d.stock, d.unit) }}</span>
-            <UiBadge :tone="STATE[d.state].tone">{{ t(STATE[d.state].label) }}</UiBadge>
+            <StockStateBadge :state="d.state" />
           </p>
           <p class="text-[15px] text-muted">{{ t('stock.drug.minimum', { stock: d.minStock, unit: unitText(d.unit) }) }}</p>
         </section>
@@ -142,7 +141,7 @@ const summaryItems = computed(() => (d.value
       </aside>
     </div>
 
-    <StockReceive v-model:open="receiveOpen" :drugs="asRow" :drug-id="d?.id" @saved="refresh()" />
+    <StockReceive v-model:open="receiveOpen" :drugs="receiveDrugs" :drug-id="d?.id" @saved="refresh()" />
     <StockAdjust v-model:open="adjustOpen" :drug="d ? { id: d.id, name: d.name, unit: d.unit, stock: d.stock } : null" @saved="refresh()" />
     <StockDrugEditor v-model:open="editOpen" :drug="d ? { id: d.id, name: d.name, unit: d.unit, minStock: d.minStock, fields: d.fields } : null" @saved="refresh()" />
   </AppPage>

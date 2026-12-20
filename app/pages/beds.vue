@@ -16,7 +16,6 @@ interface BedRow { room: BoardRoom; bed: BoardBed }
 const auth = useAuth()
 const { statusItems } = usePatientActions()
 const { confirm } = useConfirm()
-const { nextFor } = useStatuses()
 const view = ref<View>('rooms')
 const search = ref('')
 const selectedBedId = ref<string | null>(null)
@@ -55,7 +54,7 @@ async function reopen(bed: BoardBed, room: BoardRoom) {
   await setInUse(bed, true)
 }
 async function setInUse(bed: BoardBed, inUse: boolean) {
-  if (await run(() => $fetch<{ message: string }>(`/api/beds/${bed.id}`, { method: 'PATCH', body: { inUse } }))) await refresh()
+  if (await run(() => $fetch<{ message: string }>(`/api/beds/${bed.id}/in-use`, { method: 'POST', body: { inUse } }))) await refresh()
 }
 
 function startTransfer(bed: BoardBed, room: BoardRoom) {
@@ -81,7 +80,7 @@ const rowActions = (bed: BoardBed, room: BoardRoom): MenuItem[] => {
     ...(stay && auth.can('patients.move')
       ? [
           { label: t('ward.transferAction'), select: () => startTransfer(bed, room) },
-          ...statusItems(stay, nextFor(bed.status?.key), async (result) => {
+          ...statusItems(stay, bed.next, async (result) => {
             problem.value = result.error ?? ''
             if (result.done) await refresh()
           }),

@@ -5,8 +5,8 @@ import { correctAdministration, journalForDay, recordWriteOff } from '../server/
 import { login } from '../server/services/auth'
 import { batchesLeft, stockByDrug } from '../server/services/ledger'
 import { runReport } from '../server/services/reports'
-import { adjust, createDrug, findDrugs, getDrug, listStock, receive, receiveDelivery, recount, setDrugArchived, setOpeningStock } from '../server/services/stock'
-import { localDate, localMonth } from '#shared/utils/dates'
+import { createDrug, findDrugs, getDrug, listStock, receiveDelivery, recount, setDrugArchived, setOpeningStock } from '../server/services/stock'
+import { addMonths, localDate, localMonth } from '#shared/utils/dates'
 import { deliveryInput, recountInput } from '#shared/schemas/stock'
 import { freshDb } from './helpers'
 
@@ -51,9 +51,11 @@ describe('stock and corrections', () => {
     admissionId = (await db.selectFrom('admissions').select('id').where('discharged_at', 'is', null).executeTakeFirstOrThrow()).id
   })
 
-  it('receives a delivery signed with a PIN and shows it on the drug page', async () => {
-    await expect(receive(db, nurse, { drugId, quantity: 10, expiresOn: '2028-03', batch: 'X-1', document: '77', source: 'foundation', pin: '0000' })).rejects.toMatchObject({ code: 'invalid_pin', field: 'pin' })
-    const r = await receive(db, nurse, { drugId, quantity: 10, expiresOn: '2028-03', batch: 'X-1', document: '77', source: 'foundation', pin: '1234' })
+  const delivery = (pin: string) => ({ document: '77', source: 'foundation' as const, lines: [{ drugId, quantity: 10, expiresOn: '2028-03', batch: 'X-1' }], pin })
+
+  it('receives a delivery of one line signed with a PIN and shows it on the drug page', async () => {
+    await expect(receiveDelivery(db, nurse, delivery('0000'))).rejects.toMatchObject({ code: 'invalid_pin', field: 'pin' })
+    const r = await receiveDelivery(db, nurse, delivery('1234'))
     expect(r.message).toBe('Отримано 10 ампул: Ондансетрон')
     const drug = await getDrug(db, drugId)
     expect(drug.stock).toBe(48)
@@ -61,9 +63,10 @@ describe('stock and corrections', () => {
     expect(drug.batches.at(-1)).toEqual({ batch: 'X-1', expiresOn: '2028-03', left: 10 })
   })
 
-  it('corrects a recount with the difference and a reason', async () => {
-    await expect(adjust(db, head, { drugId, actual: 38, reason: 'перерахунок', pin: '3456' })).rejects.toMatchObject({ code: 'no_change' })
-    await adjust(db, head, { drugId, actual: 35, reason: 'Перерахунок у кінці місяця', pin: '3456' })
+  it('corrects a count of one drug with the difference and a reason; a correction that changes nothing is refused', async () => {
+    const correction = (actual: number) => ({ counts: [{ drugId, actual, reason: 'Перерахунок у кінці місяця' }], requireChange: true, pin: '3456' })
+    await expect(recount(db, head, correction(38))).rejects.toMatchObject({ errors: [{ field: 'counts.0.actual', code: 'no_change' }] })
+    expect((await recount(db, head, correction(35))).message).toBe('Залишок виправлено: Ондансетрон, тепер 35 амп.')
     expect((await stockByDrug(db)).get(drugId)).toBe(35)
     expect((await getDrug(db, drugId)).movements[0]).toMatchObject({ kind: 'adjust', quantity: -3, note: 'Перерахунок у кінці місяця' })
   })
@@ -75,8 +78,12 @@ describe('stock and corrections', () => {
     expect(fixed.message).toBe('Виправлено: Ондансетрон, 2 ампули замість 3')
     expect((await stockByDrug(db)).get(drugId)).toBe(36)
     await expect(correctAdministration(db, nurse, id, { quantity: 1, reason: 'quantity', note: null, pin: '1234' })).rejects.toMatchObject({ code: 'already_corrected' })
-    const day = await journalForDay(db, localDate(now))
-    expect(day.find((r) => r.id === id)?.correctedAt).toBeTruthy()
+    const day = await journalForDay(db, nurse, localDate(now))
+    const at = day.findIndex((r) => r.id === id)
+    expect(day[at]).toMatchObject({ canCorrect: false })
+    expect(day[at]?.correctedAt).toBeTruthy()
+    expect(day[at + 1]).toMatchObject({ id: fixed.id, canCorrect: true })
+    expect((await journalForDay(db, other, localDate(now))).find((r) => r.id === fixed.id)?.canCorrect).toBe(false)
     expect(day.find((r) => r.id === fixed.id)).toMatchObject({ quantity: 2, original: { quantity: 3 }, reason: 'Помилка в кількості' })
     // A head nurse may correct anyone's line, down to zero.
     await correctAdministration(db, head, fixed.id, { quantity: 0, reason: 'not_given', note: null, pin: '3456' })
@@ -85,10 +92,20 @@ describe('stock and corrections', () => {
     expect(row).toMatchObject({ stock: 38, usedWeek: 0, state: 'ok' })
   })
 
+  it('says which drugs expire soon: this month or the next two', async () => {
+    const { id } = await createDrug(db, head, { name: 'Цефтріаксон', unit: 'фл.', minStock: 0, fields: {} }, now)
+    const receiveExpiring = (months: number) => receiveDelivery(db, nurse, { document: null, source: 'hospital', lines: [{ drugId: id, quantity: 1, expiresOn: addMonths(localMonth(now), months), batch: null }], pin: '1234' }, now)
+    const row = async () => (await listStock(db, now)).find((s) => s.id === id)!
+    await receiveExpiring(3)
+    expect(await row()).toMatchObject({ expiresSoon: false })
+    await receiveExpiring(2)
+    expect(await row()).toMatchObject({ nearestExpiry: addMonths(localMonth(now), 2), expiresSoon: true })
+  })
+
   it('counts «received» on the drug page as the month-end report does: deliveries and the opening count', async () => {
     const { id } = await createDrug(db, head, { name: 'Цефтріаксон', unit: 'фл.', minStock: 0, fields: {} }, now)
     await setOpeningStock(db, head, { drugId: id, batches: [{ quantity: 5, expiresOn: '2027-06', batch: 'O-1' }] }, now)
-    await receive(db, nurse, { drugId: id, quantity: 10, expiresOn: '2028-03', batch: 'X-1', document: '77', source: 'hospital', pin: '1234' }, now)
+    await receiveDelivery(db, nurse, { document: '77', source: 'hospital', lines: [{ drugId: id, quantity: 10, expiresOn: '2028-03', batch: 'X-1' }], pin: '1234' }, now)
     await recordWriteOff(db, nurse, { admissionId, drugId: id, quantity: 2, givenAt: now.toISOString(), pin: '1234' }, now)
     const page = await getDrug(db, id, localMonth(now))
     const report = await runReport(db, { definition: { source: 'stock', columns: ['drug.name', 'stock.received', 'stock.writtenOff', 'stock.closing'], filters: [], groupBy: null }, from: `${localMonth(now)}-01`, to: localDate(now) }, now)
@@ -105,7 +122,7 @@ describe('stock and corrections', () => {
   it('takes a drug off the list only when none is left, refuses doses of it, and brings it back', async () => {
     const left = (await stockByDrug(db)).get(drugId)!
     await expect(setDrugArchived(db, head, drugId, true)).rejects.toMatchObject({ code: 'drug_in_stock' })
-    await adjust(db, head, { drugId, actual: 0, reason: 'Списано за актом', pin: '3456' })
+    await recount(db, head, { counts: [{ drugId, actual: 0, reason: 'Списано за актом' }], pin: '3456' })
     expect(left).toBeGreaterThan(0)
     await setDrugArchived(db, head, drugId, true)
     expect((await listStock(db)).some((d) => d.id === drugId)).toBe(false)
@@ -117,8 +134,8 @@ describe('stock and corrections', () => {
 
 describe('schemas', () => {
   it('accept what the browser sends after its own parsing (blank optional text as null)', async () => {
-    const { receiveInput, correctInput } = await import('#shared/schemas/stock')
-    expect(receiveInput.safeParse({ drugId: 'drg_x', quantity: 1, expiresOn: '2027-09', batch: 'A', document: null, source: 'hospital', pin: '1234' }).success).toBe(true)
+    const { correctInput } = await import('#shared/schemas/stock')
+    expect(deliveryInput.safeParse({ document: null, source: 'hospital', lines: [{ drugId: 'drg_x', quantity: 1, expiresOn: '2027-09', batch: null }], pin: '1234' }).success).toBe(true)
     expect(correctInput.safeParse({ quantity: 1, reason: 'quantity', note: null, pin: '1234' }).success).toBe(true)
   })
 })

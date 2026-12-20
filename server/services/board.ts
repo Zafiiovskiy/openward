@@ -3,7 +3,7 @@ import type { FloorPlan, RoomShape } from '#shared/types/ward'
 import { bedState } from '#shared/utils/beds'
 import { fullName, shortName } from '#shared/utils/names'
 import type { Db } from '../db/client'
-import { brief, statusMap } from './statuses'
+import { brief, nextSteps, statusMap } from './statuses'
 import { placeOf, theWard } from './ward'
 import { parseJson } from '../utils/json'
 
@@ -43,7 +43,7 @@ export async function getBoard(db: Db): Promise<Board> {
     const patient = row.patientId && row.lastName && row.firstName && row.historyNo
       ? { id: row.patientId, shortName: shortName(row.lastName, row.firstName), fullName: fullName(row.lastName, row.firstName), historyNo: row.historyNo }
       : null
-    room.beds.push({ id: row.bedId, number: row.bedNumber, state, admissionId: row.admissionId, patient, status: status ? brief(status) : null, place: placeOf(row) })
+    room.beds.push({ id: row.bedId, number: row.bedNumber, state, admissionId: row.admissionId, patient, status: status ? brief(status) : null, next: status ? nextSteps(status, statuses.values()) : [], place: placeOf(row) })
     if (state !== 'closed') room.open += 1
     if (patient) room.taken += 1
   }

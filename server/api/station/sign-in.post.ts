@@ -1,14 +1,11 @@
 import { switchInput } from '#shared/schemas/auth'
-import { switchUser } from '../../services/auth'
-import { requireStation } from '../../services/stations'
+import { signInAtStation } from '../../services/auth'
 
-/** Sign in at a station with a PIN, no password. Wrong PINs count towards the same lock as switching user. */
+/** Sign in at a station with a PIN, no password (a cookie, or `token` for an app). Wrong PINs count towards the same lock as switching user. */
 export default definePublicApi({
   body: switchInput,
   handler: async ({ event, db, body }) => {
-    await requireStation(db, readStationToken(event))
-    const { token, user } = await switchUser(db, body, userAgentOf(event))
-    await beginSession(event, token)
-    return { user }
+    const { token, user } = await signInAtStation(db, stationToken(event), body, userAgentOf(event))
+    return { user, ...(await beginSession(event, token)) }
   },
 })

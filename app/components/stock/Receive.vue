@@ -3,14 +3,17 @@ import { MAX_RECEIVE_QUANTITY, receiveDetails, SOURCE_LABEL, SOURCES, type Sourc
 import type { StockRow } from '#shared/types/stock'
 import { quantityText, unitText } from '#shared/utils/plural'
 
-/** Отримати на склад: what came, how much, its batch and expiry, from where; signed with a PIN. */
+/** Отримати на склад: what came, how much, its batch and expiry, from where; a delivery of one line, signed with a PIN. */
 const open = defineModel<boolean>('open', { required: true })
-const { drugs, drugId = '' } = defineProps<{ drugs: StockRow[]; drugId?: string }>()
+const { drugs, drugId = '' } = defineProps<{ drugs: Pick<StockRow, 'id' | 'name' | 'detail' | 'unit' | 'stock' | 'minStock'>[]; drugId?: string }>()
 const emit = defineEmits<{ saved: [] }>()
 const auth = useAuth()
 
 const blank = () => ({ drugId, quantity: 10, expiresOn: '', batch: '', document: '', source: 'hospital' as Source })
-const f = useSignedForm(receiveDetails, blank(), (data, pin) => $fetch('/api/stock/receive', { method: 'POST', body: { ...data, pin } }), () => {
+const f = useSignedForm(receiveDetails, blank(), ({ document, source, ...line }, pin) => $fetch('/api/stock/deliveries', {
+  method: 'POST',
+  body: { document, source, lines: [line], pin },
+}).catch(unnestErrors('lines.0.')), () => {
   open.value = false
   emit('saved')
 })

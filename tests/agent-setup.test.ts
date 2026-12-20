@@ -33,7 +33,7 @@ describe('what the setup agent asked for', () => {
     const detail = templateDetail('peds_onco')
     expect(detail.fields.find((f) => f.key === 'attending_doctor')).toMatchObject({ type: 'staff', askOnAdmit: true })
     const before = (await listFieldDefs(db)).length
-    const plan = await applyTemplate(db, admin, 'peds_onco', { dryRun: true })
+    const plan = await applyTemplate(db, admin, { template: 'peds_onco', dryRun: true })
     expect(plan).toMatchObject({ dryRun: true })
     expect((await listFieldDefs(db)).length).toBe(before)
   })

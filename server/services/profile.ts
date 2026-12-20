@@ -1,21 +1,27 @@
 import { t } from '#shared/i18n'
-import { AVATAR_MAX_BYTES, AVATAR_MIME, joinName, nameParts, type AvatarMime, type ProfileInput } from '#shared/schemas/account'
+import type { UserId } from '#shared/ids'
+import { AVATAR_MAX_BYTES, AVATAR_MIME, joinName, nameParts, profileInput, type AvatarMime, type ProfilePatch } from '#shared/schemas/account'
 import type { Db } from '../db/client'
 import { audit, type Actor } from './audit'
-import { AppError, notFound } from './errors'
+import { AppError, applyPatch, notFound } from './errors'
+import { renameUser } from './users'
 
 /** A person's own account page: their name and photo (their language is in preferences.ts). */
 
 /**
- * Renames the person themselves.
- * @returns `{ name, message }`: the name as stored
+ * Renames the person themselves: the parts sent are laid over their name as it is, and the whole is checked.
+ * @param input the parts that change: surname, first name, patronymic
+ * @returns `{ id, name, message }`: the name as stored
+ * @throws AppError 422 for a part that isn't one word
  */
-export async function updateProfile(db: Db, user: Actor, input: ProfileInput, now = new Date()) {
-  const before = await db.selectFrom('users').select('name').where('id', '=', user.id as never).executeTakeFirstOrThrow()
-  const name = joinName(input)
-  await db.updateTable('users').set({ name }).where('id', '=', user.id as never).execute()
-  await audit(db, { userId: user.id, action: 'profile', object: 'user', objectId: user.id, data: { before: nameParts(before.name), after: input } }, now)
-  return { name, message: t('account.name.saved') }
+export async function updateProfile(db: Db, user: Actor, input: ProfilePatch, now = new Date()) {
+  const id = user.id as UserId
+  const before = await db.selectFrom('users').select('name').where('id', '=', id).executeTakeFirstOrThrow()
+  const parts = applyPatch(profileInput, nameParts(before.name), input)
+  const name = joinName(parts)
+  await renameUser(db, id, name)
+  await audit(db, { userId: user.id, action: 'profile', object: 'user', objectId: user.id, data: { before: nameParts(before.name), after: parts } }, now)
+  return { id, name, message: t('account.name.saved') }
 }
 
 /** What a picture really is, by its first bytes: only these are ever stored or served. */

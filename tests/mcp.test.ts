@@ -1,10 +1,14 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
 import { login } from '../server/services/auth'
 import { createKey, userForKey } from '../server/services/keys'
 import { handleMessage } from '../server/mcp/protocol'
 import { TOOLS } from '../server/mcp/tools'
+import { NOTE_MAX } from '../shared/schemas/common'
+import { freeBeds } from '../server/services/beds'
+import { listTemplates, templateDetail } from '../server/services/templates'
+import { wardInfo } from '../server/services/ward'
 import { freshDb } from './helpers'
 
 type Reply = { result?: Record<string, unknown>; error?: { code: number } }
@@ -74,6 +78,21 @@ describe('MCP', () => {
     expect({ required: now.required, options: now.options.filter((o) => !o.archived).length }).toEqual(before)
     const archived = await call('archive_field', { id: pick.id, archived: true })
     expect(((archived['content'] as { text?: string }[])[0]!.text ?? '').length).toBeGreaterThan(0)
+  })
+
+  it('takes the same input and gives the same reply as the REST route', async () => {
+    const user = await asKey(['settings.manage', 'patients.move', 'fields.manage'], true)
+    const call = async (name: string, args: Record<string, unknown>) => (await rpc(user, 'tools/call', { name, arguments: args })).result!
+    const bed = (await freeBeds(db))[0]!
+    expect(await call('set_bed_in_use', { id: bed.id, inUse: false, reason: 'x'.repeat(NOTE_MAX + 1) })).toMatchObject({ isError: true, structuredContent: { errors: [{ field: 'reason' }] } })
+    expect(await call('list_templates', {})).toMatchObject({ structuredContent: { items: listTemplates({ full: false }) } })
+    expect(await call('list_templates', { full: true })).toMatchObject({ structuredContent: { items: listTemplates({ full: true }) } })
+    expect(await call('get_template', { key: 'base' })).toMatchObject({ structuredContent: templateDetail('base') })
+    expect(await call('apply_template', { template: '' })).toMatchObject({ isError: true })
+    expect(await call('get_ward_info', {})).toMatchObject({ structuredContent: await wardInfo(db) })
+    vi.stubGlobal('useRuntimeConfig', () => ({ dataDir: '/nonexistent' }))
+    expect(await call('get_backup_status', {})).toMatchObject({ structuredContent: { configured: false, counts: { patients: expect.any(Number) } } })
+    vi.unstubAllGlobals()
   })
 
   it('gives patients’ field values as people read them, next to the raw ones', async () => {

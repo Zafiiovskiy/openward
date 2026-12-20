@@ -1,6 +1,6 @@
 import { stationForToken } from '../../services/stations'
 
-/** Is this browser a station? Its name if so; asked before anyone signs in. */
+/** Is this device a station (its cookie or `X-OpenWard-Station`)? Its name if so; asked before anyone signs in. */
 export default definePublicApi({
-  handler: async ({ event, db }) => ({ station: await stationForToken(db, readStationToken(event)) }),
+  handler: async ({ event, db }) => ({ station: await stationForToken(db, stationToken(event)) }),
 })

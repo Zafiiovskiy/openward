@@ -6,7 +6,6 @@ import type { PatientDetail } from '#shared/types/patients'
 import { bedState } from '#shared/utils/beds'
 import { fullName, shortName } from '#shared/utils/names'
 import type { StayRef } from '~/composables/usePatientActions'
-import { stayDays } from '#shared/utils/dates'
 
 definePageMeta({ can: 'patients.view' })
 
@@ -21,18 +20,12 @@ useHead({ title: () => (p.value ? fullName(p.value.lastName, p.value.firstName) 
 
 const problem = ref('')
 const onWard = computed(() => Boolean(p.value?.stay && !p.value.stay.dischargedAt))
-/** Surname, first name and, if the clinic records it, the patronymic: the full name lives here. */
-const nameWithPatronymic = computed(() => (p.value ? [p.value.lastName, p.value.firstName, p.value.fields['patronymic']].filter((x) => typeof x === 'string' && x).join(' ') : ''))
 const shortFull = computed(() => (p.value ? fullName(p.value.lastName, p.value.firstName) : ''))
 const listFields = (defs: FieldDef[], values: Record<string, unknown>) =>
   defs.filter((d) => d.showInList).map((d) => formatValue(d, values as never)).filter((v) => v !== '—')
 const metaLine = computed(() => (p.value
   ? [t('ward.patient.historyNo', { number: p.value.historyNo }), ...listFields(fieldDefs.of('patient'), p.value.fields), onWard.value && p.value.stay?.bed?.label].filter(Boolean).join(', ')
   : ''))
-const daysOnWard = computed(() => {
-  const stay = p.value?.stay
-  return stay ? stayDays(stay.admittedAt, stay.dischargedAt) : null
-})
 
 /* ---- actions ---- */
 const writeOffOpen = ref(false)
@@ -43,7 +36,7 @@ const boardBed = computed<BoardBed | null>(() => {
   const stay = p.value?.stay
   if (!p.value || !stay?.bed || !onWard.value) return null
   return {
-    id: stay.bed.id, number: stay.bed.number, state: bedState({ inUse: true, occupied: true, look: stay.status?.look }), admissionId: stay.id, status: stay.status, place: null,
+    id: stay.bed.id, number: stay.bed.number, state: bedState({ inUse: true, occupied: true, look: stay.status?.look }), admissionId: stay.id, status: stay.status, next: stay.next, place: null,
     patient: { id: p.value.id, shortName: shortName(p.value.lastName, p.value.firstName), fullName: shortFull.value, historyNo: p.value.historyNo },
   }
 })
@@ -74,7 +67,7 @@ const stayItems = computed(() => {
   if (!s) return []
   return [
     { label: t('ward.patient.bed'), value: s.bed?.label },
-    { label: t('ward.patient.admitted'), value: formatDate(s.admittedAt), note: daysOnWard.value !== null ? t('ward.patient.days', { count: daysOnWard.value }) : undefined },
+    { label: t('ward.patient.admitted'), value: formatDate(s.admittedAt), note: t('ward.patient.days', { count: s.days }) },
     ...(s.dischargedAt ? [{ label: t('ward.patient.discharged'), value: formatDate(s.dischargedAt) }] : []),
     { label: t('ward.patient.status'), value: s.status?.label },
   ]
@@ -88,7 +81,7 @@ const saveStay = (body: { fields: Record<string, unknown> }) =>
 </script>
 
 <template>
-  <AppPage :title="nameWithPatronymic || t('ward.patient.title')" :back="{ to: '/patients', label: t('ward.patients.title') }">
+  <AppPage :title="p?.fullName || t('ward.patient.title')" :back="{ to: '/patients', label: t('ward.patients.title') }">
     <template v-if="p" #subtitle>
       <span>{{ metaLine }}</span>
       <UiBadge v-if="p.stay?.status && !p.stay.status.initial" :tone="p.stay.status.tone">{{ p.stay.status.label }}</UiBadge>

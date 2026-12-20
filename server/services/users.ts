@@ -1,5 +1,6 @@
-import type { Insertable, Selectable } from 'kysely'
-import { isPermission, permissionsFor, type Permission } from '#shared/permissions'
+import type { Insertable, Selectable, Updateable } from 'kysely'
+import type { UserId } from '#shared/ids'
+import { isPermission, permissionsFor, type Permission, type Role } from '#shared/permissions'
 import { DEFAULT_PIN_LENGTH } from '#shared/schemas/auth'
 import type { CurrentUser, StationUser } from '#shared/types/auth'
 import type { Db } from '../db/client'
@@ -33,6 +34,32 @@ export async function insertUser(db: Db, user: NewUser, now = new Date()): Promi
     password_hash: null, pin_hash: null, pin_length: null, extra_permissions: '[]', active: 1, must_change_password: 1, created_at: now.toISOString(),
     ...user,
   }).execute()
+}
+
+/**
+ * Change a person's role, extra permissions or whether the account is on; only what is given changes.
+ * @param id the account
+ */
+export async function updateUserRow(db: Db, id: UserId, changes: { role?: Role; extraPermissions?: Permission[]; active?: boolean }): Promise<void> {
+  const set: Updateable<UsersTable> = {
+    ...(changes.role ? { role: changes.role } : {}),
+    ...(changes.extraPermissions ? { extra_permissions: JSON.stringify(changes.extraPermissions) } : {}),
+    ...(changes.active === undefined ? {} : { active: changes.active ? 1 : 0 }),
+  }
+  if (Object.keys(set).length) await db.updateTable('users').set(set).where('id', '=', id).execute()
+}
+
+/**
+ * Store a temporary password, to be replaced at the person's next sign-in.
+ * @param passwordHash the hash, never the password
+ */
+export async function setTemporaryPassword(db: Db, id: UserId, passwordHash: string): Promise<void> {
+  await db.updateTable('users').set({ password_hash: passwordHash, must_change_password: 1 }).where('id', '=', id).execute()
+}
+
+/** Store a person's name as it shows on beds, signatures and the journal. */
+export async function renameUser(db: Db, id: UserId, name: string): Promise<void> {
+  await db.updateTable('users').set({ name }).where('id', '=', id).execute()
 }
 
 /**

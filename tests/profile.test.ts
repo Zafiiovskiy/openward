@@ -25,6 +25,9 @@ describe('Own account', () => {
     expect(result.name).toBe('Петренко-Мороз Олена Василівна')
     expect((await db.selectFrom('users').select('name').where('id', '=', nurse.id as never).executeTakeFirstOrThrow()).name).toBe('Петренко-Мороз Олена Василівна')
     expect(await db.selectFrom('audit_log').select('action').where('action', '=', 'profile').execute()).toHaveLength(1)
+
+    expect((await updateProfile(db, nurse, { patronymic: '' })).name).toBe('Петренко-Мороз Олена')
+    await expect(updateProfile(db, nurse, { firstName: 'Олена Марія' })).rejects.toMatchObject({ code: 'invalid_input' })
   })
 
   it('refuses anything that is not a small picture', async () => {

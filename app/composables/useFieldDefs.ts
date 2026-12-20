@@ -1,5 +1,5 @@
 import { activeDefs } from '#shared/fields/engine'
-import type { FieldDef, FieldObject, StatusBrief, StayStatus } from '#shared/fields/types'
+import type { FieldDef, FieldObject, StayStatus } from '#shared/fields/types'
 
 /**
  * The clinic's field definitions, loaded once and shared by every form and page.
@@ -13,14 +13,9 @@ export function useFieldDefs() {
   return { all, of, refresh, pending: computed(() => status.value === 'pending') }
 }
 
-/** The clinic's stay statuses, with what may follow each. */
+/** The clinic's stay statuses, with what may follow each. A stay's own next steps come from the server (`next` on the board and the patient's page). */
 export function useStatuses() {
   const { data, refresh } = useFetch('/api/statuses', { key: 'statuses', default: () => [] as StayStatus[] })
   const all = computed(() => data.value as StayStatus[])
-  /** The statuses a stay in `key` may move to. */
-  const nextFor = (key: string | undefined): StatusBrief[] => {
-    const current = all.value.find((s) => s.key === key)
-    return (current?.next ?? []).map((k) => all.value.find((s) => s.key === k && !s.archived)).filter((s): s is StayStatus => Boolean(s))
-  }
-  return { all, nextFor, refresh }
+  return { all, refresh }
 }

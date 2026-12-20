@@ -1,18 +1,16 @@
 import { runReportInput } from '#shared/schemas/reports'
-import { runReport } from '../../services/reports'
-import { reportToXlsx } from '../../services/xlsx'
+import { reportFile } from '../../services/reports'
 
-/** The same report as an Excel file. */
+/** The same report as an Excel file, its name (the report's and the period) in Content-Disposition. */
 export default defineApi({
   can: 'reports.run',
   body: runReportInput,
   handler: async ({ event, db, body }) => {
-    const result = await runReport(db, body)
-    const file = `${result.name} ${body.from}–${body.to}.xlsx`
+    const file = await reportFile(db, body)
     setResponseHeaders(event, {
       'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'content-disposition': `attachment; filename="report.xlsx"; filename*=UTF-8''${encodeURIComponent(file)}`,
+      'content-disposition': `attachment; filename="report.xlsx"; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
     })
-    return Buffer.from(reportToXlsx(result))
+    return Buffer.from(file.bytes)
   },
 })

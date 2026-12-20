@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { DEFAULT_LOCALE, setLocaleSource } from '#shared/i18n'
-import { addMonths, ageYears, dayRange, formatDateTime, formatDay, formatMonth, monthRange, stayDays } from '#shared/utils/dates'
+import { addMonths, ageYears, dayRange, formatDateTime, formatDay, formatMonth, givenAtFrom, monthRange, stayDays } from '#shared/utils/dates'
 import { formatWhen } from '../app/utils/format'
 
 // Dates are built with local constructors, so the expectations hold in any time zone.
@@ -47,5 +47,12 @@ describe('dates', () => {
   it('adds months across a year end', () => {
     expect(addMonths('2026-12', 2)).toBe('2027-02')
     expect(addMonths('2027-01', -1)).toBe('2026-12')
+  })
+
+  it('reads a time of day written on a night shift as last night once it is later than now', () => {
+    const now = at(2026, 12, 20, 0, 30)
+    expect(givenAtFrom('00:20', now)).toEqual(at(2026, 12, 20, 0, 20))
+    expect(givenAtFrom('00:34', now)).toEqual(at(2026, 12, 20, 0, 34))
+    expect(givenAtFrom('23:50', now)).toEqual(at(2026, 12, 19, 23, 50))
   })
 })

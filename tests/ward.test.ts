@@ -6,7 +6,7 @@ import { seedDemo } from '../server/db/seed'
 import { SYSTEM } from '../server/services/audit'
 import { getBoard } from '../server/services/board'
 import { freeBeds } from '../server/services/beds'
-import { addBeds, createRoom, getWard, saveLayout, setBedArchived, setBedInUse, setRoomArchived, suggestLayout } from '../server/services/ward'
+import { addBeds, createRoom, getWard, saveLayout, setBedArchived, setBedInUse, setRoomArchived, suggestLayout, updateWard, wardInfo } from '../server/services/ward'
 import { freshDb } from './helpers'
 
 describe('auto layout', () => {
@@ -27,10 +27,19 @@ describe('ward setup', () => {
     expect(ward.rooms.every((r) => r.shape && r.beds.every((b) => b.place))).toBe(true)
   })
 
+  it('changes the ward\'s names by patch: what is left out stays, hospital null clears it', async () => {
+    await updateWard(db, SYSTEM, { name: 'Онкогематологія', hospital: 'Лікарня №1' })
+    await updateWard(db, SYSTEM, { name: 'Гематологія' })
+    expect(await wardInfo(db)).toEqual({ name: 'Гематологія', hospital: 'Лікарня №1' })
+    await updateWard(db, SYSTEM, { hospital: null })
+    expect(await wardInfo(db)).toEqual({ name: 'Гематологія', hospital: null })
+    await expect(updateWard(db, SYSTEM, { name: ' ' })).rejects.toMatchObject({ errors: [{ field: 'name' }] })
+  })
+
   it('adds a room with numbered beds, adds a bed, and refuses a duplicate name', async () => {
     const { id } = await createRoom(db, SYSTEM, { name: 'Палата 510', kind: 'ward_room', beds: 2 })
     await expect(createRoom(db, SYSTEM, { name: 'Палата 510', kind: 'ward_room', beds: 1 })).rejects.toMatchObject({ code: 'name_taken', field: 'name' })
-    const added = await addBeds(db, SYSTEM, id, 1)
+    const added = await addBeds(db, SYSTEM, id, { count: 1 })
     const room = (await getWard(db)).rooms.find((r) => r.id === id)!
     expect(room.beds.map((b) => b.number)).toEqual([1, 2, 3])
     expect(added.beds).toEqual([{ id: room.beds[2]!.id, number: 3, place: room.beds[2]!.place }])
@@ -40,14 +49,14 @@ describe('ward setup', () => {
   it('closes and archives only empty beds and rooms; archived ones leave the board and free beds', async () => {
     const ward = await getWard(db)
     const busy = ward.rooms.flatMap((r) => r.beds).find((b) => b.occupied)!
-    await expect(setBedInUse(db, SYSTEM, busy.id, false, null)).rejects.toMatchObject({ code: 'bed_occupied' })
+    await expect(setBedInUse(db, SYSTEM, busy.id, { inUse: false, reason: null })).rejects.toMatchObject({ code: 'bed_occupied' })
     const room = ward.rooms.find((r) => r.beds.some((b) => b.occupied))!
-    await expect(setRoomArchived(db, SYSTEM, room.id, true)).rejects.toMatchObject({ code: 'room_in_use' })
+    await expect(setRoomArchived(db, SYSTEM, room.id, { archived: true })).rejects.toMatchObject({ code: 'room_in_use' })
     const free = (await freeBeds(db))[0]!
-    await setBedInUse(db, SYSTEM, free.id, false, 'ремонт')
+    await setBedInUse(db, SYSTEM, free.id, { inUse: false, reason: 'ремонт' })
     expect((await freeBeds(db)).some((b) => b.id === free.id)).toBe(false)
-    await setBedInUse(db, SYSTEM, free.id, true, null)
-    await setBedArchived(db, SYSTEM, free.id, true)
+    await setBedInUse(db, SYSTEM, free.id, { inUse: true, reason: null })
+    await setBedArchived(db, SYSTEM, free.id, { archived: true })
     expect((await getBoard(db)).rooms.flatMap((r) => r.beds).some((b) => b.id === free.id)).toBe(false)
     expect((await freeBeds(db)).some((b) => b.id === free.id)).toBe(false)
   })
@@ -80,7 +89,7 @@ describe('ward setup', () => {
     const before = await getWard(db)
     const [first, second] = before.rooms
     expect(second!.shape!.x).toBe(first!.shape!.x + first!.shape!.w)
-    await addBeds(db, SYSTEM, first!.id, 1)
+    await addBeds(db, SYSTEM, first!.id, { count: 1 })
     const after = await getWard(db)
     const grown = after.rooms.find((r) => r.id === first!.id)!
     expect(grown.shape!.w).toBeGreaterThan(first!.shape!.w)

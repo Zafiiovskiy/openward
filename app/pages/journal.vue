@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { JournalRow } from '#shared/types/administrations'
-import { CORRECTION_WINDOW_MS } from '#shared/schemas/administrations'
 import { formatTime, localDate, MINUTE_MS } from '#shared/utils/dates'
 import { shortQuantity } from '#shared/utils/plural'
 
@@ -10,7 +9,6 @@ useHead({ title: () => t('ward.journal.title') })
 /** The write-off journal, one day at a time, in the paper journal's columns. */
 const date = ref(localDate())
 const search = ref('')
-const auth = useAuth()
 const print = () => window.print()
 const { data: rows, error, refresh } = await useFetch('/api/journal', { query: { date }, default: () => [] })
 type Tab = 'all' | 'corrections'
@@ -18,22 +16,8 @@ const tab = ref<Tab>('all')
 const correctOpen = ref(false)
 const correcting = ref<JournalRow | null>(null)
 
-/** Each correction right under the line it corrects, as in the paper journal. */
-const ordered = computed(() => {
-  const list = rows.value as JournalRow[]
-  const byOriginal = new Map(list.filter((r) => r.correctsId).map((r) => [r.correctsId!, r]))
-  const out: JournalRow[] = []
-  for (const r of list.filter((x) => !x.correctsId)) {
-    out.push(r)
-    for (let next = byOriginal.get(r.id); next; next = byOriginal.get(next.id)) out.push(next)
-  }
-  for (const r of list) if (!out.includes(r)) out.push(r)
-  return out
-})
-
-/** One's own lines for a day; anyone's with the correction permission. Corrected lines are final. */
-const canCorrect = (r: JournalRow) => !r.correctedAt && auth.can('administrations.write')
-  && (auth.can('administrations.correct') || (r.givenById === auth.user.value?.id && Date.now() - Date.parse(r.recordedAt) < CORRECTION_WINDOW_MS))
+/** As the server sends it: newest first, each correction under the line it corrects. */
+const ordered = computed(() => rows.value as JournalRow[])
 function correct(r: JournalRow) {
   correcting.value = r
   correctOpen.value = true
@@ -50,8 +34,6 @@ const counts = computed(() => ({
 }))
 
 const lateNote = (r: JournalRow) => (Math.abs(Date.parse(r.recordedAt) - Date.parse(r.givenAt)) > MINUTE_MS ? t('ward.journal.recordedAt', { time: formatTime(r.recordedAt) }) : '')
-/** "2 амп.": a journal line's quantity in its unit. */
-
 const columns = computed(() => defineColumns<JournalRow>([
   { key: 'time', label: t('ward.journal.columns.time'), width: '96px', sort: (r) => r.givenAt },
   { key: 'patient', label: t('ward.journal.columns.patient'), sort: (r) => r.patientName },
@@ -118,7 +100,7 @@ const columns = computed(() => defineColumns<JournalRow>([
           <span class="font-semibold whitespace-nowrap" :class="row.correctedAt && 'line-through'">{{ shortQuantity(row.quantity, row.unit) }}</span>
         </template>
         <template #cell-action="{ row }">
-          <UiButton v-if="canCorrect(row)" size="sm" variant="quiet" :aria-label="t('ward.journal.correctAria', { time: formatTime(row.givenAt), patient: row.patientName, drug: row.drug })" @click="correct(row)">{{ t('ward.journal.correct') }}</UiButton>
+          <UiButton v-if="row.canCorrect" size="sm" variant="quiet" :aria-label="t('ward.journal.correctAria', { time: formatTime(row.givenAt), patient: row.patientName, drug: row.drug })" @click="correct(row)">{{ t('ward.journal.correct') }}</UiButton>
         </template>
         <template #cell-signed="{ row }">
           <span class="block truncate text-bp italic" :title="row.signedBy">{{ displayName(row.signedBy) }}</span>
