@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { NavItem } from '~/utils/navigation'
 import { Building2, ChevronsUpDown, CloudCheck, Moon, PanelLeft, Settings, Sun } from 'lucide-vue-next'
 import { ROLE_LABEL } from '#shared/permissions'
 
@@ -34,6 +35,9 @@ const canSettings = computed(() => auth.can('accounts.manage') || auth.can('sett
 const isCurrent = (to: string) => route.path === to || route.path.startsWith(`${to}/`)
 /* The backups card opens Settings › Резервні копії, which needs the same right as that page. */
 const canBackups = computed(() => auth.can('settings.manage'))
+/** Write-offs waiting for this nurse's signature: refreshed with the page's data on every change. */
+const drafts = useDrafts()
+const countOf = (item: NavItem) => (item.count === 'drafts' ? drafts.count.value : 0)
 const onBackups = computed(() => isCurrent('/settings/backups'))
 /**
  * Folding is one motion: the width, the paddings that keep each icon centred and the header all
@@ -84,14 +88,18 @@ const words = computed(() => ['min-w-0 overflow-hidden whitespace-nowrap', ...fa
         :class="[glide, collapsed ? 'invisible -mb-0.5 h-0 opacity-0' : 'h-[30px]']"
       >{{ t(group.label) }}</span>
       <NuxtLink
-        v-for="item in group.items"
+        v-for="item in group.items.filter((i) => !i.can || auth.can(i.can))"
         :key="item.id"
         :to="item.to"
-        :aria-label="collapsed ? t(item.label) : undefined"
+        :aria-label="collapsed || countOf(item) ? `${t(item.label)}${countOf(item) ? `: ${countOf(item)}` : ''}` : undefined"
         :class="[row, pad, isCurrent(item.to) ? 'bg-bp-soft font-semibold' : 'hover:bg-paper']"
       >
-        <component :is="item.icon" :size="22" :stroke-width="1.75" aria-hidden="true" class="shrink-0" :class="isCurrent(item.to) && 'text-bp'" />
+        <span class="relative shrink-0">
+          <component :is="item.icon" :size="22" :stroke-width="1.75" aria-hidden="true" :class="isCurrent(item.to) && 'text-bp'" />
+          <span v-if="countOf(item) && collapsed" aria-hidden="true" class="absolute -top-1.5 -right-2 min-w-5 rounded-full bg-bp px-1 text-center text-[12px] leading-5 font-semibold text-on-ballpoint">{{ countOf(item) }}</span>
+        </span>
         <span :class="words">{{ t(item.label) }}</span>
+        <span v-if="countOf(item) && !collapsed" aria-hidden="true" class="ml-auto min-w-6 shrink-0 rounded-full bg-bp px-1.5 text-center text-[13px] leading-6 font-semibold text-on-ballpoint">{{ countOf(item) }}</span>
       </NuxtLink>
     </div>
 

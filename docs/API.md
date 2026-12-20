@@ -131,6 +131,11 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 | GET | `/api/backups` | settings.manage | — | Backup state: where copies go, when the copy last caught up, the database's size and counts. |
 | POST | `/api/backups/check` | settings.manage | — | Restore the backup into a temporary file and check it is whole and up to date. The live data is not touched. |
 | GET | `/api/board` | beds.view | — | The bed board: every room and bed with its patient, stay status and place on the plan. |
+| GET | `/api/drafts` | journal.view | query: `draftsQuery` | Write-offs waiting to be signed, oldest dose first (?mine=true: the signed-in nurse's and those naming nobody). |
+| POST | `/api/drafts` | administrations.prepare | body: `prepareInput` | Write down doses already given, for the nurse who gave them to sign in «На підпис». |
+| POST | `/api/drafts/discard` | administrations.prepare | body: `discardDraftsInput` | Discard prepared write-offs: nothing reaches the journal. |
+| POST | `/api/drafts/sign` | administrations.write | body: `signDraftsInput` | Sign prepared write-offs with the nurse's PIN: they become journal lines in their name. |
+| GET | `/api/drafts/signers` | administrations.prepare | — | The people who can sign write-offs: whom a prepared write-off may name as the nurse who gave it. |
 | GET | `/api/events` | будь-хто, хто ввійшов | — | Live updates (Server-Sent Events): `change` with the kind of record and the action, whenever anyone changes something. |
 | GET | `/api/health` | без входу | — | Is the server up and is the database readable: the running version and the database's last migration. |
 | GET | `/api/keys` | settings.manage | — | API keys: who owns each, what it may do, whether it may see patients' data, when it was last used. |

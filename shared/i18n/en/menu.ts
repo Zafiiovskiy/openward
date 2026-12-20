@@ -7,7 +7,7 @@ export const menu: Translation<typeof uk> = {
   expand: 'Expand the menu',
   collapse: 'Collapse the menu',
   groups: { ward: 'Ward', drugs: 'Drugs', reports: 'Reports' },
-  items: { beds: 'Beds', patients: 'Patients', journal: 'Write-off journal', stock: 'Stock', reports: 'Reports' },
+  items: { beds: 'Beds', patients: 'Patients', journal: 'Write-off journal', sign: 'To sign', stock: 'Stock', reports: 'Reports' },
   ward: 'Ward',
   wardChange: 'Ward. Change',
   night: 'Night shift',

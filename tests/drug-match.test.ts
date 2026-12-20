@@ -15,7 +15,7 @@ const best = (name: string, detail?: string) => matchDrugs({ name, detail }, war
 describe('drug matching', () => {
   it('reads strengths the way packs and people write them', () => {
     expect(readDrug({ name: 'Гепарин', detail: '5 000 МО/мл, фл. 5 мл' }).strengths).toEqual(['5000iu/ml', '5ml'])
-    expect(readDrug({ name: 'Натрію хлорид 0,9%' })).toEqual({ words: ['natriu', 'glorid'], strengths: ['0.9%'] })
+    expect(readDrug({ name: 'Натрію хлорид 0,9%' })).toEqual({ words: ['natriu', 'glorid'], strengths: ['0.9%'], numbers: [] })
   })
 
   it('finds the drug however it is written: typos, Latin, units, extra words', () => {
@@ -31,6 +31,9 @@ describe('drug matching', () => {
     expect(best('Ондансетрон', '8 мг/4 мл')).toMatchObject({ drug: { id: 'ond8' }, kind: 'same' })
     expect(matchDrugs({ name: 'Ондансетрон', detail: '2 мг/мл' }, ward).map((m) => m.kind)).toEqual(['other_strength', 'other_strength'])
     expect(best('Ондансетрон')).toMatchObject({ kind: 'same' })
+    // A number said without its unit picks the strength that holds it.
+    expect(matchDrugs({ name: 'ондансетрон 8' }, ward).map((m) => [m.drug.id, m.kind])).toEqual([['ond8', 'same'], ['ond4', 'other_strength']])
+    expect(matchDrugs({ name: 'ондансетрон 4' }, ward).map((m) => [m.drug.id, m.kind])).toEqual([['ond4', 'same'], ['ond8', 'other_strength']])
     expect(best('Гепарин', '25000 МО/мл')).toMatchObject({ drug: { id: 'hep' }, kind: 'other_strength' })
   })
 

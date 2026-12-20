@@ -1,9 +1,11 @@
 import type { Component } from 'vue'
 import type { MessageKey } from '#shared/i18n'
-import { BedSingle, ChartColumn, NotebookText, Package, Users } from 'lucide-vue-next'
+import { BedSingle, ChartColumn, NotebookText, Package, Signature, Users } from 'lucide-vue-next'
+import type { Permission } from '#shared/permissions'
 
 /** Labels are message keys, translated where the menu is drawn (`t(item.label)`). */
-export interface NavItem { id: string; label: MessageKey; to: string; icon: Component }
+/** `can`: shown only to people with that permission; `count`: a number the sidebar shows beside it (drafts to sign). */
+export interface NavItem { id: string; label: MessageKey; to: string; icon: Component; can?: Permission; count?: 'drafts' }
 export interface NavGroup { id: string; label: MessageKey; items: NavItem[] }
 
 /**
@@ -17,6 +19,7 @@ export const NAV_GROUPS: NavGroup[] = [
   ] },
   { id: 'drugs', label: 'menu.groups.drugs', items: [
     { id: 'journal', label: 'menu.items.journal', to: '/journal', icon: NotebookText },
+    { id: 'sign', label: 'menu.items.sign', to: '/sign', icon: Signature, can: 'administrations.write', count: 'drafts' },
     { id: 'stock', label: 'menu.items.stock', to: '/stock', icon: Package },
   ] },
   { id: 'reports', label: 'menu.groups.reports', items: [

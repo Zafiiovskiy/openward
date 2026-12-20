@@ -4,6 +4,7 @@ import type { CurrentUser } from '#shared/types/auth'
 import { formatValue } from '#shared/fields/engine'
 import { FIELD_OBJECTS, type FieldDef, type FieldObject, type FieldValues } from '#shared/fields/types'
 import { createFieldInput, fieldOrderInput, fieldPatch, statusInput, statusPatch } from '#shared/schemas/fields'
+import { discardDraftsInput, prepareInput } from '#shared/schemas/administrations'
 import { admitInput, changeStatusInput, patientsQuery, updatePatientInput, updateStayInput } from '#shared/schemas/patients'
 import { reportPatch, runReportInput, saveReportInput } from '#shared/schemas/reports'
 import { auditQuery } from '#shared/schemas/audit'
@@ -15,7 +16,7 @@ import { addBedsInput, archiveInput, createRoomInput, layoutInput, orderInput, r
 import type { Db } from '../db/client'
 import { addStaff, listStaff } from '../services/accounts'
 import { listStations, revokeStation } from '../services/stations'
-import { journalForDay } from '../services/administrations'
+import { discardDrafts, journalForDay, listDrafts, listSigners, prepareWriteOffs } from '../services/administrations'
 import { listAudit } from '../services/audit'
 import { AppError } from '../services/errors'
 import { getBoard } from '../services/board'
@@ -32,8 +33,8 @@ import { addBeds, createRoom, getWard, renameWard, wardInfo, reorderRooms, saveL
 /**
  * OpenWard's MCP tools: the same services, schemas and permissions as the REST API, so an
  * agent can set a ward up from nothing and work with its data exactly as far as its key allows.
- * Not here, on purpose: doses given to patients and their corrections (signed by the nurse with
- * their PIN), passwords, PINs and keys, administrators, and permanent deletion. Those need a person
+ * Not here, on purpose: signing doses given to patients and correcting them (the nurse who gave
+ * the dose signs with their PIN; an agent may only prepare them, prepare_writeoffs), passwords, PINs and keys, administrators, and permanent deletion. Those need a person
  * in the app. Deliveries and counts can come from a key that was given stock.receive or
  * stock.recount: signed by the key, never by a PIN passed through it. Staff can be added, but without passwords: an administrator gives those out.
  */
@@ -138,6 +139,10 @@ export const TOOLS: Tool[] = [
 
   /* ---- journal, stock, reports ---- */
   tool({ name: 'get_journal', title: 'Write-off journal', can: 'journal.view', readOnly: true, input: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }), description: 'The write-off journal for one day, corrections included.', run: ({ db }, a) => journalForDay(db, a.date) }),
+  tool({ name: 'prepare_writeoffs', title: 'Prepare write-offs to sign', can: 'administrations.prepare', input: prepareInput, description: 'Write down doses already given (a list a nurse dictates or photographs) for the nurse who gave them to sign with their PIN in the app («На підпис»); only then are they journal lines. lines: { admissionId (the stay, from get_board or list_patients), drugId (find_drugs), quantity in the drug\'s unit, givenAt (ISO time, within the last 72 hours), givenBy (the nurse\'s id, from list_signers, when the list names them: only they can sign it; left out, whoever signs it gave it), note }. Each line is checked as a journal line would be, and a dose already waiting or already in the journal (same stay, drug, quantity and minute) is refused. All lines or none. Returns the drafts in the order of the lines.', run: ({ db, user }, a) => prepareWriteOffs(db, user, a) }),
+  tool({ name: 'list_signers', title: 'Who signs write-offs', can: 'administrations.prepare', readOnly: true, input: none, description: 'The people who can sign write-offs (id, name, role): a prepared write-off names the nurse who gave the dose by this id (givenBy).', run: ({ db }) => listSigners(db) }),
+  tool({ name: 'list_writeoff_drafts', title: 'Write-offs to sign', can: 'journal.view', readOnly: true, input: none, description: 'Write-offs waiting to be signed, oldest dose first: patient, bed, drug, quantity, when given, who gave it, who prepared them; stale ones (past 72 hours, or the stay ended) can only be discarded.', run: ({ db }) => listDrafts(db) }),
+  tool({ name: 'discard_writeoff_drafts', title: 'Discard prepared write-offs', can: 'administrations.prepare', input: discardDraftsInput, description: 'Discard prepared write-offs that were wrong (ids from list_writeoff_drafts); nothing reaches the journal.', run: ({ db, user }, a) => discardDrafts(db, user, a) }),
   tool({ name: 'list_stock', title: 'Stock', can: 'stock.view', readOnly: true, input: none, description: 'Every active drug: stock, minimum, week’s use, days left, nearest expiry.', run: ({ db }) => listStock(db) }),
   tool({ name: 'get_drug', title: 'A drug', can: 'stock.view', readOnly: true, input: id.extend({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() }), description: 'One drug: stock, batches on the shelf, a month’s movements, its fields raw (fields) and as people read them (fieldsText).', run: async ({ db }, a) => {
       const [d, defs] = await Promise.all([getDrug(db, a.id, a.month), listFieldDefs(db, 'drug')])

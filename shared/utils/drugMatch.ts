@@ -43,7 +43,7 @@ const FORM_WORDS = new Set([
 export interface DrugText { name: string; detail?: string | null }
 
 /** A drug's words and strengths as the matcher reads them. */
-export function readDrug({ name, detail }: DrugText): { words: string[]; strengths: string[] } {
+export function readDrug({ name, detail }: DrugText): { words: string[]; strengths: string[]; numbers: number[] } {
   const text = `${name} ${detail ?? ''}`.toLowerCase().normalize('NFKC').replace(/(\d)\s+(?=\d{3}\b)/g, '$1').replace(/(\d),(\d)/g, '$1.$2')
   const strengths: string[] = []
   // "5000 МО/мл", "100мл", "0.9%", "1 г": a number and its unit (a "/мл" after it belongs to it).
@@ -53,8 +53,11 @@ export function readDrug({ name, detail }: DrugText): { words: string[]; strengt
     strengths.push(`${Number(n)}${u}${p}`)
     return ' '
   })
-  const words = rest.replace(/[’'ʼ`]/g, '').split(/[^\p{L}\p{N}]+/u).filter((w) => w && !FORM_WORDS.has(w) && !/^\d+$/.test(w)).map(latin)
-  return { words, strengths: [...new Set(strengths)].sort() }
+  const tokens = rest.replace(/[’'ʼ`]/g, '').split(/[^\p{L}\p{N}.]+/u).map((w) => w.replace(/^\.+|\.+$/g, '')).filter(Boolean)
+  const words = tokens.filter((w) => !FORM_WORDS.has(w) && !/^[\d.]+$/.test(w)).map(latin)
+  // A number said without its unit («ондансетрон 8»): the strength people mean, matched against the drug's.
+  const numbers = tokens.filter((w) => /^\d+(\.\d+)?$/.test(w)).map(Number)
+  return { words, strengths: [...new Set(strengths)].sort(), numbers }
 }
 
 /** Edit distance with transpositions: «гепрaин» is one step from «гепарин». */
@@ -105,7 +108,12 @@ export function matchDrugs<T extends DrugText>(query: DrugText, drugs: readonly 
     const base = (x: string) => x.replace(/^[\d.]+/, '').split('/')[0]!
     const shared = [...new Set(q.strengths.map(base))].filter((u) => d.strengths.some((x) => base(x) === u))
     const differ = shared.some((u) => q.strengths.filter((x) => base(x) === u).join() !== d.strengths.filter((x) => base(x) === u).join())
-    const kind: MatchKind = score < SAME ? 'similar' : differ ? 'other_strength' : 'same'
+    // «Ондансетрон 8» against «8 мг/4 мл» and «4 мг/2 мл»: the one whose strength holds the number is the same.
+    // The dose (mg, iu…) answers for the number, the volume only when there is nothing else: «8 мг/4 мл» is not «ондансетрон 4».
+    const doses = d.strengths.filter((x) => !/^[\d.]+(ml|l)$/.test(x))
+    const pool = doses.length ? doses : d.strengths
+    const missesNumber = !q.strengths.length && q.numbers.length > 0 && pool.length > 0 && !pool.some((x) => q.numbers.includes(parseFloat(x)))
+    const kind: MatchKind = score < SAME ? 'similar' : differ || missesNumber ? 'other_strength' : 'same'
     out.push({ drug, score, kind })
   }
   const rank: Record<MatchKind, number> = { same: 0, other_strength: 1, similar: 2 }

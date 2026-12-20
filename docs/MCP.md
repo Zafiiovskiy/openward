@@ -36,7 +36,7 @@ The tools are the app's own actions: each calls the same service, with the same 
 
 - A key acts as the person who made it, with only the permissions chosen for it, never more than that person has. If the person loses a permission or their account is turned off, so does the key.
 - **Patients' data.** Anything an agent reads may leave the hospital (for example, to an AI provider). A key sees patients (names, the bed board, the journal, reports) only if it was made with **«Може бачити дані пацієнтів»**. Keep that for systems inside the hospital network; give cloud agents settings and stock only.
-- **Never through a key:** doses given to patients and their corrections (signed by the nurse with their PIN), passwords, PINs, keys and administrators, and deleting fields or statuses for good. A person does those in the app.
+- **Never through a key:** signing doses given to patients and correcting them (the nurse who gave the dose signs with their PIN; an agent may only prepare them, `prepare_writeoffs`), passwords, PINs, keys and administrators, and deleting fields or statuses for good. A person does those in the app.
 - **Deliveries and counts** can come from a key only if its person ticked «отримання на склад» or «перерахунок складу» when making it. They are recorded in that person's name, the Журнал дій names the key, and no PIN ever passes through it.
 - **Staff** can be added through a key (`add_staff`), but without passwords: an administrator gives each person a temporary password in Settings › Облікові записи, so no password passes through an agent.
 - Every change through a key is in the Журнал дій (Settings › Журнал дій, `list_audit`) under its owner, with the key's name.
@@ -96,6 +96,10 @@ Only the tools a key's permissions allow are listed to it.
 | `change_stay_status` | patients.move | змінює | Move a stay to an allowed next status (see list_statuses); one that ends the stay discharges the patient. at (ISO time, optional): when it really happened, while setting up a ward; not before admission or in the future. |
 | `update_patient` | patients.edit | змінює | Change surname, first name and/or some patient fields. |
 | `update_stay` | patients.edit | змінює | Change some of an open stay’s fields. |
+| `prepare_writeoffs` | administrations.prepare | змінює | Doses already given, written down for the nurse who gave them to sign in «На підпис»; checked as journal lines. |
+| `list_signers` | administrations.prepare | читає | The people who can sign write-offs, by id, for a draft's `givenBy`. |
+| `list_writeoff_drafts` | journal.view | читає | Write-offs waiting to be signed. |
+| `discard_writeoff_drafts` | administrations.prepare | змінює | Discard prepared write-offs that were wrong. |
 | `get_journal` | journal.view | читає | The write-off journal for one day, corrections included. |
 | `list_stock` | stock.view | читає | Every active drug: stock, minimum, week’s use, days left, nearest expiry. |
 | `get_drug` | stock.view | читає | One drug: stock, batches on the shelf, a month’s movements. |

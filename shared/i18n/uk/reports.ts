@@ -18,7 +18,7 @@ export const reports = {
     dose: { givenAt: 'Дата і час', quantity: 'Кількість', unit: 'Одиниця', signer: 'Підпис', recordedAt: 'Записано', corrected: 'Виправлено', bed: 'Ліжко' },
     patient: { name: 'Прізвище та ім’я', historyNo: 'Номер історії' },
     drug: { name: 'Назва препарату', unit: 'Одиниця' },
-    stock: { at: 'На {date}', opening: 'На початок', closing: 'На кінець', received: 'Отримано', writtenOff: 'Списано', corrections: 'Виправлення' },
+    stock: { at: 'На {date}', opening: 'На початок', closing: 'На кінець', received: 'Отримано', writtenOff: 'Списано', corrections: 'Перерахунки й виправлення' },
     stay: { admittedAt: 'Прийнято', endedAt: 'Завершено', status: 'Статус', bed: 'Ліжко', days: 'Днів', doses: 'Списань за період' },
   },
   yes: 'так',

@@ -35,3 +35,28 @@ export interface JournalRow {
   /** For a line that was corrected: when. Such a line is shown struck through. */
   correctedAt: string | null
 }
+
+/** A write-off prepared for signing, as «На підпис» and agents read it. */
+export interface WriteOffDraft {
+  id: string
+  admissionId: string
+  drugId: string
+  quantity: number
+  givenAt: string
+  note: string | null
+  patient: string
+  historyNo: string
+  bed: string
+  drug: string
+  detail: string
+  unit: string
+  /** The nurse who gave it, when the list said; only they can sign it. */
+  givenBy: string | null
+  givenByName: string | null
+  preparedBy: string
+  /** The key's name when an agent prepared it. */
+  preparedVia: string | null
+  preparedAt: string
+  /** Past 72 hours, or the stay has ended: it can only be discarded. */
+  stale: boolean
+}

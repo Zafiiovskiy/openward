@@ -12,6 +12,7 @@ export const PERMISSIONS = [
   'patients.move',
   'administrations.write',
   'administrations.correct',
+  'administrations.prepare',
   'journal.view',
   'stock.view',
   'stock.receive',
@@ -54,6 +55,7 @@ export const PERMISSION_LABEL: Record<Permission, MessageKey> = {
   'patients.move': 'admin.permissions.patients.move',
   'administrations.write': 'admin.permissions.administrations.write',
   'administrations.correct': 'admin.permissions.administrations.correct',
+  'administrations.prepare': 'admin.permissions.administrations.prepare',
   'journal.view': 'admin.permissions.journal.view',
   'stock.view': 'admin.permissions.stock.view',
   'stock.receive': 'admin.permissions.stock.receive',
@@ -67,7 +69,7 @@ export const PERMISSION_LABEL: Record<Permission, MessageKey> = {
 }
 
 const DOCTOR: Permission[] = ['beds.view', 'patients.view', 'patients.edit', 'patients.move', 'journal.view', 'stock.view', 'reports.run']
-const NURSE: Permission[] = ['beds.view', 'patients.view', 'patients.move', 'administrations.write', 'journal.view', 'stock.view', 'stock.receive']
+const NURSE: Permission[] = ['beds.view', 'patients.view', 'patients.move', 'administrations.write', 'administrations.prepare', 'journal.view', 'stock.view', 'stock.receive']
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   nurse: NURSE,
@@ -88,7 +90,7 @@ export function isPermission(value: unknown): value is Permission {
  * cloud service), so keys for such tools get settings and stock only.
  */
 export const PATIENT_DATA: readonly Permission[] = [
-  'beds.view', 'patients.view', 'patients.edit', 'patients.move', 'administrations.write', 'administrations.correct', 'journal.view', 'reports.run',
+  'beds.view', 'patients.view', 'patients.edit', 'patients.move', 'administrations.write', 'administrations.correct', 'administrations.prepare', 'journal.view', 'reports.run',
 ]
 
 /** Permissions an API key can never have: a dose given to a patient is signed by the nurse who gave it, and people are managed by people. */

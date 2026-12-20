@@ -1,6 +1,6 @@
 import type { ColumnType, Generated } from 'kysely'
 import type {
-  AdministrationId, AdmissionId, BedId, ApiKeyId, DrugId, FieldDefId, InviteId, MovementId, PatientId, ReportId, RoomId, StationId, StatusId, TransferId, UserId, WardId,
+  AdministrationId, AdmissionId, BedId, ApiKeyId, DraftId, DrugId, FieldDefId, InviteId, MovementId, PatientId, ReportId, RoomId, StationId, StatusId, TransferId, UserId, WardId,
 } from '#shared/ids'
 import type { Role } from '#shared/permissions'
 import type { RoomKind } from '#shared/types/board'
@@ -233,6 +233,24 @@ export interface ApiKeysTable {
 }
 
 /** A ward computer that opens straight to "Хто працює?". Only the hash of its browser's key is stored. */
+/** Write-offs prepared for signing (by an agent or a person); signed ones point at their journal line. */
+export interface WriteoffDraftsTable {
+  id: DraftId
+  admission_id: AdmissionId
+  drug_id: DrugId
+  quantity: number
+  given_at: string
+  given_by: UserId | null
+  note: string | null
+  created_by: UserId
+  created_via: string | null
+  created_at: string
+  administration_id: AdministrationId | null
+  signed_at: string | null
+  discarded_at: string | null
+  discarded_by: UserId | null
+}
+
 export interface StationsTable {
   id: StationId
   name: string
@@ -294,6 +312,7 @@ export interface DB {
   audit_log: AuditLogTable
   settings: SettingsTable
   stations: StationsTable
+  writeoff_drafts: WriteoffDraftsTable
   user_preferences: UserPreferencesTable
   user_avatars: UserAvatarsTable
 }

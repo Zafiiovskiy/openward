@@ -5,7 +5,7 @@ export const menu = {
   expand: 'Розгорнути меню',
   collapse: 'Згорнути меню',
   groups: { ward: 'Відділення', drugs: 'Препарати', reports: 'Звіти' },
-  items: { beds: 'Ліжка', patients: 'Пацієнти', journal: 'Журнал списань', stock: 'Склад', reports: 'Звіти' },
+  items: { beds: 'Ліжка', patients: 'Пацієнти', journal: 'Журнал списань', sign: 'На підпис', stock: 'Склад', reports: 'Звіти' },
   ward: 'Відділення',
   wardChange: 'Відділення. Змінити',
   night: 'Нічна зміна',

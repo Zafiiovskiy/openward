@@ -15,7 +15,7 @@ export const reports: Translation<typeof uk> = {
     dose: { givenAt: 'Date and time', quantity: 'Quantity', unit: 'Unit', signer: 'Signed by', recordedAt: 'Recorded', corrected: 'Corrected', bed: 'Bed' },
     patient: { name: 'Surname and first name', historyNo: 'History number' },
     drug: { name: 'Drug name', unit: 'Unit' },
-    stock: { at: 'On {date}', opening: 'At the start', closing: 'At the end', received: 'Received', writtenOff: 'Written off', corrections: 'Corrections' },
+    stock: { at: 'On {date}', opening: 'At the start', closing: 'At the end', received: 'Received', writtenOff: 'Written off', corrections: 'Recounts and corrections' },
     stay: { admittedAt: 'Admitted', endedAt: 'Ended', status: 'Status', bed: 'Bed', days: 'Days', doses: 'Write-offs in the period' },
   },
   yes: 'yes',
