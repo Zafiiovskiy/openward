@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FOUND, personScore } from '#shared/utils/personMatch'
 import type { BoardBed, BoardRoom } from '#shared/types/board'
 import { bedStateText } from '~/utils/beds'
 import type { BedRef } from '#shared/types/patients'
@@ -71,9 +72,10 @@ function startTransfer(bed: BoardBed, room: BoardRoom) {
 
 const { data: board, error, refresh } = await useFetch('/api/board')
 
+/** The same matching as find_patients: a name in any case or order, half typed, or the history number. */
 const matches = (bed: BoardBed) => {
-  const q = search.value.trim().toLowerCase()
-  return !q || Boolean(bed.patient && (bed.patient.fullName.toLowerCase().includes(q) || bed.patient.historyNo.includes(q)))
+  const q = search.value.trim()
+  return !q || Boolean(bed.patient && personScore(q, { name: bed.patient.fullName, historyNo: bed.patient.historyNo }) >= FOUND)
 }
 const rooms = computed(() => (board.value?.rooms ?? []).filter((room) => room.beds.some(matches)))
 const rows = computed<BedRow[]>(() => rooms.value.flatMap((room) => room.beds.filter(matches).map((bed) => ({ room, bed }))))

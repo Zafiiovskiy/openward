@@ -7,5 +7,5 @@ export default defineApi({
   can: 'patients.move',
   params: z.object({ id: z.string() }),
   body: transferInput,
-  handler: ({ db, user, params, body }) => transfer(db, user, params.id, body.bedId),
+  handler: ({ db, user, params, body }) => transfer(db, user, params.id, body.bedId, new Date(), { swap: body.swap }),
 })

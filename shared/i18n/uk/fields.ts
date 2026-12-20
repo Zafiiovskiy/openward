@@ -64,6 +64,8 @@ export const fields = {
     conditionRequired: 'Оберіть умову',
   },
 
+  /** A value that was stored and is gone because its field is now hidden (the reply's `cleared`). */
+  cleared: '{label}: очищено, бо це поле є лише коли {because}',
   /** A value sent but not stored (the reply's `ignored`). */
   ignored: {
     hidden: '{label}: не збережено, це поле є лише коли {because}',

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FOUND, personScore } from '#shared/utils/personMatch'
 import type { PatientStatus } from '#shared/schemas/patients'
 import type { PatientListRow } from '#shared/types/patients'
 import { formatValue } from '#shared/fields/engine'
@@ -18,8 +19,9 @@ const admitOpen = ref(false)
 const { data: rows, error } = await useFetch('/api/patients', { query: { status }, default: () => [] })
 
 const filtered = computed(() => {
-  const q = search.value.trim().toLowerCase()
-  return q ? rows.value.filter((r) => `${r.name} ${r.historyNo}`.toLowerCase().includes(q)) : rows.value
+  // The same matching as find_patients: a name in any case or order, half typed, the history number or the bed.
+  const q = search.value.trim()
+  return q ? rows.value.filter((r) => personScore(q, { name: r.name, historyNo: r.historyNo, beds: r.bed ? [r.bed.code, r.bed.label] : [] }) >= FOUND) : rows.value
 })
 
 const DAY = 86_400_000

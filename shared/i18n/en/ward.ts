@@ -134,6 +134,12 @@ export const ward: Translation<typeof uk> = {
     done: 'Admitted: {name}, {bed}',
   },
   transfer: {
+    swapWith: 'Or swap places with',
+    swapHelp: 'Both patients move at once, each to the other’s bed.',
+    swapSubmit: 'Swap places',
+    takenSwap: '{bed} is taken: {name} is there. To swap them, transfer with a swap.',
+    swapped: 'Swapped beds: {a} and {b}',
+    isolationShared: '{name} is in isolation, and someone else is in “{room}”.',
     title: 'Transfer to another bed',
     description: '{name}, now in {bed}',
     submit: 'Transfer',

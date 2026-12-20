@@ -59,6 +59,7 @@ export const fields: Translation<typeof uk> = {
     conditionRequired: 'Choose a condition',
   },
 
+  cleared: '{label}: cleared, because the field applies only when {because}',
   ignored: {
     hidden: '{label}: not saved, the field applies only when {because}',
     archived: '{label}: not saved, the field is archived',

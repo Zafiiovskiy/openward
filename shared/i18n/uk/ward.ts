@@ -140,6 +140,12 @@ export const ward = {
     done: 'Прийнято: {name}, {bed}',
   },
   transfer: {
+    swapWith: 'Або поміняти місцями з',
+    swapHelp: 'Обидва пацієнти перейдуть одночасно, кожен на ліжко іншого.',
+    swapSubmit: 'Поміняти місцями',
+    takenSwap: '{bed} зайняте: там {name}. Щоб поміняти їх місцями, переведіть з обміном.',
+    swapped: 'Поміняли місцями: {a} і {b}',
+    isolationShared: '{name} в ізоляції, а в «{room}» лежить ще хтось.',
     title: 'Перевести на інше ліжко',
     description: '{name}, зараз {bed}',
     submit: 'Перевести',

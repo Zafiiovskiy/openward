@@ -51,7 +51,7 @@ export const readFields = (text: string): FieldValues => json<FieldValues>(text,
  * every problem; returns the JSON to store and the values sent but not stored, with the reason:
  * a field hidden by its condition, archived, or computed.
  */
-export async function checkFields(db: Db, object: FieldObject, incoming: Record<string, unknown>, stored: FieldValues = {}, opts: ValidateOptions = {}): Promise<{ json: string; ignored: IgnoredValue[] }> {
+export async function checkFields(db: Db, object: FieldObject, incoming: Record<string, unknown>, stored: FieldValues = {}, opts: ValidateOptions = {}): Promise<{ json: string; ignored: IgnoredValue[]; cleared: IgnoredValue[] }> {
   const defs = await listFieldDefs(db, object)
   const path = opts.path ?? 'fields'
   const unknown = Object.keys(incoming).filter((key) => !defs.some((d) => d.key === key))
@@ -70,7 +70,11 @@ export async function checkFields(db: Db, object: FieldObject, incoming: Record<
     else if (def.type === 'computed') ignored.push({ field, code: 'computed', message: t('fields.ignored.computed', { label: def.label }) })
     else if (!isVisible(def, values)) ignored.push({ field, code: 'hidden', message: t('fields.ignored.hidden', { label: def.label, because: describeCondition(def.visibleWhen!, defs) }) })
   }
-  return { json: JSON.stringify(values), ignored }
+  // A value that was there and is gone because its field is now hidden (a protocol after the diagnosis changed): said, so nobody misses it.
+  const cleared: IgnoredValue[] = defs
+    .filter((d) => !d.archived && d.type !== 'computed' && !isEmpty(stored[d.key] ?? null) && isEmpty(values[d.key] ?? null) && !isVisible(d, values))
+    .map((d) => ({ field: `${path}.${d.key}`, code: 'hidden', message: t('fields.cleared', { label: d.label, because: describeCondition(d.visibleWhen!, defs) }) }))
+  return { json: JSON.stringify(values), ignored, cleared }
 }
 
 const slug = (label: string, taken: Set<string>) => {

@@ -24,7 +24,8 @@ export type AdmitInput = z.input<typeof admitInput>
 export const updatePatientInput = patientName.partial().extend({ fields: fieldValuesInput })
 export const updateStayInput = z.object({ fields: fieldValuesInput })
 
-export const transferInput = z.object({ bedId: z.string().min(1, msg('ward.admit.chooseBed')) })
+/** Move a stay to a bed; swap: true when the bed is taken, to change places with the one there in one step. */
+export const transferInput = z.object({ bedId: z.string().min(1, msg('ward.admit.chooseBed')), swap: z.boolean().optional() })
 /** `at`: when it happened, for setting up a ward whose patients changed status before OpenWard. Now by default. */
 export const changeStatusInput = z.object({
   status: fieldKey,

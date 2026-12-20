@@ -3,7 +3,7 @@ import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
 import { login } from '../server/services/auth'
 import { getBoard } from '../server/services/board'
-import { admit, changeStatus, findByHistory, freeBeds, getPatient, listPatients, transfer, updatePatient, updateStay } from '../server/services/patients'
+import { admit, changeStatus, findByHistory, findPatients, freeBeds, getPatient, listPatients, transfer, updatePatient, updateStay } from '../server/services/patients'
 import { freshDb } from './helpers'
 
 describe('patients', () => {
@@ -53,6 +53,28 @@ describe('patients', () => {
     await expect(changeStatus(db, nurse, admissionId, 'treatment')).rejects.toMatchObject({ code: 'transition_not_allowed', message: expect.stringContaining('Можна:') })
     const moved = await changeStatus(db, nurse, admissionId, 'isolation')
     expect(moved).toMatchObject({ status: 'isolation', endsStay: false, next: expect.any(Array) })
+  })
+
+  it('swaps two patients in one step, and warns when isolation ends up shared', async () => {
+    const board = await getBoard(db)
+    const taken = board.rooms.flatMap((r) => r.beds.map((b) => ({ ...b, room: r }))).filter((b) => b.admissionId)
+    const [a, b] = [taken.find((x) => x.room.kind === 'box')!, taken.find((x) => x.room.kind === 'ward_room')!]
+    await expect(transfer(db, nurse, a.admissionId!, b.id)).rejects.toMatchObject({ code: 'bed_taken', message: expect.stringContaining(b.patient!.shortName) })
+    const r = await transfer(db, nurse, a.admissionId!, b.id, new Date(), { swap: true })
+    expect(r).toMatchObject({ admissionId: a.admissionId, bed: { id: b.id }, swapped: { admissionId: b.admissionId, bed: { id: a.id } } })
+    const after = (await getBoard(db)).rooms.flatMap((x) => x.beds)
+    expect(after.find((x) => x.id === b.id)?.admissionId).toBe(a.admissionId)
+    expect(after.find((x) => x.id === a.id)?.admissionId).toBe(b.admissionId)
+    if (a.state === 'isolation') expect(r.warnings.length).toBeGreaterThan(0)
+  })
+
+  it('says which values went with a field that is now hidden, and finds people by room', async () => {
+    const [bed] = await freeBeds(db)
+    const { admissionId, patientId } = await admit(db, nurse, { ...person, stayFields: { diagnosis: 'all', protocol: 'all_ic_bfm_2009' }, bedId: bed!.id, historyNo: 'T-7' })
+    const r = await updateStay(db, nurse, admissionId, { fields: { diagnosis: 'nbl' } })
+    expect(r.cleared).toMatchObject([{ field: 'fields.protocol', code: 'hidden' }])
+    const found = await findPatients(db, bed!.code.split('-')[0]!)
+    expect(found.some((f) => f.id === patientId)).toBe(true)
   })
 
   it('refuses a taken bed and someone already on the ward', async () => {

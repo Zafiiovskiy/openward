@@ -90,9 +90,9 @@ Only the tools a key's permissions allow are listed to it.
 | `apply_template` | fields.manage | змінює | Add a template’s missing fields and statuses (matched by key; safe to apply twice). It may also add the new statuses to existing statuses’ next. With dryRun: true it only says what it would add and change. |
 | `list_patients` | patients.view | читає | Patients on the ward (status "in"), discharged ("out") or all, with their field values: raw (fields, stayFields) and as people read them (fieldsText, stayFieldsText), computed ones like age included. |
 | `get_patient` | patients.view | читає | One patient: details, fields, current or last stay, its history, recent doses, changes. |
-| `find_patient_by_history` | patients.move | читає | Is this history number on file, and is that patient on the ward now? |
+| `find_patients` | patients.view | читає | The patients a name (any case, either order), history number or bed means, with their stay. |
 | `admit_patient` | patients.move | змінює | Admit to a free bed in the starting status. fields: patient fields; stayFields: admission fields (see list_fields). A known history number re-admits that patient. admittedAt (ISO time, optional): when a patient already on the ward came, while setting up. |
-| `transfer_patient` | patients.move | змінює | Move a stay to another free bed. |
+| `transfer_patient` | patients.move | змінює | Move a stay to another bed; `swap: true` changes places with the one there; warns about isolation in a shared room. |
 | `change_stay_status` | patients.move | змінює | Move a stay to an allowed next status (see list_statuses); one that ends the stay discharges the patient. at (ISO time, optional): when it really happened, while setting up a ward; not before admission or in the future. |
 | `update_patient` | patients.edit | змінює | Change surname, first name and/or some patient fields. |
 | `update_stay` | patients.edit | змінює | Change some of an open stay’s fields. |

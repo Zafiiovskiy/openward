@@ -5,7 +5,7 @@ import { formatValue } from '#shared/fields/engine'
 import { FIELD_OBJECTS, type FieldDef, type FieldObject, type FieldValues } from '#shared/fields/types'
 import { createFieldInput, fieldOrderInput, fieldPatch, statusInput, statusPatch } from '#shared/schemas/fields'
 import { discardDraftsInput, prepareInput } from '#shared/schemas/administrations'
-import { admitInput, changeStatusInput, patientsQuery, updatePatientInput, updateStayInput } from '#shared/schemas/patients'
+import { admitInput, changeStatusInput, patientsQuery, transferInput, updatePatientInput, updateStayInput } from '#shared/schemas/patients'
 import { reportPatch, runReportInput, saveReportInput } from '#shared/schemas/reports'
 import { auditQuery } from '#shared/schemas/audit'
 import { addStaffInput } from '#shared/schemas/auth'
@@ -21,7 +21,7 @@ import { listAudit } from '../services/audit'
 import { AppError } from '../services/errors'
 import { getBoard } from '../services/board'
 import { createField, fieldUsage, listFieldDefs, reorderFields, setFieldArchived, updateField } from '../services/fields'
-import { admit, changeStatus, findByHistory, freeBeds, getPatient, listPatients, transfer, updatePatient, updateStay } from '../services/patients'
+import { admit, changeStatus, findPatients, freeBeds, getPatient, listPatients, transfer, updatePatient, updateStay } from '../services/patients'
 import { archiveReport, listReports, reportCatalog, runReport, saveReport, updateReport } from '../services/reports'
 import { createStatus, listStatuses, reorderStatuses, setStatusArchived, statusUsage, updateStatus } from '../services/statuses'
 import { securityOverview, setSecurity } from '../services/settings'
@@ -130,9 +130,9 @@ export const TOOLS: Tool[] = [
       return { ...p, fieldsText: readable(defs, 'patient', p.fields), ...(p.stay ? { stay: { ...p.stay, fieldsText: readable(defs, 'admission', p.stay.fields) } } : {}) }
     },
   }),
-  tool({ name: 'find_patient_by_history', title: 'Find by history number', can: 'patients.move', readOnly: true, input: z.object({ historyNo: z.string() }), description: 'Is this history number on file, and is that patient on the ward now?', run: ({ db }, a) => findByHistory(db, a.historyNo) }),
+  tool({ name: 'find_patients', title: 'Find a patient', can: 'patients.view', readOnly: true, input: z.object({ query: z.string().trim().min(1) }), description: 'The patients a name, history number or bed means, best first, as a nurse says them: in any grammatical case and either order («Павленку Назару», «Аліна Шевчук»), half typed or with a typo, «1494», «501-2». Each with score, and when on the ward its admissionId (the stay, for write-offs, transfers and status changes), bed and status; those who left come too (readmit them by history number). Several close results: ask which.', run: ({ db }, a) => findPatients(db, a.query) }),
   tool({ name: 'admit_patient', title: 'Admit a patient', can: 'patients.move', input: admitInput, description: 'Admit to a free bed in the starting status. fields: patient fields; stayFields: admission fields (see list_fields), by key, choices by option value. A key no field has is refused; a value for a field that is hidden by its condition, archived or computed is not stored and comes back in ignored. A known history number re-admits that patient. admittedAt (ISO time, optional): when a patient already on the ward came, while setting up.', run: ({ db, user }, a) => admit(db, user, a) }),
-  tool({ name: 'transfer_patient', title: 'Transfer a patient', can: 'patients.move', input: z.object({ admissionId: z.string(), bedId: z.string() }), description: 'Move a stay to another free bed.', run: ({ db, user }, a) => transfer(db, user, a.admissionId, a.bedId) }),
+  tool({ name: 'transfer_patient', title: 'Transfer a patient', can: 'patients.move', input: z.object({ admissionId: z.string() }).extend(transferInput.shape), description: 'Move a stay to another bed. A taken bed is refused, naming who is there; swap: true changes the two stays\' places in one step (one transfer each in their history). Returns the stay and its bed (and the other\'s, swapped), and warnings, e.g. a patient in isolation now sharing a room.', run: ({ db, user }, a) => transfer(db, user, a.admissionId, a.bedId, new Date(), { swap: a.swap }) }),
   tool({ name: 'change_stay_status', title: 'Change a stay’s status', can: 'patients.move', input: z.object({ admissionId: z.string() }).extend(changeStatusInput.shape), description: 'Move a stay to an allowed next status by key (see list_statuses; a refusal lists the allowed ones); one that ends the stay discharges the patient. Returns the new status and its next steps. at (ISO time, optional): when it really happened, while setting up a ward; not before admission or in the future.', run: ({ db, user }, a) => changeStatus(db, user, a.admissionId, a.status, new Date(), a.at) }),
   tool({ name: 'update_patient', title: 'Change a patient', can: 'patients.edit', input: id.extend(updatePatientInput.shape), description: 'Change surname, first name and/or some patient fields: send only what changes. Returns the names and fields as saved, and in ignored any value not stored (field hidden by its condition, archived or computed). A field that becomes hidden is cleared. A key no field has is refused.', run: ({ db, user }, { id: patientId, ...a }) => updatePatient(db, user, patientId, a) }),
   tool({ name: 'update_stay', title: 'Change a stay', can: 'patients.edit', input: z.object({ admissionId: z.string() }).extend(updateStayInput.shape), description: 'Change some of an open stay’s fields: send only what changes. Returns the fields as saved and ignored values, as update_patient.', run: ({ db, user }, a) => updateStay(db, user, a.admissionId, { fields: a.fields }) }),

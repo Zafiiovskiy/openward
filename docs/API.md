@@ -36,6 +36,7 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 | GET | `/api/patients` | patients.view | query: `patientsQuery` | Patients on the ward, discharged, or all (?status=in|out|all), with their list fields. |
 | GET | `/api/patients/:id` | patients.view | — | One patient: details, fields, current or last stay, its history, doses and changes. |
 | PATCH | `/api/patients/:id` | patients.edit | body: `updatePatientInput` | Save some of a patient's details and fields. |
+| GET | `/api/patients/find` | patients.view | query: `z` | The patients a name (in any case, either order), history number or bed may mean (?q=…), best first, with their stay. |
 
 ## Списання і журнал
 
