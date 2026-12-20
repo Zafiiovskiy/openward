@@ -27,7 +27,8 @@ const stay = (event: Event) => { if (blocking) event.preventDefault() }
     <DialogPortal>
       <DialogOverlay class="fixed inset-0 z-40" :class="blocking ? 'bg-sheet' : 'bg-[rgb(16_19_26/0.38)]'" />
       <DialogContent
-        class="fixed top-4 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[min(var(--dialog-width),calc(100%-24px))] -translate-x-1/2 overflow-y-auto rounded-2xl border border-line bg-paper shadow-sheet sm:top-20 sm:max-h-[calc(100dvh-7rem)]"
+        class="fixed left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[min(var(--dialog-width),calc(100%-24px))] -translate-x-1/2 overflow-y-auto rounded-2xl border border-line bg-paper shadow-sheet"
+        :class="blocking ? 'top-1/2 -translate-y-1/2' : 'top-4 sm:top-20 sm:max-h-[calc(100dvh-7rem)]'"
         :style="{ '--dialog-width': SIZE[size] }"
         @escape-key-down="stay"
         @pointer-down-outside="stay"
