@@ -3,6 +3,7 @@ import type { MessageKey } from '../i18n'
 import type { Role } from '../permissions'
 import type { Option } from '../types/common'
 import type { ApiError } from '../types/errors'
+import type { CellKind } from '../types/reports'
 
 /**
  * Custom fields: what a clinic records about patients, stays and drugs, configured
@@ -30,7 +31,7 @@ export type FieldValues = Record<string, FieldValue>
 /** An option of a choice field; an archived one is no longer offered, but values that hold it still read. */
 export interface FieldOption extends Option { archived?: boolean }
 
-/** Checks on a value, by type. Text without `maxLength` takes up to 200 characters, long text 4000. */
+/** Checks on a value, by type. Text without `maxLength` takes up to `FIELD_TYPE_TRAITS[type].maxLength` characters. */
 export interface FieldRules {
   min?: number
   max?: number
@@ -70,6 +71,48 @@ export interface Compute { fn: ComputeFn; from: string[] }
 /** Operators of the condition language. A leaf has a field and exactly one operator. */
 export const CONDITION_OPS = ['eq', 'neq', 'in', 'notIn', 'gt', 'gte', 'lt', 'lte', 'empty', 'notEmpty'] as const
 export type ConditionOp = (typeof CONDITION_OPS)[number]
+/** The operators the condition editor writes: a part of CONDITION_OPS. */
+export const EDITOR_OPS = ['in', 'notIn', 'eq', 'gt', 'lt', 'notEmpty', 'empty'] as const satisfies readonly ConditionOp[]
+export type EditorOp = (typeof EDITOR_OPS)[number]
+/** An operator as the condition editor offers it, with its words (message key). */
+export interface EditorOpChoice { value: EditorOp; label: MessageKey }
+
+const CHOICE_OPS: readonly EditorOpChoice[] = [
+  { value: 'in', label: 'fields.conditionEditor.ops.in' }, { value: 'notIn', label: 'fields.conditionEditor.ops.notIn' },
+  { value: 'notEmpty', label: 'fields.conditionEditor.ops.notEmpty' }, { value: 'empty', label: 'fields.conditionEditor.ops.empty' },
+]
+const ORDERED_OPS: readonly EditorOpChoice[] = [
+  { value: 'eq', label: 'fields.conditionEditor.ops.equals' }, { value: 'gt', label: 'fields.conditionEditor.ops.gt' }, { value: 'lt', label: 'fields.conditionEditor.ops.lt' },
+  { value: 'notEmpty', label: 'fields.conditionEditor.ops.notEmpty' }, { value: 'empty', label: 'fields.conditionEditor.ops.empty' },
+]
+const TEXT_OPS: readonly EditorOpChoice[] = [
+  { value: 'eq', label: 'fields.conditionEditor.ops.eq' }, { value: 'notEmpty', label: 'fields.conditionEditor.ops.notEmpty' }, { value: 'empty', label: 'fields.conditionEditor.ops.empty' },
+]
+const BOOLEAN_OPS: readonly EditorOpChoice[] = [{ value: 'eq', label: 'fields.conditionEditor.ops.eq' }]
+
+/** What each kind of field is like wherever it appears; a new type has to say so here. */
+export interface FieldTypeTraits {
+  /** How a report shows its values. */
+  cell: CellKind
+  /** The operators the condition editor offers for it, the first one by default. */
+  conditionOps: readonly EditorOpChoice[]
+  /** Takes a whole row of a two-column form. */
+  wide: boolean
+  /** The longest text it takes when its rules don't say. */
+  maxLength?: number
+}
+
+export const FIELD_TYPE_TRAITS: Record<FieldType, FieldTypeTraits> = {
+  text: { cell: 'text', conditionOps: TEXT_OPS, wide: false, maxLength: 200 },
+  longtext: { cell: 'text', conditionOps: TEXT_OPS, wide: true, maxLength: 4000 },
+  number: { cell: 'number', conditionOps: ORDERED_OPS, wide: false },
+  boolean: { cell: 'text', conditionOps: BOOLEAN_OPS, wide: false },
+  date: { cell: 'date', conditionOps: ORDERED_OPS, wide: false },
+  select: { cell: 'text', conditionOps: CHOICE_OPS, wide: false },
+  multiselect: { cell: 'text', conditionOps: CHOICE_OPS, wide: true },
+  staff: { cell: 'text', conditionOps: CHOICE_OPS, wide: false },
+  computed: { cell: 'number', conditionOps: TEXT_OPS, wide: false },
+}
 /** One test on one field: `{ field: 'diagnosis', in: ['all'] }`; `empty` and `notEmpty` take `true`. */
 export type ConditionLeaf = { field: string } & { [K in ConditionOp]?: K extends 'empty' | 'notEmpty' ? true : K extends 'in' | 'notIn' ? (string | number | boolean)[] : string | number | boolean }
 /** When a field is shown or required: a test, or all, any or not of other conditions. */

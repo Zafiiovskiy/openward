@@ -1,7 +1,7 @@
-import { GRID, MIN_ROOM, footprint, type BedPlace, type BedsOf, type Edge, type Opening, type PlanLayout, type RoomShape, type Rotation, type WardSetup } from '#shared/types/ward'
-import { arrangeRoom, fitOpening, fitRoomToBeds, floorOf, headOf, layoutIssues, moveBed, moveRoom, placeBed, placeOpening, placeRoom, resizeRoom, turnBed, turnRoom, wallAt, type Guide, type Rect, type ResizeStop } from '#shared/utils/plan'
+import { GRID, MIN_ROOM, footprint, type BedsOf, type Edge, type Opening, type PlanLayout, type RoomShape, type Rotation, type WardSetup } from '#shared/types/ward'
+import { arrangeRoom, bedIdsByRoom, fitOpening, fitRoomToBeds, floorOf, freeStep, headOf, layoutIssues, layoutOf, moveBed, moveRoom, placeBed, placeOpening, placeRoom, placesIn, resizeRoom, roomsForCheck, stickTo, turnBed, turnRoom, wallAt, type Guide, type Rect, type ResizeStop } from '#shared/utils/plan'
 import type { MessageKey } from '#shared/i18n'
-import type { PlanPart } from '~/components/ward/PlanCanvas.vue'
+import type { PlanPart, PlanSpace } from '~/components/ward/PlanCanvas.vue'
 
 /** What the side panel edits: a room, a bed, or one door or window of a room (`index` in its openings). */
 export type PlanSelection = { kind: 'room'; id: string } | { kind: 'bed'; id: string } | { kind: 'opening'; id: string; index: number }
@@ -23,106 +23,54 @@ export interface PlanNote { text: string; tone: 'info' | 'stop' }
 
 /** Why a wall stopped where it did, in words. */
 const wallStop = (stop: Exclude<ResizeStop, null>) => (stop === 'beds' ? t('plan.editor.notes.wallAtBed') : stop === 'small' ? t('plan.editor.notes.roomTooSmall', { min: MIN_ROOM }) : t('plan.editor.notes.floorEdgeRooms'))
+/** Whether a move (`moveRoom`, `moveBed`) put the thing exactly where it was asked to go. */
+const landsAt = (at: { x: number; y: number } | null, to: { x: number; y: number }) => !!at && at.x === to.x && at.y === to.y
 /** Each wall's name for the panel's choices ("Верхня"), as message keys. */
 export const WALL_LABEL: Record<Edge, MessageKey> = { n: 'plan.walls.label.n', e: 'plan.walls.label.e', s: 'plan.walls.label.s', w: 'plan.walls.label.w' }
 
 /**
  * The floor plan editor's state and gestures. The layout lives here until "Зберегти"; every
  * change goes through the shared plan rules (`#shared/utils/plan`), so what the editor lets
- * you do is exactly what the server accepts. Mouse, pen and touch all arrive as pointer events:
- * one finger moves what it touches (or the plan, on empty floor), two fingers zoom.
+ * you do is exactly what the server accepts. One finger moves what it touches (or the plan,
+ * on empty floor), two fingers zoom (`usePlanPointers`).
  * @param ward the ward as loaded; the editor starts from its rooms and beds
  * @param box the canvas's scroll box, for fitting and zooming about a point
+ * @param space the canvas, to find the floor under the pointer
  * @returns the layout and selection, undo history, `dirty` and `markSaved` for "Зберегти", and the canvas's and panel's handlers
  */
-export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<HTMLElement | undefined>) {
+export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<HTMLElement | undefined>, space: Ref<PlanSpace | null | undefined>) {
   const rooms = computed(() => (ward.value?.rooms ?? []).filter((r) => !r.archived))
-  const bedsOf = computed<BedsOf>(() => Object.fromEntries(rooms.value.map((r) => [r.id, r.beds.filter((b) => !b.archived).map((b) => b.id as string)])))
+  const bedsOf = computed<BedsOf>(() => bedIdsByRoom({ rooms: rooms.value }))
   const roomOfBed = (bedId: string) => rooms.value.find((r) => r.beds.some((b) => b.id === bedId))
   const nameOf = (roomId: string) => rooms.value.find((r) => r.id === roomId)?.name ?? ''
 
-  const fromWard = (w: WardSetup): PlanLayout => {
-    const live = w.rooms.filter((r) => !r.archived)
-    const shapes = Object.fromEntries(live.map((r) => [r.id, r.shape]))
-    return {
-      floorPlan: w.floorPlan ?? floorOf(shapes),
-      rooms: shapes,
-      beds: Object.fromEntries(live.flatMap((r) => r.beds.filter((b) => !b.archived).map((b) => [b.id, b.place]))),
-    }
-  }
-  const layout = ref<PlanLayout>(fromWard(ward.value!))
-  const snapshot = () => JSON.stringify(layout.value)
-  const savedJson = ref(snapshot())
-  const dirty = computed(() => snapshot() !== savedJson.value)
-  const past = ref<string[]>([])
-  const future = ref<string[]>([])
+  const layout = ref<PlanLayout>(layoutOf(ward.value!))
   const note = ref<PlanNote | null>(null)
   const selected = ref<PlanSelection | null>(null)
   const drag = ref<PlanDrag | null>(null)
-
-  function remember(before: string) { past.value = [...past.value.slice(-49), before]; future.value = [] }
-  function restore(json: string) {
-    layout.value = JSON.parse(json) as PlanLayout
-    const s = selected.value
-    // What was selected may be gone from the plan after stepping back.
-    if (s && (s.kind === 'bed' ? !layout.value.beds[s.id] : !layout.value.rooms[s.id] || (s.kind === 'opening' && !layout.value.rooms[s.id]!.openings[s.index]))) selected.value = null
-    note.value = null
-  }
-  function undo() { const prev = past.value.pop(); if (!prev) return; future.value.push(snapshot()); restore(prev) }
-  function redo() { const next = future.value.pop(); if (!next) return; past.value.push(snapshot()); restore(next) }
-  function markSaved() { savedJson.value = snapshot() }
-  function discard() { restore(savedJson.value); past.value = []; future.value = [] }
+  const history = useUndoHistory(layout, {
+    onRestore: () => {
+      const s = selected.value
+      // What was selected may be gone from the plan after stepping back.
+      if (s && (s.kind === 'bed' ? !layout.value.beds[s.id] : !layout.value.rooms[s.id] || (s.kind === 'opening' && !layout.value.rooms[s.id]!.openings[s.index]))) selected.value = null
+      note.value = null
+    },
+  })
+  const { snapshot } = history
 
   /** Take a new layout as one step that can be undone. The floor follows the rooms. */
   function commit(next: PlanLayout, message?: PlanNote | null) {
     const before = snapshot()
     layout.value = { ...next, floorPlan: floorOf(next.rooms) }
-    if (snapshot() !== before) remember(before)
+    history.record(before)
     note.value = message ?? null
   }
   const stopNote = (text: string): PlanNote => ({ text, tone: 'stop' })
   const names = (ids: string[]) => ids.map(nameOf).join(', ')
 
-  /* ---- zoom ---- */
-  const scale = ref(0.3)
-  /** Room around the floor for grips and dimension lines: about 48 px on screen at any zoom. */
-  const MARGIN = 48
-  const pad = computed(() => Math.max(60, Math.round(MARGIN / scale.value)))
-  const clampScale = (s: number) => Math.max(0.06, Math.min(1.6, s))
-  function fit() {
-    const el = box.value
-    if (!el) return
-    const { width, height } = layout.value.floorPlan
-    // The board grows with the plan up to its tallest (68 % of the window, 720 px), so fit to that.
-    const tallest = Math.min(window.innerHeight * 0.68, 720)
-    scale.value = clampScale(Math.min(1.2, (el.clientWidth - 2 - 2 * MARGIN) / width, (tallest - 2 - 2 * MARGIN) / height))
-    nextTick(() => { el.scrollLeft = 0; el.scrollTop = 0 })
-  }
-  /** Zoom about a point of the canvas box (its middle by default), keeping what is under it in place. */
-  function zoomTo(next: number, at?: { x: number; y: number }) {
-    const el = box.value
-    const from = scale.value
-    scale.value = clampScale(next)
-    if (!el) return
-    const rect = el.getBoundingClientRect()
-    const px = at ? at.x - rect.left : el.clientWidth / 2
-    const py = at ? at.y - rect.top : el.clientHeight / 2
-    const cx = (el.scrollLeft + px) / from
-    const cy = (el.scrollTop + py) / from
-    nextTick(() => { el.scrollLeft = cx * scale.value - px; el.scrollTop = cy * scale.value - py })
-  }
-  const zoom = (by: number) => zoomTo(scale.value * by)
-  function onWheel(e: WheelEvent) {
-    if (!e.ctrlKey && !e.metaKey) return
-    e.preventDefault()
-    zoomTo(scale.value * Math.exp(-e.deltaY / 300), { x: e.clientX, y: e.clientY })
-  }
-  /** How near (in cm) a wall must be to catch a dragged room: about a finger's width on screen. */
-  const reach = () => Math.max(GRID, Math.min(60, 12 / scale.value))
-
-  /* ---- pointer gestures ---- */
-  const fingers = new Map<number, { x: number; y: number }>()
-  let gesture: { cancel: () => void } | null = null
+  const viewport = usePlanViewport(box, () => layout.value.floorPlan)
+  const { scale, reach } = viewport
+  const pointers = usePlanPointers(box, viewport)
 
   function select(next: PlanSelection | null) {
     selected.value = next
@@ -133,105 +81,28 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
 
   /** A press on the canvas: a room, a bed, a door or window, or empty floor. */
   function press(part: PlanPart, id: string, e: PointerEvent, index?: number) {
-    if (e.pointerType === 'mouse' && e.button !== 0) return
-    // A drag on the plan never selects the page's text.
-    e.preventDefault()
-    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    if (fingers.size === 2) return startPinch()
-    if (fingers.size > 2) return
+    if (pointers.down(e) !== 1) return
     if (part !== 'floor') {
       select(selectionFor(part, id, index))
       ;(e.currentTarget as SVGElement | null)?.focus?.({ preventScroll: true })
     }
-    if (part === 'floor') startPan(e)
+    if (part === 'floor') pointers.pan(e, () => select(null))
     else if (part === 'room') startMove(e, id, { kind: 'room', id, edges: [] })
     else if (part === 'bed') startMove(e, id, { kind: 'bed', id, edges: [] })
     else startMove(e, id, { kind: 'opening', id, edges: [], index: index ?? 0 })
   }
   /** A press on a wall or corner of the selected room: drag to resize. */
   function pressWall(id: string, edges: Edge[], e: PointerEvent) {
-    if (e.pointerType === 'mouse' && e.button !== 0) return
-    e.preventDefault()
-    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    if (fingers.size === 2) return startPinch()
+    const count = pointers.down(e)
+    if (count === 0 || count === 2) return
     startMove(e, id, { kind: 'wall', id, edges })
   }
 
   /** A press just outside a corner of the selected room or bed: drag round to turn it. */
   function pressRotate(kind: 'room' | 'bed', id: string, e: PointerEvent) {
-    if (e.pointerType === 'mouse' && e.button !== 0) return
-    e.preventDefault()
-    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    if (fingers.size === 2) return startPinch()
+    const count = pointers.down(e)
+    if (count === 0 || count === 2) return
     startRotate(e, kind, id)
-  }
-
-  /** Follow one pointer until it lifts; `cancel` puts everything back. */
-  function track(e: PointerEvent, on: { move: (dx: number, dy: number, ev: PointerEvent) => void; end: (moved: boolean) => void; cancel: () => void }) {
-    gesture?.cancel()
-    const start = { x: e.clientX, y: e.clientY }
-    const slop = e.pointerType === 'touch' ? 8 : 4
-    let moved = false
-    const move = (ev: PointerEvent) => {
-      if (ev.pointerId !== e.pointerId) return
-      const dx = ev.clientX - start.x
-      const dy = ev.clientY - start.y
-      if (!moved && Math.hypot(dx, dy) < slop) return
-      moved = true
-      on.move(dx, dy, ev)
-    }
-    const stop = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', cancelled)
-      gesture = null
-    }
-    const up = (ev: PointerEvent) => { if (ev.pointerId !== e.pointerId) return; fingers.delete(ev.pointerId); stop(); on.end(moved) }
-    const cancelled = (ev: PointerEvent) => { if (ev.pointerId !== e.pointerId) return; fingers.delete(ev.pointerId); stop(); on.cancel() }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', cancelled)
-    gesture = { cancel: () => { stop(); on.cancel() } }
-  }
-
-  function startPan(e: PointerEvent) {
-    const el = box.value
-    const from = { left: el?.scrollLeft ?? 0, top: el?.scrollTop ?? 0 }
-    track(e, {
-      move: (dx, dy) => { if (el) { el.scrollLeft = from.left - dx; el.scrollTop = from.top - dy } },
-      end: (moved) => { if (!moved) select(null) },
-      cancel: () => {},
-    })
-  }
-
-  function startPinch() {
-    gesture?.cancel()
-    const el = box.value
-    const ids = [...fingers.keys()]
-    const gap = () => { const [a, b] = ids.map((i) => fingers.get(i)!); return { d: Math.hypot(a!.x - b!.x, a!.y - b!.y) || 1, x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2 } }
-    const first = gap()
-    const from = scale.value
-    let last = first
-    const move = (ev: PointerEvent) => {
-      if (!fingers.has(ev.pointerId)) return
-      fingers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY })
-      const now = gap()
-      if (el) { el.scrollLeft -= now.x - last.x; el.scrollTop -= now.y - last.y }
-      last = now
-      zoomTo(from * (now.d / first.d), { x: now.x, y: now.y })
-    }
-    const up = (ev: PointerEvent) => {
-      if (!fingers.has(ev.pointerId)) return
-      fingers.clear()
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
-      gesture = null
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
-    gesture = { cancel: () => up({ pointerId: ids[0]! } as PointerEvent) }
   }
 
   function startMove(e: PointerEvent, id: string, what: { kind: PlanDrag['kind']; id: string; edges: Edge[]; index?: number }) {
@@ -241,14 +112,14 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
     const shape = room ? origin.rooms[room.id] : null
     if (!room || !shape) return
     const k = scale.value
-    const others = (bedsOf.value[room.id] ?? []).filter((b) => b !== id).map((b) => origin.beds[b]).filter((p): p is BedPlace => !!p)
+    const others = placesIn(origin, bedsOf.value, room.id, id)
     const bed = what.kind === 'bed' ? origin.beds[id] : null
     const ghost: Rect | null = what.kind === 'room' ? { x: shape.x, y: shape.y, w: shape.w, h: shape.h } : bed ? { ...footprint(bed), x: shape.x + bed.x, y: shape.y + bed.y } : null
     /** While dragging the floor only grows, so the canvas doesn't shrink under the pointer. */
     const withFloor = (l: PlanLayout): PlanLayout => { const f = floorOf(l.rooms); return { ...l, floorPlan: { width: Math.max(origin.floorPlan.width, f.width), height: Math.max(origin.floorPlan.height, f.height) } } }
     const show = (guides: Guide[], blocked: string[] = []) => { drag.value = { kind: what.kind, id, ghost, guides, blocked, edges: what.edges } }
 
-    track(e, {
+    pointers.track(e, {
       move: (dx, dy, ev) => {
         const cm = { x: dx / k, y: dy / k }
         if (what.kind === 'room') {
@@ -268,14 +139,9 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
         } else if (what.kind === 'wall') {
           let next = origin
           let stop: ResizeStop = null
-          const stickTo = (edge: Edge, value: number) => {
-            const lines = Object.entries(origin.rooms).filter(([key, r]) => key !== id && r).flatMap(([, r]) => (edge === 'e' || edge === 'w' ? [r!.x, r!.x + r!.w] : [r!.y, r!.y + r!.h]))
-            const near = lines.filter((l) => Math.abs(l - value) <= reach()).sort((a, b) => Math.abs(a - value) - Math.abs(b - value))[0]
-            return near ?? Math.round(value / GRID) * GRID
-          }
           for (const edge of what.edges) {
             const wall = edge === 'e' ? shape.x + shape.w + cm.x : edge === 'w' ? shape.x + cm.x : edge === 's' ? shape.y + shape.h + cm.y : shape.y + cm.y
-            const result = resizeRoom(next, bedsOf.value, id, edge, stickTo(edge, wall))
+            const result = resizeRoom(next, bedsOf.value, id, edge, stickTo(origin.rooms, id, edge, wall, reach()))
             next = result.layout
             stop = stop ?? result.stop
           }
@@ -284,9 +150,8 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
           const now = next.rooms[id]!
           show(guidesNear(now, id, next))
         } else if (what.kind === 'opening') {
-          const m = (box.value?.querySelector('svg') as SVGSVGElement | null)?.getScreenCTM()
-          if (!m) return
-          const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse())
+          const p = space.value?.toFloor(ev.clientX, ev.clientY)
+          if (!p) return
           const index = what.index ?? 0
           const opening = shape.openings[index]!
           const wall = wallAt(shape, { x: p.x - shape.x, y: p.y - shape.y })
@@ -301,7 +166,7 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
         drag.value = null
         if (!moved) return
         layout.value = { ...layout.value, floorPlan: floorOf(layout.value.rooms) }
-        if (snapshot() !== before) remember(before)
+        history.record(before)
         // The reason something stopped stays readable after the drop; plain snapping doesn't need words any more.
         if (note.value?.tone !== 'stop') note.value = null
       },
@@ -319,12 +184,11 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
     const room = kind === 'bed' ? roomOfBed(id) : rooms.value.find((r) => r.id === id)
     const shape = room ? origin.rooms[room.id] : null
     const bed = kind === 'bed' ? origin.beds[id] : null
-    const svg = box.value?.querySelector('svg')
-    const m = svg?.getScreenCTM()
-    if (!room || !shape || !m || (kind === 'bed' && !bed)) return
+    if (!room || !shape || (kind === 'bed' && !bed)) return
     const f = bed ? footprint(bed) : null
     const middle = f ? { x: shape.x + f.x + f.w / 2, y: shape.y + f.y + f.h / 2 } : { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 }
-    const c = new DOMPoint(middle.x, middle.y).matrixTransform(m)
+    const c = space.value?.toScreen(middle.x, middle.y)
+    if (!c) return
     const angle = (x: number, y: number) => (Math.atan2(y - c.y, x - c.x) * 180) / Math.PI
     let last = angle(e.clientX, e.clientY)
     let total = 0
@@ -354,7 +218,7 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
       const fp = footprint(next.beds[id]!)
       return { layout: next, rect: { x: s2.x + fp.x, y: s2.y + fp.y, w: fp.w, h: fp.h }, note: { tone: 'info', text: t('plan.editor.notes.releaseBed', { degrees }) } }
     }
-    track(e, {
+    pointers.track(e, {
       move: (_dx, _dy, ev) => {
         // Add up small steps, so turning past half a circle keeps counting the same way.
         const now = angle(ev.clientX, ev.clientY)
@@ -379,7 +243,7 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
         if (!landing) return
         const fl = floorOf(landing.rooms)
         layout.value = { ...landing, floorPlan: fl }
-        if (snapshot() !== before) remember(before)
+        history.record(before)
         const moved = kind === 'room' && land(quarters).note.tone === 'stop'
         if (moved) note.value = stopNote(t('plan.editor.notes.turnedBeside', { room: room.name }))
       },
@@ -400,12 +264,8 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
     if (s.kind === 'room') {
       const shape = layout.value.rooms[s.id]
       if (!shape) return
-      // As far as it goes: a long step shortens until the way is free.
-      for (let step = Math.max(Math.abs(dx), Math.abs(dy)); step >= GRID; step -= GRID) {
-        const to = { x: shape.x + Math.sign(dx) * step, y: shape.y + Math.sign(dy) * step }
-        const at = moveRoom(layout.value.rooms, s.id, to, 0)
-        if (at.x === to.x && at.y === to.y) return commit({ ...layout.value, rooms: { ...layout.value.rooms, [s.id]: { ...shape, ...to } } })
-      }
+      const to = freeStep(shape, dx, dy, (p) => landsAt(moveRoom(layout.value.rooms, s.id, p, 0), p))
+      if (to) return commit({ ...layout.value, rooms: { ...layout.value.rooms, [s.id]: { ...shape, ...to } } })
       const way = moveRoom(layout.value.rooms, s.id, { x: shape.x + Math.sign(dx) * GRID, y: shape.y + Math.sign(dy) * GRID }, 0)
       note.value = stopNote(way.blockedBy.length ? t('plan.editor.notes.roomNext', { others: names(way.blockedBy) }) : t('plan.editor.notes.floorEdge'))
     } else if (s.kind === 'bed') {
@@ -413,12 +273,9 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
       const bed = layout.value.beds[s.id]
       const shape = room && layout.value.rooms[room.id]
       if (!room || !bed || !shape) return
-      const others = (bedsOf.value[room.id] ?? []).filter((b) => b !== s.id).map((b) => layout.value.beds[b]).filter((p): p is BedPlace => !!p)
-      for (let step = Math.max(Math.abs(dx), Math.abs(dy)); step >= GRID; step -= GRID) {
-        const to = { x: bed.x + Math.sign(dx) * step, y: bed.y + Math.sign(dy) * step }
-        const at = moveBed(shape, others, bed, to, 0)
-        if (at && at.x === to.x && at.y === to.y) return commit({ ...layout.value, beds: { ...layout.value.beds, [s.id]: { ...bed, ...to } } })
-      }
+      const others = placesIn(layout.value, bedsOf.value, room.id, s.id)
+      const to = freeStep(bed, dx, dy, (p) => landsAt(moveBed(shape, others, bed, p, 0), p))
+      if (to) return commit({ ...layout.value, beds: { ...layout.value.beds, [s.id]: { ...bed, ...to } } })
       note.value = stopNote(t('plan.editor.notes.bedNext'))
     } else {
       const shape = layout.value.rooms[s.id]
@@ -431,8 +288,8 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
   function onKey(e: KeyboardEvent) {
     if ((e.target as HTMLElement | null)?.closest('input, select, textarea')) return
     const mod = e.metaKey || e.ctrlKey
-    if (mod && (e.key === 'z' || e.key === 'я')) { e.preventDefault(); return e.shiftKey ? redo() : undo() }
-    if (e.key === 'Escape') { if (gesture) gesture.cancel(); else select(null); return }
+    if (mod && (e.key === 'z' || e.key === 'я')) { e.preventDefault(); return e.shiftKey ? history.redo() : history.undo() }
+    if (e.key === 'Escape') { if (!pointers.cancel()) select(null); return }
     const s = selected.value
     if (!s || mod) return
     const step = e.shiftKey ? 50 : GRID
@@ -505,7 +362,7 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
     const bed = layout.value.beds[bedId]
     const shape = room && layout.value.rooms[room.id]
     if (!room || !bed || !shape) return null
-    const others = (bedsOf.value[room.id] ?? []).filter((b) => b !== bedId).map((b) => layout.value.beds[b]).filter((p): p is BedPlace => !!p)
+    const others = placesIn(layout.value, bedsOf.value, room.id, bedId)
     const to = { x: bed.x, y: bed.y, [axis]: value }
     const at = moveBed(shape, others, bed, to, 0)
     if (!at || at.x !== to.x || at.y !== to.y) return at?.stop === 'bed' ? t('plan.editor.notes.bedThere') : t('plan.editor.notes.bedThroughWall', { min: GRID, max: (axis === 'x' ? shape.w - footprint(bed).w : shape.h - footprint(bed).h) - GRID })
@@ -559,16 +416,11 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
   /* ---- what the page shows ---- */
   const unplacedRooms = computed(() => rooms.value.filter((r) => !layout.value.rooms[r.id]))
   const unplacedBeds = computed(() => rooms.value.filter((r) => layout.value.rooms[r.id]).flatMap((r) => r.beds.filter((b) => !b.archived && !layout.value.beds[b.id]).map((b) => ({ room: r, bed: b }))))
-  const issues = computed(() => layoutIssues(rooms.value.map((r) => ({
-    id: r.id, name: r.name, shape: layout.value.rooms[r.id] ?? null,
-    beds: r.beds.filter((b) => !b.archived).map((b) => ({ id: b.id, number: b.number, place: layout.value.beds[b.id] ?? null })),
-  })), floorOf(layout.value.rooms)))
-
-  onBeforeUnmount(() => gesture?.cancel())
+  const issues = computed(() => layoutIssues(roomsForCheck({ rooms: rooms.value }, layout.value), floorOf(layout.value.rooms)))
 
   return {
-    pad, rooms, bedsOf, roomOfBed, layout, dirty, past, future, note, selected, drag, scale, issues, unplacedRooms, unplacedBeds,
-    undo, redo, markSaved, discard, commit, select, selectionFor, press, pressWall, pressRotate, onKey, onWheel, fit, zoom,
+    pad: viewport.pad, rooms, bedsOf, roomOfBed, layout, dirty: history.dirty, canUndo: history.canUndo, canRedo: history.canRedo, note, selected, drag, scale, issues, unplacedRooms, unplacedBeds,
+    undo: history.undo, redo: history.redo, markSaved: history.markSaved, discard: history.discard, commit, select, selectionFor, press, pressWall, pressRotate, onKey, onWheel: viewport.onWheel, fit: viewport.fit, zoom: viewport.zoom,
     turn, turnWholeRoom, unplaceBed, putBed, putRoom, unplaceRoom, arrange, fitToBeds, setRoomSize, setRoomPlace, setBedPlace, addOpening, removeOpening, setOpening, headOf,
   }
 }

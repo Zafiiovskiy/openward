@@ -7,7 +7,6 @@ definePageMeta({ can: 'accounts.manage' })
 useHead({ title: () => t('admin.accounts.title') })
 
 const auth = useAuth()
-const toast = useToast()
 const { confirm } = useConfirm()
 const { data: accounts, refresh: refreshAccounts } = await useFetch('/api/accounts', { default: () => [] })
 const { data: invites, refresh: refreshInvites } = await useFetch('/api/invites', { default: () => [] })
@@ -38,18 +37,9 @@ const columns = computed(() => defineColumns<AccountRow>([
 ]))
 
 /** One place that sends account changes: success as a toast, a refusal as the page alert. */
-const problem = ref('')
-async function update(account: AccountRow, body: { role?: Role; extraPermissions?: Permission[]; active?: boolean }) {
-  problem.value = ''
-  try {
-    const { message } = await $fetch(`/api/accounts/${account.id}`, { method: 'PATCH', body })
-    toast.success(message)
-  } catch (error) {
-    problem.value = firstError(error)
-  } finally {
-    await refreshAccounts()
-  }
-}
+const { problem, run } = useAction()
+const update = (account: AccountRow, body: { role?: Role; extraPermissions?: Permission[]; active?: boolean }) =>
+  run(() => $fetch(`/api/accounts/${account.id}`, { method: 'PATCH', body }), refreshAccounts)
 
 async function disable(a: AccountRow) {
   const ok = await confirm({
@@ -156,9 +146,7 @@ async function revoke(id: string) {
     danger: true,
   })
   if (!ok) return
-  const { message } = await $fetch<{ message: string }>(`/api/invites/${id}`, { method: 'DELETE' })
-  toast.success(message)
-  await refreshInvites()
+  await run(() => $fetch<{ message: string }>(`/api/invites/${id}`, { method: 'DELETE' }), refreshInvites)
 }
 const usesText = (used: number, max: number | null) => (max === null ? t('admin.accounts.invites.usesUnlimited', { used }) : t('admin.accounts.invites.usesOf', { used, max }))
 const inviteName = (invite: { label: string | null; role: Role }) => invite.label || t('admin.accounts.invites.named', { role: t(ROLE_LABEL[invite.role]).toLowerCase() })

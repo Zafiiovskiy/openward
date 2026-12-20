@@ -12,6 +12,13 @@ import { doorSwing } from '#shared/utils/plan'
 export interface PlanBed { id: string; number: number; state: BedState; place: BedPlace | null; label?: string; note?: string; noteClass?: string; aria: string; disabled?: boolean }
 export interface PlanRoom { id: string; name: string; caption?: string; shape: RoomShape | null; beds: PlanBed[] }
 export type PlanPart = 'room' | 'bed' | 'opening' | 'floor'
+/** Between the screen and the floor: what the editor needs to place things under the pointer. Null before the plan is drawn. */
+export interface PlanSpace {
+  /** A point on the screen (client pixels) in the floor's centimetres. */
+  toFloor: (clientX: number, clientY: number) => DOMPoint | null
+  /** A point of the floor (centimetres) on the screen. */
+  toScreen: (x: number, y: number) => DOMPoint | null
+}
 
 const { floor, rooms, selectedId = null, liftedId = null, spin = null, scale, editable = false, pad = 40 } = defineProps<{
   floor: FloorPlan
@@ -32,7 +39,15 @@ const emit = defineEmits<{
   activate: [part: PlanPart, id: string, index?: number]
 }>()
 const svg = ref<SVGSVGElement>()
-defineExpose({ svg })
+const toFloor = (clientX: number, clientY: number) => {
+  const m = svg.value?.getScreenCTM()
+  return m ? new DOMPoint(clientX, clientY).matrixTransform(m.inverse()) : null
+}
+const toScreen = (x: number, y: number) => {
+  const m = svg.value?.getScreenCTM()
+  return m ? new DOMPoint(x, y).matrixTransform(m) : null
+}
+defineExpose<PlanSpace>({ toFloor, toScreen })
 
 const WALL = 10
 const placed = computed(() => rooms.filter((r) => r.shape))

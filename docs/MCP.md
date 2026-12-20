@@ -134,7 +134,7 @@ The rooms view and the free beds skip rooms with no beds; the board's plan and S
 
 A report answers in one call what would otherwise take a call per day or per patient: a month of write-offs, the stock movement per drug, the stays of a period with their fields. An agent then turns the rows into whatever the job needs (a Word table for the hospital's main stock, a CSV for Excel, a message), or carries the numbers to another system.
 
-1. `report_catalog`: the sources and their columns. Field columns are `patient.<key>`, `stay.<key>`, `drug.<key>`; choice columns list their options.
+1. `report_catalog`: the sources and their columns, with `defaultColumns` for each source (a good first report). Field columns are `patient.<key>`, `stay.<key>`, `drug.<key>`; choice columns list their options.
 2. `run_report` with a definition: `{ source, columns, filters, groupBy }` and a period. Filters use the operators of field conditions; choices go by option value, results show labels. `groupBy` sorts by a column and adds `groups`, one per value with its row count and sums; with `rows: false` only the counts and sums come back.
 3. `create_report` to keep one under a name; then every week or month: `run_report { reportId, from, to }`. `update_report` changes only what you send.
 

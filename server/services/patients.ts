@@ -1,53 +1,31 @@
 import { sql } from 'kysely'
 import { newId, type AdmissionId, type PatientId, type UserId } from '#shared/ids'
+import type { PatientAuditAction, PatientAuditData } from '#shared/types/audit'
 import type { CurrentUser } from '#shared/types/auth'
-import { formatValue } from '#shared/fields/engine'
-import type { FieldDef, FieldValues, StayStatus } from '#shared/fields/types'
-import type { BedRef, KnownPatient, PatientDetail, PatientListRow, StayEvent } from '#shared/types/patients'
-import { t, type MessageKey } from '#shared/i18n'
+import type { StayStatus } from '#shared/fields/types'
+import type { KnownPatient, PatientDetail, PatientListRow, StayEvent } from '#shared/types/patients'
+import { t } from '#shared/i18n'
 import { CLOCK_SKEW_MS } from '#shared/schemas/administrations'
 import type { PatientStatus } from '#shared/schemas/patients'
-import { bedCode, bedLabel } from '#shared/utils/beds'
 import { FOUND, personScore, personText } from '#shared/utils/personMatch'
 import { fullName, shortName } from '#shared/utils/names'
 import { quantityText } from '#shared/utils/plural'
 import type { Db } from '../db/client'
 import { audit } from './audit'
-import { AppError, ValidationError, bedTaken, notFound } from './errors'
+import { bedRefs, plainRef, requireFreeBed, requireOpenBed } from './beds'
+import { AppError, ValidationError, bedTaken, isUniqueViolation, notFound } from './errors'
 import { checkFields, drugDetail, listFieldDefs, readFields, readableFields } from './fields'
+import { describeEntry, fieldChanges, readPatientAudit, stayEvents } from './patientHistory'
 import { brief, initialStatus, listStatuses } from './statuses'
 
-/* ---------- beds ---------- */
-
-/** Every bed with its room, so ids can become "Палата 506, ліжко 1" without another query. */
-async function bedRefs(db: Db): Promise<Map<string, BedRef & { inUse: boolean }>> {
-  const rows = await db.selectFrom('beds').innerJoin('rooms', 'rooms.id', 'beds.room_id')
-    .select(['beds.id', 'beds.number', 'beds.in_use', 'beds.archived_at', 'rooms.name as roomName'])
-    .orderBy('rooms.sort').orderBy('beds.sort').execute()
-  return new Map(rows.map((r) => [r.id, {
-    id: r.id, roomName: r.roomName, number: r.number, code: bedCode(r.roomName, r.number), label: bedLabel(r.roomName, r.number), inUse: r.in_use === 1 && r.archived_at === null,
-  }]))
+/** An action on a patient in the action log, with the data its kind of entry carries. */
+async function auditPatient<A extends PatientAuditAction>(db: Db, user: CurrentUser, patientId: string, action: A, data: PatientAuditData[A], now: Date) {
+  await audit(db, { userId: user.id, action, object: 'patient', objectId: patientId, data: { ...data } }, now)
 }
 
-const plainRef = ({ inUse: _inUse, ...ref }: BedRef & { inUse: boolean }): BedRef => ref
-
-/** Beds a patient can be put in: open for use and nobody on them. */
-export async function freeBeds(db: Db): Promise<BedRef[]> {
-  const [beds, taken] = await Promise.all([
-    bedRefs(db),
-    db.selectFrom('admissions').select('bed_id').where('discharged_at', 'is', null).execute(),
-  ])
-  const busy = new Set(taken.map((t) => t.bed_id))
-  return [...beds.values()].filter((b) => b.inUse && !busy.has(b.id)).map(plainRef)
-}
-
-async function requireFreeBed(db: Db, bedId: string): Promise<BedRef> {
-  const bed = (await bedRefs(db)).get(bedId)
-  if (!bed) throw notFound(t('ward.nouns.bed'))
-  if (!bed.inUse) throw new AppError(409, 'bed_closed', t('ward.bed.closedError', { bed: bed.label }), 'bedId')
-  const busy = await db.selectFrom('admissions').select('id').where('bed_id', '=', bed.id).where('discharged_at', 'is', null).executeTakeFirst()
-  if (busy) throw bedTaken(bed.label)
-  return plainRef(bed)
+/** The bed of the patient's open stay, if they are on the ward. */
+async function openStayOf(db: Db, patientId: PatientId) {
+  return db.selectFrom('admissions').select('bed_id').where('patient_id', '=', patientId).where('discharged_at', 'is', null).executeTakeFirst()
 }
 
 async function openStay(db: Db, admissionId: string) {
@@ -143,44 +121,9 @@ export async function findPatients(db: Db, query: string, limit = 10): Promise<(
 export async function findByHistory(db: Db, historyNo: string): Promise<KnownPatient | null> {
   const p = await db.selectFrom('patients').selectAll().where('history_no', '=', historyNo.trim()).executeTakeFirst()
   if (!p) return null
-  const open = await db.selectFrom('admissions').select('bed_id').where('patient_id', '=', p.id).where('discharged_at', 'is', null).executeTakeFirst()
+  const open = await openStayOf(db, p.id)
   const bed = open ? (await bedRefs(db)).get(open.bed_id) : undefined
   return { lastName: p.last_name, firstName: p.first_name, fields: readFields(p.fields), bed: bed ? plainRef(bed) : null }
-}
-
-/* ---------- history ---------- */
-
-const COLUMN_LABEL: Record<string, MessageKey> = { lastName: 'ward.patient.lastName', firstName: 'ward.patient.firstName', isolation: 'ward.bedStates.isolation' }
-/** Entries written before these became fields (migration 0004) used the old column names. */
-const LEGACY: Record<string, string> = { patronymic: 'fields.patronymic', birthDate: 'fields.birth_date', plannedDischargeOn: 'stayFields.planned_discharge' }
-type Change = { field: string; from: unknown; to: unknown }
-
-/** Turn one audit entry into lines a nurse can read, in the words of the clinic's own fields. */
-function describe(action: string, data: Record<string, unknown>, defs: FieldDef[]): string[] {
-  const shown = (raw: string, value: unknown) => {
-    const field = LEGACY[raw] ?? raw
-    if (typeof value === 'boolean') return t(value ? 'common.yes' : 'common.no').toLowerCase()
-    const def = defs.find((d) => `${d.object === 'patient' ? 'fields' : 'stayFields'}.${d.key}` === field)
-    if (!def) return value === null || value === undefined || value === '' ? '—' : String(value)
-    return formatValue(def, { [def.key]: value as FieldValues[string] })
-  }
-  const columnLabel = (field: string) => { const key = COLUMN_LABEL[field]; return key && t(key) }
-  const label = (raw: string, field = LEGACY[raw] ?? raw) => columnLabel(field) ?? defs.find((d) => `${d.object === 'patient' ? 'fields' : 'stayFields'}.${d.key}` === field)?.label ?? field
-  switch (action) {
-    case 'admit': return [t(data['readmitted'] ? 'ward.history.readmitted' : 'ward.history.admitted', { bed: String(data['bed']) })]
-    case 'transfer': return [t('ward.history.transferredFrom', { from: String(data['from']), to: String(data['to']) })]
-    case 'status': return [t('ward.history.status', { from: String(data['from']), to: String(data['to']) })]
-    case 'discharge': return [t('ward.history.discharged')]
-    case 'update': return ((data['changes'] ?? []) as Change[]).map((c) => `${label(c.field)}: ${shown(c.field, c.from)} → ${shown(c.field, c.to)}`)
-    default: return [action]
-  }
-}
-
-/** What changed between two sets of values, as audit entries ("fields.weight: 27.9 → 27.4"). */
-function diff(prefix: string, before: Record<string, unknown>, after: Record<string, unknown>): Change[] {
-  const keys = new Set([...Object.keys(before), ...Object.keys(after)])
-  return [...keys].filter((k) => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null))
-    .map((k) => ({ field: prefix ? `${prefix}.${k}` : k, from: before[k] ?? null, to: after[k] ?? null }))
 }
 
 /**
@@ -214,23 +157,8 @@ export async function getPatient(db: Db, id: string): Promise<PatientDetail> {
   const byKey = new Map(statuses.map((s) => [s.key, s]))
   const drugDefs = defs.filter((d) => d.object === 'drug')
 
-  const label = (bedId: string) => beds.get(bedId)?.label ?? t('ward.history.someBed')
-  const parsed = audits.map((a) => ({ ...a, data: JSON.parse(a.data) as Record<string, unknown> }))
-  const byStay = (action: string, admissionId: string) => parsed.filter((a) => a.action === action && a.data['admissionId'] === admissionId)
-
-  const events: StayEvent[] = []
-  for (const s of stays) {
-    const moves = transfers.filter((t) => t.admission_id === s.id).sort((a, b) => a.moved_at.localeCompare(b.moved_at))
-    events.push({ at: s.admitted_at, text: t('ward.history.admitted', { bed: label(moves[0]?.from_bed_id ?? s.bed_id) }), by: byStay('admit', s.id)[0]?.by ?? null })
-    for (const m of moves) events.push({ at: m.moved_at, text: t('ward.history.transferred', { bed: label(m.to_bed_id) }), by: m.by })
-    // A status set while moving the ward to OpenWard carries the time it really happened.
-    for (const a of byStay('status', s.id)) if (!a.data['ends']) events.push({ at: typeof a.data['at'] === 'string' ? a.data['at'] : a.at, text: String(a.data['to']), by: a.by })
-    if (s.discharged_at) {
-      const ended = byStay('status', s.id).find((a) => a.data['ends']) ?? byStay('discharge', s.id)[0]
-      events.push({ at: s.discharged_at, text: statusById.get(s.status_id)?.label ?? t('ward.history.discharged'), by: ended?.by ?? null })
-    }
-  }
-  events.sort((a, b) => a.at.localeCompare(b.at))
+  const parsed = audits.map(readPatientAudit)
+  const events = stayEvents(stays, transfers, parsed, statuses, (bedId) => beds.get(bedId)?.label ?? t('ward.history.someBed'))
 
   const current = stays.find((s) => s.discharged_at === null) ?? stays.at(-1)
   const currentBed = current ? beds.get(current.bed_id) : undefined
@@ -252,7 +180,7 @@ export async function getPatient(db: Db, id: string): Promise<PatientDetail> {
     events,
     doses: doses.map((d) => ({ id: d.id, at: d.given_at, drug: [d.name, drugDetail(drugDefs, d.fields)].filter(Boolean).join(', '), quantity: quantityText(d.quantity, d.unit), by: d.by })),
     doseCount: Number(doseCount.n),
-    changes: parsed.flatMap((a) => describe(a.action, a.data, defs).map((text): StayEvent => ({ at: a.at, text, by: a.by }))),
+    changes: parsed.flatMap((a) => describeEntry(a, defs).map((text): StayEvent => ({ at: a.at, text, by: a.by }))),
     fieldsText: readableFields(defs, 'patient', fields),
   }
 }
@@ -278,7 +206,7 @@ export async function admit(
   const at = input.admittedAt ? new Date(input.admittedAt).toISOString() : now.toISOString()
   const known = await db.selectFrom('patients').selectAll().where('history_no', '=', input.historyNo).executeTakeFirst()
   if (known) {
-    const open = await db.selectFrom('admissions').select('bed_id').where('patient_id', '=', known.id).where('discharged_at', 'is', null).executeTakeFirst()
+    const open = await openStayOf(db, known.id)
     if (open) {
       const where = (await bedRefs(db)).get(open.bed_id)?.label ?? t('ward.bed.someBed')
       throw new AppError(409, 'already_admitted', t('ward.admit.alreadyIn', { name: fullName(known.last_name, known.first_name), bed: where }), 'historyNo')
@@ -304,7 +232,7 @@ export async function admit(
   const patientId: PatientId = known?.id ?? newId('patient')
   const admissionId: AdmissionId = newId('admission')
   const changes = known
-    ? [...diff('', { lastName: known.last_name, firstName: known.first_name }, { lastName: input.lastName, firstName: input.firstName }), ...diff('fields', storedFields, patientValues)]
+    ? [...fieldChanges('', { lastName: known.last_name, firstName: known.first_name }, { lastName: input.lastName, firstName: input.firstName }), ...fieldChanges('fields', storedFields, patientValues)]
     : []
 
   try {
@@ -320,12 +248,12 @@ export async function admit(
     })
   } catch (error) {
     // Someone else took the bed between the check and the insert (one open stay per bed is a unique index).
-    if (String(error).includes('UNIQUE')) throw bedTaken(bed.label)
+    if (isUniqueViolation(error)) throw bedTaken(bed.label)
     throw error
   }
 
-  await audit(db, { userId: user.id, action: 'admit', object: 'patient', objectId: patientId, data: { admissionId, bed: bed.label, readmitted: Boolean(known) } })
-  if (changes.length) await audit(db, { userId: user.id, action: 'update', object: 'patient', objectId: patientId, data: { changes } })
+  await auditPatient(db, user, patientId, 'admit', { admissionId, bed: bed.label, readmitted: Boolean(known) }, now)
+  if (changes.length) await auditPatient(db, user, patientId, 'update', { changes }, now)
   return { patientId, admissionId, message: t('ward.admit.done', { name: shortName(input.lastName, input.firstName), bed: bed.label }), ignored }
 }
 
@@ -335,13 +263,11 @@ export async function admit(
  * @returns `{ message, admissionId, bed, swapped?, warnings }`: warnings such as a patient in isolation now sharing a room
  * @throws AppError 409 `not_admitted`, 422 `same_bed`, 404, 409 `bed_closed`, 409 `bed_taken` (naming who is there) without `swap`
  */
-export async function transfer(db: Db, user: CurrentUser, admissionId: string, bedId: string, now = new Date(), opts: { swap?: boolean } = {}) {
+export async function transfer(db: Db, user: CurrentUser, admissionId: string, bedId: string, opts: { swap?: boolean } = {}, now = new Date()) {
   const stay = await openStay(db, admissionId)
   if (stay.bed_id === bedId) throw new AppError(422, 'same_bed', t('ward.transfer.sameBed'), 'bedId')
   const beds = await bedRefs(db)
-  const to = beds.get(bedId)
-  if (!to) throw notFound(t('ward.nouns.bed'))
-  if (!to.inUse) throw new AppError(409, 'bed_closed', t('ward.bed.closedError', { bed: to.label }), 'bedId')
+  const to = requireOpenBed(beds, bedId)
   const from = beds.get(stay.bed_id)!
   const there = await db.selectFrom('admissions').innerJoin('patients', 'patients.id', 'admissions.patient_id')
     .select(['admissions.id', 'admissions.patient_id', 'patients.last_name', 'patients.first_name'])
@@ -363,11 +289,11 @@ export async function transfer(db: Db, user: CurrentUser, admissionId: string, b
       await trx.insertInto('transfers').values({ id: newId('transfer'), admission_id: stay.id, from_bed_id: stay.bed_id, to_bed_id: to.id, moved_at: at, user_id: user.id as UserId }).execute()
     })
   } catch (error) {
-    if (String(error).includes('UNIQUE')) throw bedTaken(to.label)
+    if (isUniqueViolation(error)) throw bedTaken(to.label)
     throw error
   }
-  await audit(db, { userId: user.id, action: 'transfer', object: 'patient', objectId: stay.patient_id, data: { admissionId: stay.id, from: from.code, to: to.code } })
-  if (there) await audit(db, { userId: user.id, action: 'transfer', object: 'patient', objectId: there.patient_id, data: { admissionId: there.id, from: to.code, to: from.code } })
+  await auditPatient(db, user, stay.patient_id, 'transfer', { admissionId: stay.id, from: from.code, to: to.code }, now)
+  if (there) await auditPatient(db, user, there.patient_id, 'transfer', { admissionId: there.id, from: to.code, to: from.code }, now)
   const name = shortName(stay.last_name, stay.first_name)
   const otherName = there ? shortName(there.last_name, there.first_name) : ''
   return {
@@ -400,7 +326,7 @@ async function isolationWarnings(db: Db, admissionIds: string[]): Promise<string
  * @returns `{ message, status, endsStay, next }`: the next steps allowed from the new status
  * @throws AppError 409 `not_admitted`, 422 `unknown_status`, 422 `status_archived`, 422 `transition_not_allowed` (naming the allowed ones), 422 `future`, 422 `before_admission`
  */
-export async function changeStatus(db: Db, user: CurrentUser, admissionId: string, key: string, now = new Date(), at?: string) {
+export async function changeStatus(db: Db, user: CurrentUser, admissionId: string, key: string, at?: string, now = new Date()) {
   const stay = await openStay(db, admissionId)
   const when = at ? new Date(at) : now
   if (at && when.getTime() > now.getTime() + CLOCK_SKEW_MS) throw new AppError(422, 'future', t('ward.status.future'), 'at')
@@ -415,7 +341,7 @@ export async function changeStatus(db: Db, user: CurrentUser, admissionId: strin
     throw new AppError(422, 'transition_not_allowed', t('ward.status.notAllowed', { from: from.label, to: to.label, allowed }), 'status')
   }
   await db.updateTable('admissions').set({ status_id: to.id, ...(to.endsStay ? { discharged_at: when.toISOString() } : {}) }).where('id', '=', stay.id).execute()
-  await audit(db, { userId: user.id, action: 'status', object: 'patient', objectId: stay.patient_id, data: { admissionId: stay.id, from: from?.label ?? '—', to: to.label, ends: to.endsStay, ...(at ? { at: when.toISOString() } : {}) } })
+  await auditPatient(db, user, stay.patient_id, 'status', { admissionId: stay.id, from: from?.label ?? '—', to: to.label, ends: to.endsStay, ...(at ? { at: when.toISOString() } : {}) }, now)
   const next = to.endsStay ? [] : to.next.filter((k) => statuses.some((s) => s.key === k && !s.archived))
   return { message: to.endsStay ? `${to.label}: ${shortName(stay.last_name, stay.first_name)}` : `${shortName(stay.last_name, stay.first_name)}: ${to.label.toLowerCase()}`, status: to.key, endsStay: to.endsStay, next }
 }
@@ -425,16 +351,16 @@ export async function changeStatus(db: Db, user: CurrentUser, admissionId: strin
  * @returns the names and fields as saved, `ignored` and `cleared` (see `checkFields`)
  * @throws AppError 404, ValidationError 422
  */
-export async function updatePatient(db: Db, user: CurrentUser, id: string, input: { lastName?: string; firstName?: string; fields: Record<string, unknown> }) {
+export async function updatePatient(db: Db, user: CurrentUser, id: string, input: { lastName?: string; firstName?: string; fields: Record<string, unknown> }, now = new Date()) {
   const p = await db.selectFrom('patients').selectAll().where('id', '=', id as PatientId).executeTakeFirst()
   if (!p) throw notFound(t('ward.nouns.patient'))
   const stored = readFields(p.fields)
   const { values, json, ignored, cleared } = await checkFields(db, 'patient', input.fields, stored, { path: 'fields', only: new Set(Object.keys(input.fields)) })
   const names = { lastName: input.lastName ?? p.last_name, firstName: input.firstName ?? p.first_name }
-  const changes = [...diff('', { lastName: p.last_name, firstName: p.first_name }, names), ...diff('fields', stored, values)]
+  const changes = [...fieldChanges('', { lastName: p.last_name, firstName: p.first_name }, names), ...fieldChanges('fields', stored, values)]
   if (changes.length) {
     await db.updateTable('patients').set({ last_name: names.lastName, first_name: names.firstName, fields: json }).where('id', '=', p.id).execute()
-    await audit(db, { userId: user.id, action: 'update', object: 'patient', objectId: p.id, data: { changes } })
+    await auditPatient(db, user, p.id, 'update', { changes }, now)
   }
   return { message: t('ward.patient.saved'), ...names, fields: values, ignored, cleared }
 }
@@ -444,14 +370,14 @@ export async function updatePatient(db: Db, user: CurrentUser, id: string, input
  * @returns the fields as saved, `ignored` and `cleared` (see `checkFields`)
  * @throws AppError 409 `not_admitted` for a stay that ended, ValidationError 422
  */
-export async function updateStay(db: Db, user: CurrentUser, admissionId: string, input: { fields: Record<string, unknown> }) {
+export async function updateStay(db: Db, user: CurrentUser, admissionId: string, input: { fields: Record<string, unknown> }, now = new Date()) {
   const stay = await openStay(db, admissionId)
   const stored = readFields(stay.fields)
   const { values, json, ignored, cleared } = await checkFields(db, 'admission', input.fields, stored, { path: 'fields', only: new Set(Object.keys(input.fields)) })
-  const changes = diff('stayFields', stored, values)
+  const changes = fieldChanges('stayFields', stored, values)
   if (changes.length) {
     await db.updateTable('admissions').set({ fields: json }).where('id', '=', stay.id).execute()
-    await audit(db, { userId: user.id, action: 'update', object: 'patient', objectId: stay.patient_id, data: { changes } })
+    await auditPatient(db, user, stay.patient_id, 'update', { changes }, now)
   }
   return { message: t('ward.patient.saved'), fields: values, ignored, cleared }
 }

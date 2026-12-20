@@ -9,11 +9,9 @@ useHead({ title: () => t('admin.backups.title') })
  * Settings › Резервні копії: is the database being copied, when it last caught up, and a
  * restore check that proves the copy can be brought back. Set up in docs/INSTALL.md.
  */
-const toast = useToast()
 const { data: status, refresh, error } = await useFetch<BackupStatus>('/api/backups')
 const check = ref<RestoreCheck | null>(null)
-const checking = ref(false)
-const problem = ref('')
+const { problem, busy: checking, run } = useAction()
 
 type State = 'ok' | 'behind' | 'off' | 'broken'
 const state = computed<State>(() => {
@@ -36,20 +34,15 @@ const countItems = (c: BackupStatus['counts']) => [
 ]
 const ENV_EXAMPLES: Record<string, string> = { variable: 'LITESTREAM_REPLICA_URL', file: 'file:///backup/openward', sftp: 'sftp://openward@nas/volume1/openward' }
 
+/** A failed restore check is a finding, not an error: its words go to the alert, with no toast. */
 async function runCheck() {
-  checking.value = true
-  problem.value = ''
   check.value = null
-  try {
+  await run(async () => {
     check.value = await $fetch<RestoreCheck>('/api/backups/check', { method: 'POST' })
-    if (check.value.ok) toast.success(t('admin.backups.checked'))
-    else problem.value = check.value.message
-  } catch (e) {
-    problem.value = firstError(e)
-  } finally {
-    checking.value = false
-    await refresh()
-  }
+    if (check.value.ok) return { message: t('admin.backups.checked') }
+    problem.value = check.value.message
+    return null
+  }, refresh)
 }
 </script>
 

@@ -13,6 +13,10 @@ export const SETUP_PATH = '/setup'
 export const patientPath = (id: string): string => `/patients/${id}`
 /** A drug's page: its stock, batches and movements. */
 export const drugPath = (id: string): string => `/stock/${id}`
+/** The reports page with a saved report open (`readReportQuery` reads `report`). */
+export const reportPath = (id: string): string => `/reports?report=${encodeURIComponent(id)}`
+/** Settings › Пости: the ward's stations. */
+export const STATIONS_PATH = '/settings/stations'
 
 /**
  * Where to go after signing in: the `next` the sign-in page was sent with, when it is a path in

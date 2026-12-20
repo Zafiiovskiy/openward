@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,12 +13,25 @@ import { AppError } from './errors'
  * (a folder on the Synology, SFTP, S3-compatible storage). This reads its state and can
  * restore the copy into a temporary file to prove it works, without touching the live data.
  */
-const CONFIG = process.env['LITESTREAM_CONFIG'] ?? '/etc/litestream.yml'
-const BIN = process.env['LITESTREAM_BIN'] ?? 'litestream'
 
-const run = (args: string[], timeout = 60_000) => new Promise<string>((resolve, reject) => {
-  execFile(BIN, args, { timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => (error ? reject(new Error(stderr || error.message)) : resolve(stdout)))
-})
+/**
+ * Runs Litestream with these arguments.
+ * @param timeout milliseconds before it is stopped
+ * @returns what it printed
+ * @throws Error with what it printed on failure, or when it isn't installed
+ */
+export type Litestream = (args: string[], timeout?: number) => Promise<string>
+
+/** How this server backs up: the live database, Litestream's config and target, and Litestream itself. */
+export interface BackupSetup {
+  /** The live database file. */
+  dbPath: string
+  /** Where copies go (LITESTREAM_REPLICA_URL); none when backups aren't set up. */
+  replicaUrl: string | undefined
+  /** Litestream's config file. */
+  configPath: string
+  litestream: Litestream
+}
 
 /** "sftp://user:secret@nas/volume1/openward" → "sftp://user@nas/volume1/openward". */
 export function redactTarget(url: string | undefined): string | null {
@@ -55,24 +67,23 @@ async function liveCounts(db: Db): Promise<Counts> {
   return { patients: await n('patients'), stays: await n('admissions'), administrations: await n('administrations'), movements: await n('stock_movements') }
 }
 
-const hasLitestream = () => new Promise<boolean>((resolve) => execFile(BIN, ['version'], { timeout: 5000 }, (e) => resolve(!e)))
+const hasLitestream = (litestream: Litestream) => litestream(['version'], 5000).then(() => true, () => false)
 
 /**
  * What Settings › Резервні копії shows: whether Litestream is set up and installed, where it copies
  * to (without the password), the last copy and how far behind it is, the database's size and counts.
  * A Litestream that doesn't answer comes back as `problem`, not as an error.
- * @param dbPath the live database file
  */
-export async function backupStatus(db: Db, dbPath: string): Promise<BackupStatus> {
-  const target = process.env['LITESTREAM_REPLICA_URL']
+export async function backupStatus(db: Db, setup: BackupSetup): Promise<BackupStatus> {
+  const { dbPath, replicaUrl: target, configPath, litestream } = setup
   const size = (p: string) => (existsSync(p) ? statSync(p).size : 0)
   const base = {
-    configured: Boolean(target), target: redactTarget(target), litestream: await hasLitestream(),
+    configured: Boolean(target), target: redactTarget(target), litestream: await hasLitestream(litestream),
     database: { sizeBytes: size(dbPath), walBytes: size(`${dbPath}-wal`) }, counts: await liveCounts(db),
   }
   if (!base.configured || !base.litestream) return { ...base, lastCopyAt: null, lagSeconds: null, problem: null }
   try {
-    return { ...base, ...parseGenerations(await run(['generations', '-config', CONFIG, dbPath])), problem: null }
+    return { ...base, ...parseGenerations(await litestream(['generations', '-config', configPath, dbPath])), problem: null }
   } catch (error) {
     return { ...base, lastCopyAt: null, lagSeconds: null, problem: t('admin.backups.server.noAnswer', { error: String((error as Error).message).slice(0, 300) }) }
   }
@@ -81,16 +92,16 @@ export async function backupStatus(db: Db, dbPath: string): Promise<BackupStatus
 /**
  * Restore the backup into a temporary file and check it: SQLite's integrity check, and the
  * same counts as the live database (a copy may be a few seconds behind).
- * @param dbPath the live database file
  * @throws AppError 409 `not_configured`, 409 `no_litestream`, 409 `restore_failed`
  */
-export async function checkRestore(db: Db, user: Actor, dbPath: string): Promise<RestoreCheck> {
-  if (!process.env['LITESTREAM_REPLICA_URL']) throw new AppError(409, 'not_configured', t('admin.backups.server.notConfigured'))
-  if (!(await hasLitestream())) throw new AppError(409, 'no_litestream', t('admin.backups.server.noLitestream'))
+export async function checkRestore(db: Db, user: Actor, setup: BackupSetup, now = new Date()): Promise<RestoreCheck> {
+  const { dbPath, replicaUrl, configPath, litestream } = setup
+  if (!replicaUrl) throw new AppError(409, 'not_configured', t('admin.backups.server.notConfigured'))
+  if (!(await hasLitestream(litestream))) throw new AppError(409, 'no_litestream', t('admin.backups.server.noLitestream'))
   const dir = mkdtempSync(join(tmpdir(), 'openward-restore-'))
   const out = join(dir, 'check.db')
   try {
-    await run(['restore', '-config', CONFIG, '-o', out, dbPath], 300_000)
+    await litestream(['restore', '-config', configPath, '-o', out, dbPath], 300_000)
     const copy = new Database(out, { readonly: true })
     let integrity: string
     let restored: Counts
@@ -100,9 +111,9 @@ export async function checkRestore(db: Db, user: Actor, dbPath: string): Promise
     } finally { copy.close() }
     const live = await liveCounts(db)
     const matches = (Object.keys(live) as (keyof Counts)[]).every((k) => restored[k] <= live[k] && live[k] - restored[k] <= 5)
-    const { lastCopyAt } = parseGenerations(await run(['generations', '-config', CONFIG, dbPath]).catch(() => ''))
+    const { lastCopyAt } = parseGenerations(await litestream(['generations', '-config', configPath, dbPath]).catch(() => ''))
     const ok = integrity === 'ok' && matches
-    await audit(db, { userId: user.id, action: 'restore_check', object: 'backup', objectId: 'litestream', data: { ok, integrity, restored } })
+    await audit(db, { userId: user.id, action: 'restore_check', object: 'backup', objectId: 'litestream', data: { ok, integrity, restored } }, now)
     return {
       ok, restoredTo: lastCopyAt, integrity, counts: restored, matches,
       message: t(ok ? 'admin.backups.server.ok' : integrity !== 'ok' ? 'admin.backups.server.damaged' : 'admin.backups.server.behind'),

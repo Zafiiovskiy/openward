@@ -165,7 +165,7 @@ async function readField(db: Db, id: string): Promise<FieldDef> {
  * @returns `{ id, field, message }`
  * @throws AppError 409 `key_taken` (archived fields' keys too), 422 `options_required`, 422 `compute_required`, 422 `compute_from`, 422 `invalid_input` for a condition naming an unknown field or option
  */
-export async function createField(db: Db, user: Actor, input: CreateInput): Promise<{ id: string; field: FieldDef; message: string }> {
+export async function createField(db: Db, user: Actor, input: CreateInput, now = new Date()): Promise<{ id: string; field: FieldDef; message: string }> {
   const siblings = await listFieldDefs(db, input.object)
   if (siblings.some((d) => d.key === input.key)) throw new AppError(409, 'key_taken', t('fields.errors.keyTaken'), 'key')
   checkDefinition(input, siblings)
@@ -177,9 +177,9 @@ export async function createField(db: Db, user: Actor, input: CreateInput): Prom
     required_when: requiredWhen ? JSON.stringify(requiredWhen) : null, visible_when: visibleWhen ? JSON.stringify(visibleWhen) : null,
     compute: input.compute ? JSON.stringify(input.compute) : null, section: input.section,
     sort: Math.max(0, ...siblings.map((s) => s.sort)) + 10, show_in_list: input.showInList ? 1 : 0, ask_on_admit: input.askOnAdmit ? 1 : 0,
-    personal: input.personal ? 1 : 0, archived_at: null, created_at: new Date().toISOString(),
+    personal: input.personal ? 1 : 0, archived_at: null, created_at: now.toISOString(),
   }).execute()
-  await audit(db, { userId: user.id, action: 'create', object: 'field', objectId: id, data: { object: input.object, key: input.key } })
+  await audit(db, { userId: user.id, action: 'create', object: 'field', objectId: id, data: { object: input.object, key: input.key } }, now)
   return { id, field: await readField(db, id), message: t('fields.messages.added', { label: input.label }) }
 }
 
@@ -210,15 +210,15 @@ export async function updateField(db: Db, user: Actor, id: string, patch: FieldP
  * Archive or bring back a field. Archived fields keep their values and can't be filled in.
  * @throws AppError 409 `field_in_use` while an active computed field is calculated from it
  */
-export async function setFieldArchived(db: Db, user: Actor, id: string, archived: boolean): Promise<Reply> {
+export async function setFieldArchived(db: Db, user: Actor, id: string, archived: boolean, now = new Date()): Promise<Reply> {
   const row = await db.selectFrom('field_defs').select(['id', 'object', 'key']).where('id', '=', id as FieldDefId).executeTakeFirst()
   if (!row) throw notFound(t('fields.nouns.field'))
   if (archived) {
     const users = (await listFieldDefs(db, row.object as FieldObject)).filter((d) => !d.archived && d.compute?.from.includes(row.key))
     if (users.length) throw new AppError(409, 'field_in_use', t('fields.errors.usedInCompute', { fields: users.map((u) => u.label).join(', ') }))
   }
-  await db.updateTable('field_defs').set({ archived_at: archived ? new Date().toISOString() : null }).where('id', '=', row.id).execute()
-  await audit(db, { userId: user.id, action: archived ? 'archive' : 'restore', object: 'field', objectId: row.id, data: { key: row.key } })
+  await db.updateTable('field_defs').set({ archived_at: archived ? now.toISOString() : null }).where('id', '=', row.id).execute()
+  await audit(db, { userId: user.id, action: archived ? 'archive' : 'restore', object: 'field', objectId: row.id, data: { key: row.key } }, now)
   return { message: t(archived ? 'fields.messages.archived' : 'fields.messages.restored') }
 }
 

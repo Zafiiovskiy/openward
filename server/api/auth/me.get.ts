@@ -1,4 +1,4 @@
-import { needsSetup } from '../../services/auth'
+import { needsSetup } from '../../services/setup'
 import { localeInfo } from '../../services/preferences'
 import { avatarsFor } from '../../services/profile'
 import { getSecurity } from '../../services/settings'

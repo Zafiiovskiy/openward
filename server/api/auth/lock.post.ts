@@ -1,4 +1,4 @@
-import { lockSession } from '../../services/auth'
+import { lockSession } from '../../services/sessions'
 
 /** Lock the shared station now; a PIN opens it again. */
 export default defineApi({

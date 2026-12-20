@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { t } from '#shared/i18n'
 import type { CurrentUser } from '#shared/types/auth'
 import type { Db } from '../db/client'
-import { currentContext, requestContext } from '../services/context'
 import { AppError, ValidationError } from '../services/errors'
 import { version } from '../../package.json'
 import { TOOLS, type Tool } from './tools'
@@ -10,7 +9,8 @@ import { TOOLS, type Tool } from './tools'
 /*
  * A small, stateless MCP server (Streamable HTTP, JSON responses): initialize, ping,
  * tools/list and tools/call over JSON-RPC 2.0. Every call runs with the key's person and
- * permissions, through the same services as the app.
+ * permissions, through the same services as the app; the route runs it as that person (`runAs`),
+ * so the audit log names the key and replies are in the person's language.
  */
 
 /** MCP versions this server speaks, newest first; a client asking for another gets the newest. */
@@ -51,8 +51,7 @@ async function call(ctx: Ctx, name: string, args: unknown) {
     return { isError: true, content: [{ type: 'text', text: JSON.stringify({ errors }, null, 2) }], structuredContent: { errors } }
   }
   try {
-    const via = ctx.user.via
-    const result = await requestContext.run({ ...currentContext(), ...(via ? { keyId: via.keyId, keyName: via.keyName } : {}) }, () => tool.run(ctx, parsed.data as never))
+    const result = await tool.run(ctx, parsed.data as never)
     // A change that returns nothing still answers, so an agent never mistakes success for a failure.
     const value = result === undefined || result === null ? { ok: true, message: t('common.done') } : result
     const structured = typeof value === 'object' && !Array.isArray(value) ? value : { items: value }

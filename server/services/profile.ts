@@ -1,8 +1,7 @@
 import { t } from '#shared/i18n'
 import { AVATAR_MAX_BYTES, AVATAR_MIME, joinName, nameParts, type AvatarMime, type ProfileInput } from '#shared/schemas/account'
-import type { CurrentUser } from '#shared/types/auth'
 import type { Db } from '../db/client'
-import { audit } from './audit'
+import { audit, type Actor } from './audit'
 import { AppError, notFound } from './errors'
 
 /** A person's own account page: their name and photo (their language is in preferences.ts). */
@@ -11,11 +10,11 @@ import { AppError, notFound } from './errors'
  * Renames the person themselves.
  * @returns `{ name, message }`: the name as stored
  */
-export async function updateProfile(db: Db, user: CurrentUser, input: ProfileInput) {
+export async function updateProfile(db: Db, user: Actor, input: ProfileInput, now = new Date()) {
   const before = await db.selectFrom('users').select('name').where('id', '=', user.id as never).executeTakeFirstOrThrow()
   const name = joinName(input)
   await db.updateTable('users').set({ name }).where('id', '=', user.id as never).execute()
-  await audit(db, { userId: user.id, action: 'profile', object: 'user', objectId: user.id, data: { before: nameParts(before.name), after: input } })
+  await audit(db, { userId: user.id, action: 'profile', object: 'user', objectId: user.id, data: { before: nameParts(before.name), after: input } }, now)
   return { name, message: t('account.name.saved') }
 }
 
@@ -34,22 +33,22 @@ const avatarUrl = (userId: string, updatedAt: string) => `/api/accounts/${userId
  * Saves the cropped, compressed photo the browser made (`data:image/webp;base64,…`).
  * @throws AppError 422 `image_too_big`, 422 `not_an_image` (WebP, PNG and JPEG only, by their bytes)
  */
-export async function setAvatar(db: Db, user: CurrentUser, dataUrl: string) {
+export async function setAvatar(db: Db, user: Actor, dataUrl: string, now = new Date()) {
   const bytes = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64')
   if (bytes.length > AVATAR_MAX_BYTES) throw new AppError(422, 'image_too_big', t('account.validation.imageTooBig'), 'image')
   const mime = sniff(bytes)
   if (!mime) throw new AppError(422, 'not_an_image', t('account.validation.image'), 'image')
-  const updatedAt = new Date().toISOString()
+  const updatedAt = now.toISOString()
   await db.insertInto('user_avatars').values({ user_id: user.id as never, image: bytes, mime, updated_at: updatedAt })
     .onConflict((oc) => oc.column('user_id').doUpdateSet({ image: bytes, mime, updated_at: updatedAt })).execute()
-  await audit(db, { userId: user.id, action: 'avatar', object: 'user', objectId: user.id, data: { bytes: bytes.length, mime } })
+  await audit(db, { userId: user.id, action: 'avatar', object: 'user', objectId: user.id, data: { bytes: bytes.length, mime } }, now)
   return { avatar: avatarUrl(user.id, updatedAt), message: t('account.avatar.saved') }
 }
 
 /** Removes the person's own photo; their initials show instead. */
-export async function removeAvatar(db: Db, user: CurrentUser) {
+export async function removeAvatar(db: Db, user: Actor, now = new Date()) {
   await db.deleteFrom('user_avatars').where('user_id', '=', user.id as never).execute()
-  await audit(db, { userId: user.id, action: 'avatar_remove', object: 'user', objectId: user.id })
+  await audit(db, { userId: user.id, action: 'avatar_remove', object: 'user', objectId: user.id }, now)
   return { avatar: null, message: t('account.avatar.removed') }
 }
 

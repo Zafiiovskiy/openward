@@ -1,4 +1,4 @@
-import { stationUsers } from '../../services/auth'
+import { stationUsers } from '../../services/users'
 import { requireStation } from '../../services/stations'
 
 /** At a station, before anyone signs in: the people who can sign in with a PIN (names and roles only). */

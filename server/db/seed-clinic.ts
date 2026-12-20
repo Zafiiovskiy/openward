@@ -5,7 +5,7 @@ import { daysAgoAt, MINUTE_MS } from '#shared/utils/dates'
 import type { Db } from './client'
 import { recordWriteOff } from '../services/administrations'
 import { SYSTEM } from '../services/audit'
-import { toCurrentUser } from '../services/auth'
+import { toCurrentUser } from '../services/users'
 import { admit, changeStatus } from '../services/patients'
 import { hashSecret } from '../services/secrets'
 import { createDrug } from '../services/stock'
@@ -116,8 +116,8 @@ export async function seedClinicDemo(db: Db, passwords: { people: string; admin:
     }, now)
     stays.push(admissionId)
   }
-  await changeStatus(db, head, stays[3]!, 'isolation', now, daysAgo(2, 14).toISOString())
-  await changeStatus(db, head, stays[6]!, 'leaving', now, daysAgo(0, 8, 30).toISOString())
+  await changeStatus(db, head, stays[3]!, 'isolation', daysAgo(2, 14).toISOString(), now)
+  await changeStatus(db, head, stays[6]!, 'leaving', daysAgo(0, 8, 30).toISOString(), now)
 
   // Three days of write-offs, signed by the head nurse: what the journal and reports start from.
   const doses: [number, number, number, number, number][] = [ // days ago, hour, patient, drug, quantity

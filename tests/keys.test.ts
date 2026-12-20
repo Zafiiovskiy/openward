@@ -3,8 +3,11 @@ import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
 import { updateAccount } from '../server/services/accounts'
 import { login } from '../server/services/auth'
-import { requestContext } from '../server/services/context'
+import { currentContext, runAs } from '../server/services/context'
 import { createKey, listKeys, revokeKey, userForKey } from '../server/services/keys'
+import { setPreferences } from '../server/services/preferences'
+import { createSession, userForSession } from '../server/services/sessions'
+import { setSecurity } from '../server/services/settings'
 import { createRoom } from '../server/services/ward'
 import { createKeyInput } from '#shared/schemas/keys'
 import { freshDb } from './helpers'
@@ -44,10 +47,16 @@ describe('API keys', () => {
     expect((await userForKey(db, token))!.permissions.sort()).toEqual(['patients.view', 'reports.run'])
   })
 
-  it('records in the audit log which key made a change', async () => {
+  it('records in the audit log which key made a change, and answers in its person’s language', async () => {
+    await setPreferences(db, admin, { locale: 'en' })
     const { token } = await createKey(db, admin, { name: 'Агент', permissions: ['settings.manage'], patientData: false, expiresInDays: 30 })
     const user = (await userForKey(db, token))!
-    await requestContext.run({ keyId: user.via!.keyId, keyName: user.via!.keyName }, () => createRoom(db, user, { name: 'Палата 520', kind: 'ward_room', beds: 1 }))
+    const locale = await runAs(db, user, async () => {
+      await createRoom(db, user, { name: 'Палата 520', kind: 'ward_room', beds: 1 })
+      return currentContext().locale
+    })
+    expect(locale).toBe('en')
+    expect(await runAs(db, null, () => currentContext())).toEqual({ locale: 'uk' })
     const entry = await db.selectFrom('audit_log').select(['user_id', 'data']).where('object', '=', 'room').orderBy('id', 'desc').executeTakeFirstOrThrow()
     expect(entry.user_id).toBe(admin.id)
     expect(JSON.parse(entry.data)).toMatchObject({ viaKeyName: 'Агент' })
@@ -68,5 +77,14 @@ describe('API keys', () => {
     await updateAccount(db, admin, nurse.id, { active: false })
     expect(await userForKey(db, token)).toBeNull()
     expect(await userForKey(db, extra.token)).not.toBeNull()
+  })
+
+  it('gives a key’s person the same PIN length as their session, by the ward’s setting', async () => {
+    await setSecurity(db, admin, { lockAfterMinutes: 10, pinLength: 6 })
+    const { token } = await createKey(db, nurse, { name: 'Склад', permissions: ['stock.view'], patientData: false, expiresInDays: 30 })
+    const viaKey = (await userForKey(db, token))!
+    const viaSession = (await userForSession(db, await createSession(db, nurse.id, null)))!
+    expect({ pinLength: viaKey.pinLength, pinOutdated: viaKey.pinOutdated }).toEqual({ pinLength: viaSession.pinLength, pinOutdated: viaSession.pinOutdated })
+    expect(viaKey).toMatchObject({ hasPin: true, pinLength: 4, pinOutdated: true })
   })
 })

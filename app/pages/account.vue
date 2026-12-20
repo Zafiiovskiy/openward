@@ -17,12 +17,12 @@ const i18n = useI18n()
 const toast = useToast()
 const { confirm } = useConfirm()
 const me = computed(() => auth.user.value!)
-const problem = ref('')
+const { problem, run } = useAction()
 
 /* ---- photo ---- */
 const picked = ref<ImageBitmap | null>(null)
 const cropping = ref(false)
-const photoPending = ref(false)
+const { busy: photoPending, run: runPhoto } = useAction(problem)
 
 /** A photo chosen, dropped or pasted (UiImageUpload has checked it is an image and its size). */
 async function pick(file: File) {
@@ -40,29 +40,22 @@ function photoProblem(message: string) {
 }
 
 async function savePhoto(image: string) {
-  photoPending.value = true
-  try {
+  const saved = await runPhoto(async () => {
     const result = await $fetch('/api/account/avatar', { method: 'PUT', body: { image } })
     cropping.value = false
     await auth.refresh()
-    toast.success(result.message)
-  } catch (error) {
-    problem.value = firstError(error)
-    cropping.value = false
-  } finally {
-    photoPending.value = false
-  }
+    return result
+  })
+  if (!saved) cropping.value = false
 }
 
 async function removePhoto() {
   if (!(await confirm({ title: t('account.avatar.remove'), text: t('account.avatar.removeConfirm'), confirmLabel: t('account.avatar.remove'), danger: true }))) return
-  try {
+  await run(async () => {
     const result = await $fetch('/api/account/avatar', { method: 'DELETE' })
     await auth.refresh()
-    toast.success(result.message)
-  } catch (error) {
-    problem.value = firstError(error)
-  }
+    return result
+  })
 }
 onBeforeUnmount(() => picked.value?.close())
 
@@ -106,12 +99,7 @@ const languageOptions = computed(() => {
   ]
 })
 async function chooseLanguage(preference: Locale | null) {
-  problem.value = ''
-  try {
-    toast.success(await i18n.choose(preference))
-  } catch (error) {
-    problem.value = firstError(error)
-  }
+  await run(async () => ({ message: await i18n.choose(preference) }))
 }
 </script>
 

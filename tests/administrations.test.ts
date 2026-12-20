@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { localDate } from '#shared/utils/dates'
 import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
-import { journalForDay, recordWriteOff, stockByDrug, writeOffOptions } from '../server/services/administrations'
+import { journalForDay, recordWriteOff, writeOffOptions } from '../server/services/administrations'
 import { login } from '../server/services/auth'
+import { stockByDrug } from '../server/services/ledger'
 import { freshDb } from './helpers'
 
 describe('write-offs', () => {

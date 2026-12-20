@@ -1,17 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
-import { correctAdministration, journalForDay, recordWriteOff, stockByDrug } from '../server/services/administrations'
+import { correctAdministration, journalForDay, recordWriteOff } from '../server/services/administrations'
 import { login } from '../server/services/auth'
-import { adjust, batchesLeft, createDrug, findDrugs, getDrug, listStock, receive, receiveDelivery, recount, setDrugArchived } from '../server/services/stock'
-import { localDate } from '#shared/utils/dates'
+import { batchesLeft, stockByDrug } from '../server/services/ledger'
+import { runReport } from '../server/services/reports'
+import { adjust, createDrug, findDrugs, getDrug, listStock, receive, receiveDelivery, recount, setDrugArchived, setOpeningStock } from '../server/services/stock'
+import { localDate, localMonth } from '#shared/utils/dates'
 import { deliveryInput, recountInput } from '#shared/schemas/stock'
 import { freshDb } from './helpers'
 
 describe('batches', () => {
   it('replays the shelf: packs taken come from the earliest-expiring batch there at the time', () => {
-    const r = (batch: string, expiresOn: string, quantity: number) => ({ kind: 'receive', batch, expiresOn, quantity })
-    const take = (quantity: number) => ({ kind: 'administer', batch: null, expiresOn: null, quantity: -quantity })
+    const r = (batch: string, expiresOn: string, quantity: number) => ({ kind: 'receive' as const, batch, expiresOn, quantity })
+    const take = (quantity: number) => ({ kind: 'administer' as const, batch: null, expiresOn: null, quantity: -quantity })
     // 20 of B (Oct) arrive, 17 are used, then 10 of A (Sep) arrive: 3 of B and 10 of A remain.
     expect(batchesLeft([r('B', '2027-10', 20), take(17), r('A', '2027-09', 10)])).toEqual([
       { batch: 'A', expiresOn: '2027-09', left: 10 }, { batch: 'B', expiresOn: '2027-10', left: 3 },
@@ -19,12 +21,12 @@ describe('batches', () => {
     // Now 5 more are used: from A first.
     expect(batchesLeft([r('B', '2027-10', 20), take(17), r('A', '2027-09', 10), take(5)])[0]).toEqual({ batch: 'A', expiresOn: '2027-09', left: 5 })
     // A pack returned by a correction goes back to the earliest-expiring batch.
-    expect(batchesLeft([r('B', '2027-10', 2), take(2), { kind: 'correction', batch: null, expiresOn: null, quantity: 1 }])).toEqual([{ batch: 'B', expiresOn: '2027-10', left: 1 }])
+    expect(batchesLeft([r('B', '2027-10', 2), take(2), { kind: 'correction' as const, batch: null, expiresOn: null, quantity: 1 }])).toEqual([{ batch: 'B', expiresOn: '2027-10', left: 1 }])
   })
 
   it('counts the opening shelf as a delivery, and taking more than is there leaves no batch below zero', () => {
-    const opening = { kind: 'opening', batch: 'O', expiresOn: '2027-06', quantity: 4 }
-    const recountDown = { kind: 'adjust', batch: null, expiresOn: null, quantity: -6 }
+    const opening = { kind: 'opening' as const, batch: 'O', expiresOn: '2027-06', quantity: 4 }
+    const recountDown = { kind: 'adjust' as const, batch: null, expiresOn: null, quantity: -6 }
     expect(batchesLeft([opening, { kind: 'receive', batch: 'N', expiresOn: '2027-12', quantity: 5 }, recountDown])).toEqual([{ batch: 'N', expiresOn: '2027-12', left: 3 }])
     expect(batchesLeft([opening, { kind: 'administer', batch: null, expiresOn: null, quantity: -9 }])).toEqual([])
   })
@@ -81,6 +83,18 @@ describe('stock and corrections', () => {
     expect((await stockByDrug(db)).get(drugId)).toBe(38)
     const row = (await listStock(db)).find((s) => s.id === drugId)!
     expect(row).toMatchObject({ stock: 38, usedWeek: 0, state: 'ok' })
+  })
+
+  it('counts «received» on the drug page as the month-end report does: deliveries and the opening count', async () => {
+    const { id } = await createDrug(db, head, { name: 'Цефтріаксон', unit: 'фл.', minStock: 0, fields: {} }, now)
+    await setOpeningStock(db, head, { drugId: id, batches: [{ quantity: 5, expiresOn: '2027-06', batch: 'O-1' }] }, now)
+    await receive(db, nurse, { drugId: id, quantity: 10, expiresOn: '2028-03', batch: 'X-1', document: '77', source: 'hospital', pin: '1234' }, now)
+    await recordWriteOff(db, nurse, { admissionId, drugId: id, quantity: 2, givenAt: now.toISOString(), pin: '1234' }, now)
+    const page = await getDrug(db, id, localMonth(now))
+    const report = await runReport(db, { definition: { source: 'stock', columns: ['drug.name', 'stock.received', 'stock.writtenOff', 'stock.closing'], filters: [], groupBy: null }, from: `${localMonth(now)}-01`, to: localDate(now) }, now)
+    const row = report.rows.find((r) => r['drug.name'] === 'Цефтріаксон')!
+    expect(page.summary).toMatchObject({ received: 15, writtenOff: 2 })
+    expect(row).toMatchObject({ 'stock.received': page.summary.received, 'stock.writtenOff': page.summary.writtenOff, 'stock.closing': page.stock })
   })
 
   it('adds drugs with the clinic’s drug fields', async () => {

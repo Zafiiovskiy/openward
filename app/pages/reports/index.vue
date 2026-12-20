@@ -5,6 +5,7 @@ import { hhmm } from '#shared/schemas/common'
 import { DAY_END, DAY_START, periodInOrder, reportDefinition, reportPeriod, type ReportDefinition, type ReportFilter, type ReportSource } from '#shared/schemas/reports'
 import type { ReportSourceInfo, SavedReport } from '#shared/types/reports'
 import { formatPeriod } from '#shared/utils/dates'
+import { describeFilter } from '#shared/utils/reports'
 import type { PeriodPreset } from '~/utils/reports'
 
 definePageMeta({ can: 'reports.run' })
@@ -22,12 +23,7 @@ const [{ data: catalog }, { data: saved, refresh: refreshSaved }] = await Promis
   useFetch('/api/reports', { default: () => [] as SavedReport[] }),
 ])
 
-const DEFAULTS: Record<ReportSource, string[]> = {
-  administrations: ['dose.givenAt', 'patient.name', 'patient.historyNo', 'drug.name', 'dose.quantity', 'dose.unit', 'dose.signer'],
-  stock: ['drug.name', 'drug.unit', 'stock.opening', 'stock.received', 'stock.writtenOff', 'stock.closing'],
-  stays: ['patient.name', 'patient.historyNo', 'stay.admittedAt', 'stay.endedAt', 'stay.status'],
-}
-const blankDefinition = (source: ReportSource = 'administrations'): ReportDefinition => ({ source, columns: [...DEFAULTS[source]], filters: [], groupBy: null })
+const blankDefinition = (source: ReportSource = 'administrations'): ReportDefinition => ({ source, columns: [...(catalog.value.find((s) => s.key === source)?.defaultColumns ?? [])], filters: [], groupBy: null })
 
 const preset = ref<PeriodPreset>('this')
 const selectedId = ref<string>('new')
@@ -88,12 +84,7 @@ const filterOpen = ref(false)
 const saveOpen = ref(false)
 const addFilter = (f: ReportFilter) => { v.definition.filters = [...v.definition.filters, f] }
 const removeFilter = (i: number) => { v.definition.filters = v.definition.filters.filter((_, j) => j !== i) }
-const filterText = (f: ReportFilter) => {
-  const c = columnOf(f.column)
-  const word = (x: unknown) => c?.options?.find((o) => o.value === String(x))?.label ?? String(x)
-  const value = f.op === 'empty' || f.op === 'notEmpty' ? '' : Array.isArray(f.value) ? ` ${f.value.map(word).join(', ')}` : ` ${word(f.value)}`
-  return `${c?.label ?? f.column} ${t(`reports.ops.${f.op}`)}${value}`
-}
+const filterText = (f: ReportFilter) => describeFilter(f, columnOf(f.column))
 const groupOptions = computed(() => [{ value: '', label: t('reports.setup.noGrouping') }, ...(source.value?.columns ?? []).filter((c) => c.kind === 'text').map((c) => ({ value: c.key, label: `${c.group}: ${c.label}` }))])
 const groupModel = computed({ get: () => v.definition.groupBy ?? '', set: (g: string) => { v.definition.groupBy = g || null } })
 

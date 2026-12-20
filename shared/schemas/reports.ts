@@ -46,8 +46,10 @@ export const reportPeriod = z.object({
   fromTime: hhmm('reports.validation.time').default(DAY_START),
   toTime: hhmm('reports.validation.time').default(DAY_END),
 })
+/** A period as a report runs for it, times filled in. */
+export type ReportPeriod = z.output<typeof reportPeriod>
 /** The end of a period is not before its start. */
-export const periodInOrder = (p: { from: string; to: string; fromTime: string; toTime: string }) => `${p.from}T${p.fromTime}` <= `${p.to}T${p.toTime}`
+export const periodInOrder = (p: ReportPeriod) => `${p.from}T${p.fromTime}` <= `${p.to}T${p.toTime}`
 
 /**
  * What to report and for when: a definition, or a saved report by id (reportId). The period runs

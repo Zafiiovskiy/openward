@@ -18,8 +18,8 @@ export interface ReportColumn {
   summable?: boolean
 }
 
-/** What a report can read, in words, with the columns it offers. */
-export interface ReportSourceInfo { key: ReportSource; label: string; description: string; columns: ReportColumn[] }
+/** What a report can read, in words, with the columns it offers and those a new report starts with. */
+export interface ReportSourceInfo { key: ReportSource; label: string; description: string; columns: ReportColumn[]; defaultColumns: string[] }
 
 /** A report saved by the ward, or a built-in one (id `builtin:…`). */
 export interface SavedReport {

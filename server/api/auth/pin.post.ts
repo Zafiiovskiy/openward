@@ -1,6 +1,6 @@
 import type { UserId } from '#shared/ids'
 import { changePinInput } from '#shared/schemas/auth'
-import { changePin } from '../../services/auth'
+import { changePin } from '../../services/pins'
 
 /** Set or change one's own PIN. */
 export default defineApi({

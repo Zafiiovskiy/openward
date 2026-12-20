@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
-import type { DrugDetail, MovementRow, StockRow } from '#shared/types/stock'
+import type { DrugDetail, MovementKind, MovementRow, StockRow } from '#shared/types/stock'
 import { intlLocale } from '#shared/i18n'
-import { isCorrection } from '#shared/types/stock'
+import { MOVEMENT_KIND } from '#shared/types/stock'
 import { addMonths, formatMonth, formatShortDateTime, localMonth } from '#shared/utils/dates'
 import { shortQuantity, unitText } from '#shared/utils/plural'
 
@@ -40,7 +40,7 @@ const shift = (by: number) => { month.value = addMonths(month.value, by) }
 const isCurrent = computed(() => month.value >= localMonth())
 
 const STATE = { ok: { label: 'stock.state.ok', tone: 'neutral' }, low: { label: 'stock.state.low', tone: 'marigold' }, out: { label: 'stock.state.out', tone: 'danger' } } as const
-const KIND = { receive: { label: 'stock.kinds.receive', tone: 'ballpoint' }, administer: { label: 'stock.kinds.administer', tone: 'neutral' }, correction: { label: 'stock.kinds.correction', tone: 'marigold' }, adjust: { label: 'stock.kinds.adjust', tone: 'marigold' }, opening: { label: 'stock.kinds.opening', tone: 'ballpoint' } } as const
+const KIND_TONE = { receive: 'ballpoint', administer: 'neutral', correction: 'marigold', adjust: 'marigold', opening: 'ballpoint' } as const satisfies Record<MovementKind, string>
 const exp = (ym: string | null) => formatMonth(ym, t('stock.drug.noExpiry'))
 
 /** For the receive dialog, which takes the stock list's rows. */
@@ -48,7 +48,7 @@ const asRow = computed<StockRow[]>(() => (d.value ? [{ id: d.value.id, name: d.v
 
 const columns = computed(() => defineColumns<MovementRow>([
   { key: 'when', label: t('stock.drug.columns.when'), width: '110px', value: (m) => formatShortDateTime(m.at), sort: (m) => m.at, class: 'whitespace-nowrap tabular-nums' },
-  { key: 'kind', label: t('stock.drug.columns.kind'), width: '140px', sort: (m) => t(KIND[m.kind].label) },
+  { key: 'kind', label: t('stock.drug.columns.kind'), width: '140px', sort: (m) => t(MOVEMENT_KIND[m.kind].label) },
   { key: 'who', label: t('stock.drug.columns.who'), sort: (m) => m.who },
   { key: 'qty', label: t('stock.drug.columns.quantity'), width: '100px', align: 'right', sort: (m) => m.quantity },
   { key: 'balance', label: t('stock.drug.columns.balance'), width: '96px', align: 'right', value: (m) => m.balance, class: 'tabular-nums' },
@@ -93,11 +93,11 @@ const summaryItems = computed(() => (d.value
           :columns="columns"
           :rows="d.movements"
           :row-key="(m) => m.id"
-          :row-class="(m) => (isCorrection(m.kind) ? 'bg-bp-soft' : m.corrected ? 'text-muted' : undefined)"
+          :row-class="(m) => (MOVEMENT_KIND[m.kind].term === 'corrections' ? 'bg-bp-soft' : m.corrected ? 'text-muted' : undefined)"
           min-width="820px"
           :empty-text="t('stock.drug.noMovements')"
         >
-          <template #cell-kind="{ row }"><UiBadge :tone="KIND[row.kind].tone">{{ t(KIND[row.kind].label) }}</UiBadge></template>
+          <template #cell-kind="{ row }"><UiBadge :tone="KIND_TONE[row.kind]">{{ t(MOVEMENT_KIND[row.kind].label) }}</UiBadge></template>
           <template #cell-who="{ row }">
             <span class="flex min-w-0 flex-col">
               <span class="truncate" :class="row.corrected && 'line-through'" :title="row.who">{{ row.who || '—' }}</span>

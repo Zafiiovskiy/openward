@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { unzipSync, strFromU8 } from 'fflate'
 import { runReportInput } from '#shared/schemas/reports'
-import { localDate } from '#shared/utils/dates'
+import { localDate, periodRange, stayDays } from '#shared/utils/dates'
 import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
 import { correctAdministration, recordWriteOff } from '../server/services/administrations'
@@ -28,6 +28,19 @@ describe('reports', () => {
     const doses = catalog.find((s) => s.key === 'administrations')!
     expect(doses.columns.find((c) => c.key === 'stay.diagnosis')).toMatchObject({ label: 'Діагноз', group: 'Перебування' })
     expect(doses.columns.find((c) => c.key === 'dose.corrected')?.options).toHaveLength(2)
+    // A new report of each source starts with columns the source has.
+    for (const source of catalog) expect(source.columns.map((c) => c.key)).toEqual(expect.arrayContaining(source.defaultColumns))
+  })
+
+  it('counts an open stay’s days only to the end of a past period, so the report reads the same every day', async () => {
+    const day = (ago: number) => localDate(new Date(Date.now() - ago * 86_400_000))
+    const [from, to] = [day(20), day(5)]
+    const def = { source: 'stays' as const, columns: ['patient.historyNo', 'stay.admittedAt', 'stay.endedAt', 'stay.days'], filters: [], groupBy: null }
+    const r = await runReport(db, { definition: def, from, to })
+    const open = r.rows.filter((row) => row['stay.endedAt'] === null)
+    expect(open.length).toBeGreaterThan(0)
+    for (const row of open) expect(row['stay.days']).toBe(stayDays(row['stay.admittedAt'] as string, null, new Date(periodRange(from, to).end)))
+    expect((await runReport(db, { definition: def, from, to }, new Date(Date.now() + 30 * 86_400_000))).rows).toEqual(r.rows)
   })
 
   it('counts each dose once, with its corrected quantity, and leaves out doses corrected to zero', async () => {
@@ -78,7 +91,7 @@ describe('reports', () => {
     const r = await runReport(db, { definition: { source: 'administrations', columns: ['drug.name', 'dose.quantity'], filters: [{ column: 'dose.corrected', op: 'eq', value: 'false' }], groupBy: 'drug.name' }, from: monthStart, to: today })
     const names = r.rows.map((x) => String(x['drug.name']))
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'uk')))
-    expect(r.summary).toMatch(/^Що: списання\. Період: \d\d\.\d\d\.\d{4} — \d\d\.\d\d\.\d{4}\. Групування: Назва препарату\. Фільтри: Виправлено = ні\.$/)
+    expect(r.summary).toMatch(/^Що: списання\. Період: \d\d\.\d\d\.\d{4} – \d\d\.\d\d\.\d{4}\. Групування: Назва препарату\. Фільтри: Виправлено = ні\.$/)
     // One entry per group with its count and sums, adding up to the whole.
     expect(r.groups.map((g) => g.value)).toEqual([...new Set(names)])
     expect(r.groups.reduce((s, g) => s + g.count, 0)).toBe(r.count)

@@ -1,39 +1,34 @@
-import { isLocale, t, type Locale } from '#shared/i18n'
+import { isLocale, t } from '#shared/i18n'
 import { DEFAULT_LOCALIZATION, localizationInput, type Localization, type Preferences } from '#shared/schemas/preferences'
-import type { CurrentUser } from '#shared/types/auth'
 import type { LocaleInfo } from '#shared/types/preferences'
-import type { Db } from '../db/client'
-import { audit } from './audit'
-import { requestContext } from './context'
 import type { Reply } from '#shared/types/reply'
+import type { Db } from '../db/client'
+import { parseJson } from '../utils/json'
+import { audit, type Actor } from './audit'
+import { answerIn } from './context'
+import { readSetting, writeSetting, type Setting } from './settings'
+
+const LOCALIZATION: Setting<Localization> = { key: 'localization', schema: localizationInput, fallback: DEFAULT_LOCALIZATION }
 
 /** The ward's default language; Ukrainian until someone chooses another. */
-export async function getLocalization(db: Db): Promise<Localization> {
-  const row = await db.selectFrom('settings').select('value').where('key', '=', 'localization').executeTakeFirst()
-  if (!row) return DEFAULT_LOCALIZATION
-  const parsed = localizationInput.safeParse(JSON.parse(row.value))
-  return parsed.success ? parsed.data : DEFAULT_LOCALIZATION
-}
+export const getLocalization = (db: Db): Promise<Localization> => readSetting(db, LOCALIZATION)
 
 /** Sets the ward's default language. The reply is in the saver's language, which may have just changed with it. */
-export async function setLocalization(db: Db, user: CurrentUser, input: Localization): Promise<Reply> {
-  const before = await getLocalization(db)
-  const value = JSON.stringify(input)
-  await db.insertInto('settings').values({ key: 'localization', value }).onConflict((oc) => oc.column('key').doUpdateSet({ value })).execute()
-  await audit(db, { userId: user.id, action: 'update', object: 'settings', objectId: 'localization', data: { before, after: input } })
-  answerIn((await localeInfo(db, user.id)).current)
+export async function setLocalization(db: Db, actor: Actor, input: Localization, now = new Date()): Promise<Reply> {
+  await writeSetting(db, actor, LOCALIZATION, input, now)
+  answerIn((await localeInfo(db, actor.id)).current)
   return { message: t('localization.saved') }
 }
 
 /** A person's own preferences; `locale: null` follows the ward. */
 export async function getPreferences(db: Db, userId: string): Promise<Preferences> {
   const rows = await db.selectFrom('user_preferences').select(['key', 'value']).where('user_id', '=', userId as never).execute()
-  const stored = Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value) as unknown]))
+  const stored = Object.fromEntries(rows.map((r) => [r.key, parseJson<unknown>(r.value, null)]))
   return { locale: isLocale(stored['locale']) ? stored['locale'] : null }
 }
 
 /** Saves what the person sent; a null value removes their choice, so the ward's default applies again. */
-export async function setPreferences(db: Db, user: CurrentUser, input: Preferences) {
+export async function setPreferences(db: Db, user: Actor, input: Preferences, now = new Date()) {
   const before = await getPreferences(db, user.id)
   for (const [key, value] of Object.entries(input)) {
     const remove = db.deleteFrom('user_preferences').where('user_id', '=', user.id as never).where('key', '=', key)
@@ -44,7 +39,7 @@ export async function setPreferences(db: Db, user: CurrentUser, input: Preferenc
         .onConflict((oc) => oc.columns(['user_id', 'key']).doUpdateSet({ value: json })).execute()
     }
   }
-  await audit(db, { userId: user.id, action: 'preferences', object: 'user', objectId: user.id, data: { before, after: input } })
+  await audit(db, { userId: user.id, action: 'preferences', object: 'user', objectId: user.id, data: { before, after: input } }, now)
   const locale = await localeInfo(db, user.id)
   answerIn(locale.current)
   return { ...locale, message: t('common.language.changed') }
@@ -54,10 +49,4 @@ export async function setPreferences(db: Db, user: CurrentUser, input: Preferenc
 export async function localeInfo(db: Db, userId: string | null): Promise<LocaleInfo> {
   const [{ defaultLocale }, own] = await Promise.all([getLocalization(db), userId ? getPreferences(db, userId) : { locale: null }])
   return { current: own.locale ?? defaultLocale, preference: own.locale, ward: defaultLocale }
-}
-
-/** Answers the rest of this request in `locale`: the language someone has just chosen. */
-function answerIn(locale: Locale) {
-  const ctx = requestContext.getStore()
-  if (ctx) ctx.locale = locale
 }

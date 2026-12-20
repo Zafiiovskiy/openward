@@ -1,10 +1,9 @@
 import { newId, type StationId, type UserId } from '#shared/ids'
 import { t } from '#shared/i18n'
-import type { CurrentUser } from '#shared/types/auth'
 import type { Reply } from '#shared/types/reply'
 import type { StationRow, ThisStation } from '#shared/types/stations'
 import type { Db } from '../db/client'
-import { audit } from './audit'
+import { audit, type Actor } from './audit'
 import { AppError, notFound } from './errors'
 import { randomToken, sha256 } from './secrets'
 import { isStale } from '../utils/touch'
@@ -14,24 +13,23 @@ import { isStale } from '../utils/touch'
  * the browser gets a long-lived key (a cookie; only its hash is stored here). A station opens
  * straight to "Хто працює?" and a PIN signs in; every other device needs a login and password.
  * A station is not a person: it can't do anything by itself, it only lets people sign in by PIN.
- *
+ */
+
+/**
  * Registers this browser as a station.
  * @returns `{ id, token, message }`: the token goes into the browser's cookie and is stored only as a hash
  */
-export async function registerStation(db: Db, user: CurrentUser, name: string) {
+export async function registerStation(db: Db, actor: Actor, name: string, now = new Date()) {
   const token = randomToken(32)
   const id = newId('station')
   await db.insertInto('stations').values({
-    id, name, token_hash: sha256(token), created_by: user.id as UserId, created_at: new Date().toISOString(), last_seen_at: null, revoked_at: null,
+    id, name, token_hash: sha256(token), created_by: actor.id as UserId, created_at: now.toISOString(), last_seen_at: null, revoked_at: null,
   }).execute()
-  await audit(db, { userId: user.id, action: 'register', object: 'station', objectId: id, data: { name } })
+  await audit(db, { userId: actor.id, action: 'register', object: 'station', objectId: id, data: { name } }, now)
   return { id, token, message: t('station.registered', { name }) }
 }
 
-/**
- * The station behind a browser's key, if it is one and not revoked. Touches "last used" at most once a minute.
- * @param now the clock
- */
+/** The station behind a browser's key, if it is one and not revoked. Touches "last used" at most once a minute. */
 export async function stationForToken(db: Db, token: string | undefined, now = new Date()): Promise<ThisStation | null> {
   if (!token) return null
   const row = await db.selectFrom('stations').select(['id', 'name', 'last_seen_at']).where('token_hash', '=', sha256(token)).where('revoked_at', 'is', null).executeTakeFirst()
@@ -56,12 +54,12 @@ export async function listStations(db: Db, currentId: string | null = null): Pro
 }
 
 /** The station's browser goes back to signing in with a password. Revoking one already revoked changes nothing. */
-export async function revokeStation(db: Db, user: CurrentUser, id: string): Promise<Reply> {
+export async function revokeStation(db: Db, actor: Actor, id: string, now = new Date()): Promise<Reply> {
   const row = await db.selectFrom('stations').select(['id', 'name', 'revoked_at']).where('id', '=', id as StationId).executeTakeFirst()
   if (!row) throw notFound({ message: t('station.notFound') })
   if (!row.revoked_at) {
-    await db.updateTable('stations').set({ revoked_at: new Date().toISOString() }).where('id', '=', row.id).execute()
-    await audit(db, { userId: user.id, action: 'revoke', object: 'station', objectId: row.id, data: { name: row.name } })
+    await db.updateTable('stations').set({ revoked_at: now.toISOString() }).where('id', '=', row.id).execute()
+    await audit(db, { userId: actor.id, action: 'revoke', object: 'station', objectId: row.id, data: { name: row.name } }, now)
   }
   return { message: t('station.revoked', { name: row.name }) }
 }
@@ -70,8 +68,8 @@ export async function revokeStation(db: Db, user: CurrentUser, id: string): Prom
  * The station behind this browser's key, for the routes that work before sign-in only on a station.
  * @throws AppError 403 `not_station` when the browser isn't one: then people sign in with a password
  */
-export async function requireStation(db: Db, token: string | undefined): Promise<ThisStation> {
-  const station = await stationForToken(db, token)
+export async function requireStation(db: Db, token: string | undefined, now = new Date()): Promise<ThisStation> {
+  const station = await stationForToken(db, token, now)
   if (!station) throw new AppError(403, 'not_station', t('station.notStation'))
   return station
 }

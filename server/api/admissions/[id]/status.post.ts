@@ -7,5 +7,5 @@ export default defineApi({
   can: 'patients.move',
   params: z.object({ id: z.string() }),
   body: changeStatusInput,
-  handler: ({ db, user, params, body }) => changeStatus(db, user, params.id, body.status, new Date(), body.at),
+  handler: ({ db, user, params, body }) => changeStatus(db, user, params.id, body.status, body.at),
 })

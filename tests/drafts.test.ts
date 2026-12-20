@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
-import { discardDrafts, journalForDay, listDrafts, listSigners, prepareWriteOffs, signDrafts } from '../server/services/administrations'
+import { journalForDay } from '../server/services/administrations'
 import { login } from '../server/services/auth'
+import { discardDrafts, listDrafts, listSigners, prepareWriteOffs, signDrafts } from '../server/services/drafts'
 import { listStock } from '../server/services/stock'
 import { localDate } from '#shared/utils/dates'
 import { freshDb } from './helpers'
@@ -57,6 +58,15 @@ describe('write-offs prepared by an agent, signed by the nurse who gave them', (
     const signers = await listSigners(db)
     expect(signers.map((s) => s.id)).toEqual(expect.arrayContaining([olena.id, tetiana.id]))
     expect(signers.every((s) => s.role !== 'doctor')).toBe(true)
+  })
+
+  it('goes stale 72 hours after the dose: it can then only be discarded', async () => {
+    const given = new Date(Date.now() - 3_600_000)
+    await prepareWriteOffs(db, agent(), { lines: [{ admissionId, drugId, quantity: 1, givenAt: given.toISOString() }] })
+    expect((await listDrafts(db))[0]!.stale).toBe(false)
+    const later = new Date(given.getTime() + 73 * 3_600_000)
+    expect((await listDrafts(db, undefined, later))[0]!.stale).toBe(true)
+    await expect(signDrafts(db, olena, { ids: [(await listDrafts(db))[0]!.id], pin: '1234' }, later)).rejects.toMatchObject({ code: 'given_too_long_ago' })
   })
 
   it('discards drafts that were wrong', async () => {

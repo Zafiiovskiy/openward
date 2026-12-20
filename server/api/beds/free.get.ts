@@ -1,4 +1,4 @@
-import { freeBeds } from '../../services/patients'
+import { freeBeds } from '../../services/beds'
 
 /** Beds a patient can be put in now. */
 export default defineApi({

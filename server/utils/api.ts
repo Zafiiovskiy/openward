@@ -4,10 +4,9 @@ import { t } from '#shared/i18n'
 import type { Permission } from '#shared/permissions'
 import { BEARER, type CurrentUser } from '#shared/types/auth'
 import type { Db } from '../db/client'
-import { userForSession } from '../services/auth'
+import { userForSession } from '../services/sessions'
 import { AppError, ValidationError, forbidden, parseInput, tooManyAttempts, unauthorized } from '../services/errors'
-import { requestContext, type RequestContext } from '../services/context'
-import { getLocalization, localeInfo } from '../services/preferences'
+import { runAs } from '../services/context'
 import { userForKey } from '../services/keys'
 import { AttemptLimiter } from '../services/limiter'
 
@@ -94,14 +93,10 @@ function build<U, R>(
 ) {
   return defineEventHandler(async (event) => {
     const db = useDb()
-    // Errors before anyone is known (a wrong key, a locked station) speak the ward's language.
-    const ctx: RequestContext = { locale: (await getLocalization(db)).defaultLocale }
     try {
-      return await requestContext.run(ctx, async () => {
-        const user = await resolveUser(event, db)
-        const person = user as CurrentUser | null
-        if (person?.via) Object.assign(ctx, { keyId: person.via.keyId, keyName: person.via.keyName })
-        if (person) ctx.locale = (await localeInfo(db, person.id)).current
+      // Errors before anyone is known (a wrong key, a locked station) speak the ward's language.
+      const user = await runAs(db, null, () => resolveUser(event, db))
+      return await runAs(db, user as CurrentUser | null, async () => {
         const params = options.params ? parse(options.params, getRouterParams(event)) : undefined
         const query = options.query ? parse(options.query, getQuery(event)) : undefined
         const body = options.body ? parse(options.body, await readBody(event)) : undefined

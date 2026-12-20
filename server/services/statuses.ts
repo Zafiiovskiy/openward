@@ -6,6 +6,7 @@ import type { z } from 'zod'
 import { updateStatusInput, type statusInput, type statusPatch } from '#shared/schemas/fields'
 import type { Db } from '../db/client'
 import type { StatusesTable } from '../db/schema'
+import { parseJson } from '../utils/json'
 import { audit } from './audit'
 import { AppError, applyPatch, fullOrder, notFound } from './errors'
 import type { Reply } from '#shared/types/reply'
@@ -14,7 +15,7 @@ import type { Reply } from '#shared/types/reply'
 export function toStatus(row: StatusesTable): StayStatus {
   return {
     id: row.id, key: row.key, label: row.label, tone: row.tone as StatusTone, look: row.look as BedLook,
-    endsStay: row.ends_stay === 1, initial: row.initial === 1, next: JSON.parse(row.next) as string[], sort: row.sort, archived: row.archived_at !== null,
+    endsStay: row.ends_stay === 1, initial: row.initial === 1, next: parseJson<string[]>(row.next, []), sort: row.sort, archived: row.archived_at !== null,
   }
 }
 
@@ -125,7 +126,7 @@ export async function updateStatus(db: Db, user: Actor, id: string, patch: Statu
  * Archive a status (it can't be chosen; history keeps it) or bring it back. The message names the statuses that lead to it.
  * @throws AppError 409 `status_initial` for the initial status, 409 `status_in_use` while stays are in it
  */
-export async function setStatusArchived(db: Db, user: Actor, id: string, archived: boolean) {
+export async function setStatusArchived(db: Db, user: Actor, id: string, archived: boolean, now = new Date()) {
   const row = await db.selectFrom('statuses').selectAll().where('id', '=', id as StatusId).executeTakeFirst()
   if (!row) throw notFound(t('fields.nouns.status'))
   const s = toStatus(row)
@@ -134,8 +135,8 @@ export async function setStatusArchived(db: Db, user: Actor, id: string, archive
     const open = await db.selectFrom('admissions').select('id').where('status_id', '=', s.id).where('discharged_at', 'is', null).executeTakeFirst()
     if (open) throw new AppError(409, 'status_in_use', t('fields.statuses.errors.inUse'))
   }
-  await db.updateTable('statuses').set({ archived_at: archived ? new Date().toISOString() : null }).where('id', '=', s.id).execute()
-  await audit(db, { userId: user.id, action: archived ? 'archive' : 'restore', object: 'status', objectId: s.id, data: { key: s.key } })
+  await db.updateTable('statuses').set({ archived_at: archived ? now.toISOString() : null }).where('id', '=', s.id).execute()
+  await audit(db, { userId: user.id, action: archived ? 'archive' : 'restore', object: 'status', objectId: s.id, data: { key: s.key } }, now)
   // Other statuses keep its key in their next steps, so bringing it back restores the way in; while archived it isn't offered.
   const leading = (await listStatuses(db)).filter((x) => !x.archived && x.next.includes(s.key)).map((x) => x.label)
   const steps = leading.length ? t(archived ? 'fields.statuses.messages.noLongerStep' : 'fields.statuses.messages.stepAgain', { list: leading.join(', ') }) : ''

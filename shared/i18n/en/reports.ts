@@ -29,7 +29,7 @@ export const reports: Translation<typeof uk> = {
     noGrouping: 'No grouping.',
     filters: 'Filters: {filters}.',
     noFilters: 'No filters.',
-    period: 'Period: {from} to {to}.',
+    period: 'Period: {period}.',
     skipped: 'Archived fields left out: {list}.',
   },
   builtin: { writeoffs: 'Write-offs with patient details', monthlyStock: 'Monthly stock report' },

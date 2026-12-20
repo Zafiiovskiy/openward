@@ -1,7 +1,7 @@
 import { ageYears, DAY_MS, formatDay, localDate } from '../utils/dates'
 import { currentLocale, t } from '../i18n'
 import type { Condition, ConditionLeaf, ConditionOp, FieldDef, FieldError, FieldValue, FieldValues } from './types'
-import { CONDITION_OPS, isChoice, isSingleChoice } from './types'
+import { CONDITION_OPS, FIELD_TYPE_TRAITS, isChoice, isSingleChoice } from './types'
 import type { Option } from '../types/common'
 
 /**
@@ -178,8 +178,9 @@ export function validateFields(defs: FieldDef[], input: Record<string, unknown>,
       else if (r.min !== undefined && v < r.min) report({ field, code: 'min', message: t('fields.validation.min', { value: withUnit(r.min, r.unit) }) })
       else if (r.max !== undefined && v > r.max) report({ field, code: 'max', message: t('fields.validation.max', { value: withUnit(r.max, r.unit) }) })
     }
-    if (typeof v === 'string' && (def.type === 'text' || def.type === 'longtext')) {
-      const max = r.maxLength ?? (def.type === 'text' ? 200 : 4000)
+    const typeMax = FIELD_TYPE_TRAITS[def.type].maxLength
+    if (typeof v === 'string' && typeMax !== undefined) {
+      const max = r.maxLength ?? typeMax
       if (v.length > max) report({ field, code: 'max_length', message: t('fields.validation.maxLength', { count: max }) })
     }
     if (def.type === 'date' && typeof v === 'string' && r.notFuture && v > today) report({ field, code: 'future', message: t('fields.validation.future') })

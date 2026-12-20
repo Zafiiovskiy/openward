@@ -2,30 +2,19 @@
 /** Apply a ready-made clinic setup. Only what is missing is added, so applying twice is safe. */
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ applied: [] }>()
-const toast = useToast()
 const { locale } = useI18n()
 // The server names templates in the reader's language: fetch again when it changes.
 const { data: templates } = await useFetch('/api/templates', { default: () => [], watch: [locale] })
 const chosen = ref('')
-const pending = ref(false)
-const error = ref('')
+const { problem: error, busy: pending, run } = useAction()
 
 watch(open, (isOpen) => { if (isOpen) { chosen.value = ''; error.value = '' } })
 
 async function apply() {
   if (!chosen.value) { error.value = t('fields.templates.choose'); return }
-  pending.value = true
-  error.value = ''
-  try {
-    const result = await $fetch('/api/templates/apply', { method: 'POST', body: { template: chosen.value } })
-    toast.success(result.message)
-    open.value = false
-    emit('applied')
-  } catch (e) {
-    error.value = firstError(e)
-  } finally {
-    pending.value = false
-  }
+  if (!(await run(() => $fetch('/api/templates/apply', { method: 'POST', body: { template: chosen.value } })))) return
+  open.value = false
+  emit('applied')
 }
 </script>
 

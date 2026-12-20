@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { SESSION_IDLE_MS, endSession } from '../services/auth'
+import { SESSION_IDLE_MS, endSession } from '../services/sessions'
 import { useDb } from './db'
 
 const COOKIE = 'ow_session'

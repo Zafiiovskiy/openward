@@ -5,7 +5,7 @@ import type { Db } from '../server/db/client'
 import { seedDemo } from '../server/db/seed'
 import { SYSTEM } from '../server/services/audit'
 import { getBoard } from '../server/services/board'
-import { freeBeds } from '../server/services/patients'
+import { freeBeds } from '../server/services/beds'
 import { addBeds, createRoom, getWard, saveLayout, setBedArchived, setBedInUse, setRoomArchived, suggestLayout } from '../server/services/ward'
 import { freshDb } from './helpers'
 

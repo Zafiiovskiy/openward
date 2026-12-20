@@ -34,7 +34,7 @@ export const reports = {
     noGrouping: 'Без групування.',
     filters: 'Фільтри: {filters}.',
     noFilters: 'Фільтрів немає.',
-    period: 'Період: {from} — {to}.',
+    period: 'Період: {period}.',
     skipped: 'Пропущено поля в архіві: {list}.',
   },
   builtin: { writeoffs: 'Списання з даними пацієнта', monthlyStock: 'Місячний звіт для складу' },

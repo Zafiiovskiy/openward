@@ -1,5 +1,6 @@
-import { BED_GAP, BED_H, BED_W, GRID, MIN_ROOM, WALL_GAP, footprint, type BedPlace, type BedsOf, type Edge, type FloorPlan, type LayoutWarning, type Opening, type PlanLayout, type RoomShape, type Rotation } from '../types/ward'
-import { t } from '../i18n'
+import { BED_GAP, BED_H, BED_W, GRID, MIN_ROOM, WALL_GAP, footprint, type BedPlace, type BedsOf, type Edge, type FloorPlan, type LayoutWarning, type Opening, type PlanLayout, type RoomShape, type Rotation, type WardSetup } from '../types/ward'
+import type { LayoutInput } from '../schemas/ward'
+import { intlLocale, t } from '../i18n'
 import { bedLabel } from './beds'
 import { edgeLength, overlaps } from './layout'
 
@@ -60,6 +61,31 @@ function stick(lo: number, size: number, lines: number[], reach: number) {
     if (d <= distance && (d < distance || best === snap(lo))) { best = candidate; distance = d }
   }
   return best
+}
+
+/**
+ * Where a dragged wall of room `id` lands: on the nearest wall of another room, running the same
+ * way, within `reach`; else on the grid.
+ * @param value the coordinate the pointer put the wall at
+ */
+export function stickTo(rooms: Record<string, Rect | null>, id: string, edge: Edge, value: number, reach: number): number {
+  const lines = Object.entries(rooms).filter(([key, r]) => key !== id && r).flatMap(([, r]) => (edge === 'e' || edge === 'w' ? [r!.x, r!.x + r!.w] : [r!.y, r!.y + r!.h]))
+  const near = lines.filter((l) => Math.abs(l - value) <= reach).sort((a, b) => Math.abs(a - value) - Math.abs(b - value))[0]
+  return near ?? snap(value)
+}
+
+/**
+ * The longest step from `from` towards (dx, dy), shortened a grid step at a time, that lands
+ * exactly where asked: a long keyboard nudge goes as far as the way is free.
+ * @param lands whether a thing moved to `to` stays there (nothing in the way)
+ * @returns where it goes, or null when not even one grid step is free
+ */
+export function freeStep(from: { x: number; y: number }, dx: number, dy: number, lands: (to: { x: number; y: number }) => boolean) {
+  for (let step = Math.max(Math.abs(dx), Math.abs(dy)); step >= GRID; step -= GRID) {
+    const to = { x: from.x + Math.sign(dx) * step, y: from.y + Math.sign(dy) * step }
+    if (lands(to)) return to
+  }
+  return null
 }
 
 /**
@@ -247,7 +273,11 @@ export function resizeRoom(layout: PlanLayout, bedsOf: BedsOf, id: string, edge:
   return { layout: next, stop }
 }
 
-const placesIn = (layout: PlanLayout, bedsOf: BedsOf, roomId: string, except?: string) =>
+/**
+ * The places of a room's beds that are on the plan.
+ * @param except a bed to leave out, usually the one being moved
+ */
+export const placesIn = (layout: PlanLayout, bedsOf: BedsOf, roomId: string, except?: string) =>
   (bedsOf[roomId] ?? []).filter((b) => b !== except).map((b) => layout.beds[b]).filter((p): p is BedPlace => !!p)
 
 /** Grow a room (never shrink it) until all its beds are inside, pushing neighbours along. */
@@ -450,6 +480,75 @@ export function placeRoom(layout: PlanLayout, bedsOf: BedsOf, id: string, beside
   next.rooms[id] = { ...shape, x: at.x, y: at.y }
   return arrangeRoom(next, bedsOf, id)
 }
+
+/**
+ * Put new beds, one after another, at the end of their room's row (`placeBed`); a full room grows.
+ * @param ids the new beds, not yet in `bedsOf`
+ * @returns the layout with their places, or the same layout when the room isn't on the plan
+ */
+export function placeNewBeds(layout: PlanLayout, bedsOf: BedsOf, roomId: string, ids: string[]): PlanLayout {
+  if (!layout.rooms[roomId]) return layout
+  const of = { ...bedsOf }
+  let next = layout
+  for (const id of ids) {
+    of[roomId] = [...(of[roomId] ?? []), id]
+    next = placeBed({ ...next, beds: { ...next.beds, [id]: null } }, of, roomId, id)
+  }
+  return next
+}
+
+/** The ward's rooms and beds the plan works with: archived ones are left out. */
+type WardPlan = Pick<WardSetup, 'floorPlan' | 'rooms'>
+const liveRooms = (ward: Pick<WardSetup, 'rooms'>) => ward.rooms.filter((r) => !r.archived)
+
+/** Each room's beds (ids, in order), archived ones left out. */
+export function bedIdsByRoom(ward: Pick<WardSetup, 'rooms'>): BedsOf {
+  return Object.fromEntries(liveRooms(ward).map((r) => [r.id, r.beds.filter((b) => !b.archived).map((b) => b.id as string)]))
+}
+
+/** The ward's plan as stored: every room's shape and bed's place; a ward never drawn gets a floor as big as its rooms. */
+export function layoutOf(ward: WardPlan): PlanLayout {
+  const live = liveRooms(ward)
+  const shapes = Object.fromEntries(live.map((r) => [r.id, r.shape]))
+  return {
+    floorPlan: ward.floorPlan ?? floorOf(shapes),
+    rooms: shapes,
+    beds: Object.fromEntries(live.flatMap((r) => r.beds.filter((b) => !b.archived).map((b) => [b.id, b.place]))),
+  }
+}
+
+/** The ward's rooms with their shapes and beds' places taken from `layout`, as `layoutIssues` checks them. */
+export function roomsForCheck(ward: Pick<WardSetup, 'rooms'>, layout: Pick<PlanLayout, 'rooms' | 'beds'>): RoomForCheck[] {
+  return liveRooms(ward).map((r) => ({
+    id: r.id, name: r.name, shape: layout.rooms[r.id] ?? null,
+    beds: r.beds.filter((b) => !b.archived).map((b) => ({ id: b.id, number: b.number, place: layout.beds[b.id] ?? null })),
+  }))
+}
+
+/** A layout as the API sends and takes it: lists of rooms and beds rather than maps. */
+export function toLayoutInput(layout: PlanLayout): LayoutInput {
+  return {
+    floorPlan: layout.floorPlan,
+    rooms: Object.entries(layout.rooms).map(([id, shape]) => ({ id, shape })),
+    beds: Object.entries(layout.beds).map(([id, place]) => ({ id, place })),
+  }
+}
+
+/** The API's layout (`toLayoutInput`) as the editor and the plan rules use it. */
+export function fromLayoutInput(input: LayoutInput): PlanLayout {
+  return {
+    floorPlan: input.floorPlan,
+    rooms: Object.fromEntries(input.rooms.map((r) => [r.id, r.shape])),
+    beds: Object.fromEntries(input.beds.map((b) => [b.id, b.place])),
+  }
+}
+
+/** Centimetres as metres in the reader's way of writing numbers: "3,5" or "3.5". */
+const toMetres = (cm: number) => (cm / 100).toLocaleString(intlLocale())
+/** A length in metres, in words: "3,5 м". */
+export const metres = (cm: number) => t('plan.units.metres', { value: toMetres(cm) })
+/** A size in metres, in words: "3,5 × 5 м". */
+export const sizeText = (w: number, h: number) => t('plan.units.size', { width: toMetres(w), height: toMetres(h) })
 
 /** A rule a layout breaks: `field` is `rooms.<id>` or `beds.<id>`, `code` stable, `message` in words. */
 export interface LayoutIssue { field: string; code: string; message: string }

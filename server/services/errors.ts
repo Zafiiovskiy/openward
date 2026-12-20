@@ -49,6 +49,14 @@ export const tooManyAttempts = (waitSeconds: number, key: 'app.errors.tooManyAtt
  * @param message a sentence of its own (who is in it); "the bed is taken" without it
  */
 export const bedTaken = (label: string, message?: string) => new AppError(409, 'bed_taken', message ?? t('ward.bed.taken', { bed: label }), 'bedId')
+/**
+ * 409 `bed_closed` on the `bedId` field: the bed is closed for a while or archived.
+ * @param label the bed in words ("Палата 506, ліжко 1")
+ */
+export const bedClosed = (label: string) => new AppError(409, 'bed_closed', t('ward.bed.closedError', { bed: label }), 'bedId')
+
+/** Whether a database error is a broken unique index, such as a second open stay in one bed. */
+export const isUniqueViolation = (error: unknown): boolean => String(error).includes('UNIQUE')
 
 /** Several field problems at once: { errors: [{ field: 'fields.protocol', code: 'required_when', because: 'Діагноз: ГЛЛ' }] }. */
 export class ValidationError extends AppError {

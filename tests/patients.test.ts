@@ -3,7 +3,8 @@ import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
 import { login } from '../server/services/auth'
 import { getBoard } from '../server/services/board'
-import { admit, changeStatus, findByHistory, findPatients, freeBeds, getPatient, listPatients, transfer, updatePatient, updateStay } from '../server/services/patients'
+import { freeBeds } from '../server/services/beds'
+import { admit, changeStatus, findByHistory, findPatients, getPatient, listPatients, transfer, updatePatient, updateStay } from '../server/services/patients'
 import { freshDb } from './helpers'
 
 describe('patients', () => {
@@ -60,7 +61,7 @@ describe('patients', () => {
     const taken = board.rooms.flatMap((r) => r.beds.map((b) => ({ ...b, room: r }))).filter((b) => b.admissionId)
     const [a, b] = [taken.find((x) => x.room.kind === 'box')!, taken.find((x) => x.room.kind === 'ward_room')!]
     await expect(transfer(db, nurse, a.admissionId!, b.id)).rejects.toMatchObject({ code: 'bed_taken', message: expect.stringContaining(b.patient!.shortName) })
-    const r = await transfer(db, nurse, a.admissionId!, b.id, new Date(), { swap: true })
+    const r = await transfer(db, nurse, a.admissionId!, b.id, { swap: true })
     expect(r).toMatchObject({ admissionId: a.admissionId, bed: { id: b.id }, swapped: { admissionId: b.admissionId, bed: { id: a.id } } })
     const after = (await getBoard(db)).rooms.flatMap((x) => x.beds)
     expect(after.find((x) => x.id === b.id)?.admissionId).toBe(a.admissionId)

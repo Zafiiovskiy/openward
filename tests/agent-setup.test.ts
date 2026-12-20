@@ -22,10 +22,10 @@ describe('what the setup agent asked for', () => {
   it('records when a status really changed, not before admission or in the future', async () => {
     const stay = (await listPatients(db, 'in')).find((p) => p.status?.key === 'treatment')!
     const admitted = Date.parse(stay.admittedAt!)
-    await expect(changeStatus(db, admin, stay.admissionId!, 'isolation', new Date(), new Date(admitted - 3600_000).toISOString())).rejects.toMatchObject({ code: 'before_admission' })
-    await expect(changeStatus(db, admin, stay.admissionId!, 'isolation', new Date(), new Date(Date.now() + 3600_000).toISOString())).rejects.toMatchObject({ code: 'future' })
+    await expect(changeStatus(db, admin, stay.admissionId!, 'isolation', new Date(admitted - 3600_000).toISOString())).rejects.toMatchObject({ code: 'before_admission' })
+    await expect(changeStatus(db, admin, stay.admissionId!, 'isolation', new Date(Date.now() + 3600_000).toISOString())).rejects.toMatchObject({ code: 'future' })
     const at = new Date(admitted + 3600_000).toISOString()
-    await changeStatus(db, admin, stay.admissionId!, 'isolation', new Date(), at)
+    await changeStatus(db, admin, stay.admissionId!, 'isolation', at)
     expect((await getPatient(db, stay.id)).events.find((e) => e.text === 'Ізоляція')?.at).toBe(at)
   })
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { isRequired, isVisible, validateFields } from '#shared/fields/engine'
-import type { FieldDef, FieldValues } from '#shared/fields/types'
+import { FIELD_TYPE_TRAITS, type FieldDef, type FieldValues } from '#shared/fields/types'
 
 /**
  * A group of custom fields in a form. Fields appear and become required as their conditions
@@ -18,7 +18,6 @@ const all = computed(() => ({ ...context, ...values.value } as FieldValues))
 /** Typed values (numbers parsed) so computed fields preview correctly while typing. */
 const typed = computed(() => ({ ...context, ...validateFields(defs, all.value).values } as FieldValues))
 const shown = computed(() => defs.filter((d) => isVisible(d, all.value)))
-const wide = (d: FieldDef) => d.type === 'longtext' || d.type === 'multiselect'
 </script>
 
 <template>
@@ -27,7 +26,7 @@ const wide = (d: FieldDef) => d.type === 'longtext' || d.type === 'multiselect'
       v-for="def in shown"
       :key="def.key"
       v-model="values[def.key]"
-      :class="wide(def) && 'sm:col-span-2'"
+      :class="FIELD_TYPE_TRAITS[def.type].wide && 'sm:col-span-2'"
       :def="def"
       :values="typed"
       :required="isRequired(def, all)"
