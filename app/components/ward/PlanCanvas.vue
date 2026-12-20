@@ -169,7 +169,7 @@ const onKey = (e: KeyboardEvent, part: PlanPart, id: string, index?: number) => 
         <rect class="floor" :x="room.shape!.x" :y="room.shape!.y" :width="room.shape!.w" :height="room.shape!.h" :fill="liftedId === room.id ? 'var(--ballpoint-soft)' : 'var(--raised)'" />
         <path v-for="e in EDGES" :key="e" :d="edgePath(room.shape!, e)" stroke="var(--ink)" :stroke-width="WALL" stroke-linecap="square" fill="none" />
         <text :x="names.get(room.id)!.x" :y="names.get(room.id)!.y" :text-anchor="names.get(room.id)!.anchor" :font-size="names.get(room.id)!.size" font-weight="600" fill="var(--ink)">{{ room.name }}</text>
-        <text v-if="room.caption" :x="names.get(room.id)!.x" :y="names.get(room.id)!.captionY" :text-anchor="names.get(room.id)!.anchor" font-size="24" fill="var(--muted)">{{ room.caption }}</text>
+        <text v-if="room.caption" :x="names.get(room.id)!.x" :y="names.get(room.id)!.captionY" :text-anchor="names.get(room.id)!.anchor" font-size="24" fill="var(--ink-muted)">{{ room.caption }}</text>
       </g>
       <g
         v-for="(o, i) in room.shape!.openings"

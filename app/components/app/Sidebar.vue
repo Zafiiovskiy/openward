@@ -115,12 +115,9 @@ const words = computed(() => ['min-w-0 overflow-hidden whitespace-nowrap', ...fa
         <span ref="nightSwitch" aria-hidden="true" data-theme-live class="relative flex h-[26px] w-11 shrink-0 rounded-full p-[3px]" :class="fade">
           <span class="absolute inset-0 rounded-full transition-colors duration-300" :class="night ? 'bg-bp' : 'bg-line-strong'" />
           <span
-            class="relative grid h-5 w-5 place-items-center rounded-full bg-paper shadow-sm transition-[translate,width,background-color] duration-300 ease-glide group-active:w-6"
+            class="relative h-5 w-5 rounded-full bg-paper shadow-sm transition-[translate,width,background-color] duration-300 ease-glide group-active:w-6"
             :class="night ? 'translate-x-[18px] group-active:translate-x-[14px]' : 'translate-x-0'"
-          >
-            <Sun :size="12" :stroke-width="2.25" class="absolute text-mari-ink transition-[opacity,rotate,scale] duration-300 ease-glide" :class="night && 'scale-0 -rotate-90 opacity-0'" />
-            <Moon :size="12" :stroke-width="2.25" class="absolute text-bp transition-[opacity,rotate,scale] duration-300 ease-glide" :class="!night && 'scale-0 rotate-90 opacity-0'" />
-          </span>
+          />
         </span>
       </button>
       <NuxtLink v-if="canBackups" to="/settings/backups" :class="[cardRow, 'border-t border-line', onBackups && 'bg-bp-soft']" :aria-label="t('menu.backups')">
