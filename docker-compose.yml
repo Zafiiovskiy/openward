@@ -4,8 +4,12 @@
 # Settings go in a .env file next to this one (copy docker/server.env.example): at least OPENWARD_HOST.
 services:
   openward:
-    build: .
-    image: openward:local
+    # docker/update.sh points openward:current at each new release; `up --build` makes it from source.
+    build:
+      context: .
+      args:
+        OPENWARD_VERSION: ${OPENWARD_VERSION:-dev}
+    image: openward:current
     restart: unless-stopped
     # Only Caddy talks to OpenWard; 127.0.0.1:3000 is for checks on the server itself.
     ports:

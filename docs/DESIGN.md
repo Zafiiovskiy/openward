@@ -54,7 +54,7 @@ docker run -d --name openward --restart unless-stopped \
 - Everything lives in `/data`: database, uploads, certificates.
 - First visit shows a setup screen: create the admin, then wards, rooms, beds and users.
 - HTTPS on the hospital network: a real subdomain pointing at the server's local IP, with a Let's Encrypt certificate obtained through a DNS challenge. Plain HTTP only on a developer's machine.
-- Updates: the server pulls a new image at night, backs up first, and rolls back if the health check fails. Later, an "Update" button for the sysadmin.
+- Updates (`docker/update.sh`, [UPDATES.md](UPDATES.md)): the server pulls a new release at night, copies the database, tries the upgrade on a second copy, switches, and goes back to the previous version on the same database if `/api/health` doesn't answer. Migrations only add, so the previous version runs on the upgraded database. Later, an "Update" button for the sysadmin (`--check` and `data/updates/status` are there for it).
 
 **Why SQLite:** one ward makes a few thousand writes a day. A single file means nothing to install, and tests get a fresh database in milliseconds. Kysely keeps queries portable if a move to Postgres is ever needed.
 

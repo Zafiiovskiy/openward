@@ -25,6 +25,10 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // NUXT_DATA_DIR: where the SQLite database lives. /data in the container.
     dataDir: './.data',
+    // NUXT_RELEASE: the version, set from the image's build (OPENWARD_VERSION). /api/health says it.
+    release: 'dev',
+    // NUXT_MIGRATE_ONLY=1: upgrade the database and stop (`openward migrate`, the updater's trial run).
+    migrateOnly: '',
     // NUXT_DEMO=1 fills an empty database with an invented ward (development).
     // NUXT_DEMO=clinic fills it with the lean public demo for a clinic to try, with the
     // passwords in NUXT_DEMO_PASSWORD (the two people) and NUXT_DEMO_ADMIN_PASSWORD.

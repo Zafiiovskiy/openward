@@ -128,7 +128,7 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 | POST | `/api/backups/check` | settings.manage | — | Restore the backup into a temporary file and check it is whole and up to date. The live data is not touched. |
 | GET | `/api/board` | beds.view | — | The bed board: every room and bed with its patient, stay status and place on the plan. |
 | GET | `/api/events` | будь-хто, хто ввійшов | — | Live updates (Server-Sent Events): `change` with the kind of record and the action, whenever anyone changes something. |
-| GET | `/api/health` | без входу | — | Is the server up and is the database reachable. |
+| GET | `/api/health` | без входу | — | Is the server up and is the database readable: the running version and the database's last migration. |
 | GET | `/api/keys` | settings.manage | — | API keys: who owns each, what it may do, whether it may see patients' data, when it was last used. |
 | POST | `/api/keys` | settings.manage | body: `createKeyInput` | Make an API key for a script or an MCP client. The key is shown once, in this response. |
 | POST | `/api/keys/:id/revoke` | settings.manage | — | Revoke an API key; it stops working at once. |

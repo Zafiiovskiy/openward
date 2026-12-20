@@ -107,13 +107,17 @@ Nothing to do. Check **Резервні копії** once a week: the state shou
 
 ## Updating
 
+OpenWard can update itself every night: it tries each new release on a copy of the database first and goes back to the previous version if the new one doesn't answer. Turn it on with `OPENWARD_UPDATE_IMAGE` in `.env` and `sudo docker/update.sh --install`. See [UPDATES.md](UPDATES.md), which also covers remote access for support.
+
+To build from source instead:
+
 ```bash
 cd ~/openward
 git pull
 docker compose up -d --build
 ```
 
-The database is upgraded on start; upgrades only add to it, so the data stays. The backup keeps running throughout. Before a large update you can also copy `~/openward/data` somewhere safe.
+The database is upgraded on start; upgrades only add to it, so the data stays. The backup keeps running throughout.
 
 ## If the server breaks
 

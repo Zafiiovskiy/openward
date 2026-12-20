@@ -1,0 +1,16 @@
+import type { Db } from '../db/client'
+import { appliedMigrations } from '../db/client'
+
+export interface Health {
+  ok: true
+  /** The version this server runs ("dev" for a build from source without one). */
+  release: string
+  /** The last migration the database has had: newer than this version's after a rollback. */
+  schema: string | null
+}
+
+/** Answers only when the database can be read. The updater waits for this before it keeps a new version. */
+export async function health(db: Db, release: string): Promise<Health> {
+  const applied = await appliedMigrations(db)
+  return { ok: true, release, schema: applied.at(-1) ?? null }
+}
