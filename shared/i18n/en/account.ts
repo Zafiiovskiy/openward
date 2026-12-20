@@ -17,7 +17,6 @@ export const account: Translation<typeof uk> = {
     saved: 'Photo saved',
     removed: 'Photo removed',
     unreadable: 'This file could not be opened. Choose a JPEG, PNG or WebP photo.',
-    tooBig: 'The file is too big: up to 30 MB.',
   },
   crop: {
     title: 'Crop the photo',

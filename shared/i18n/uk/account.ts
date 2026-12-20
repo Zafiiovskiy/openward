@@ -15,7 +15,6 @@ export const account = {
     saved: 'Фото збережено',
     removed: 'Фото прибрано',
     unreadable: 'Не вдалося відкрити цей файл. Виберіть фото JPEG, PNG або WebP.',
-    tooBig: 'Файл завеликий: до 30 МБ.',
   },
   crop: {
     title: 'Обріжте фото',

@@ -63,4 +63,10 @@ export const common: Translation<typeof uk> = {
   language: {
     changed: 'Language changed',
   },
+  image: {
+    hint: 'Or drag a photo here or paste a screenshot: {keys}',
+    drop: 'Drop to add the photo',
+    notImage: 'This is not an image. Choose a JPEG, PNG or WebP photo.',
+    tooBig: 'The file is too big: up to {size} MB.',
+  },
 }

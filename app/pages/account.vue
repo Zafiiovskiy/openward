@@ -18,18 +18,13 @@ const me = computed(() => auth.user.value!)
 const problem = ref('')
 
 /* ---- photo ---- */
-const fileInput = ref<HTMLInputElement>()
 const picked = ref<ImageBitmap | null>(null)
 const cropping = ref(false)
 const photoPending = ref(false)
 
-async function pick(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
+/** A photo chosen, dropped or pasted (UiImageUpload has checked it is an image and its size). */
+async function pick(file: File) {
   problem.value = ''
-  if (file.size > AVATAR_SOURCE_MAX_BYTES) { problem.value = t('account.avatar.tooBig'); return }
   try {
     picked.value?.close()
     picked.value = await createImageBitmap(file)
@@ -37,6 +32,9 @@ async function pick(event: Event) {
   } catch {
     problem.value = t('account.avatar.unreadable')
   }
+}
+function photoProblem(message: string) {
+  problem.value = message
 }
 
 async function savePhoto(image: string) {
@@ -124,17 +122,19 @@ async function chooseLanguage(preference: Locale | null) {
       <UiAlert v-if="problem">{{ problem }}</UiAlert>
 
       <UiEditableSection :editing="false" :title="t('account.avatar.title')">
-        <div class="flex flex-wrap items-center gap-5">
-          <UiAvatar :name="me.name" :src="me.avatar" size="xl" :label="t('account.avatar.alt', { name: me.name })" />
-          <div class="flex min-w-0 grow basis-60 flex-col gap-3">
-            <p class="text-[15px] text-muted">{{ t('account.avatar.help') }}</p>
-            <div class="flex flex-wrap gap-3">
-              <UiButton size="sm" class="h-11" :disabled="photoPending" @click="fileInput?.click()">{{ me.avatar ? t('account.avatar.change') : t('account.avatar.choose') }}</UiButton>
-              <UiButton v-if="me.avatar" variant="quiet" size="sm" class="h-11 text-danger hover:bg-danger-soft" @click="removePhoto">{{ t('account.avatar.remove') }}</UiButton>
+        <UiImageUpload v-slot="upload" :max-bytes="AVATAR_SOURCE_MAX_BYTES" :disabled="photoPending || cropping" @pick="pick" @error="photoProblem">
+          <div class="flex flex-wrap items-center gap-5">
+            <UiAvatar :name="me.name" :src="me.avatar" size="xl" :label="t('account.avatar.alt', { name: me.name })" />
+            <div class="flex min-w-0 grow basis-60 flex-col gap-3">
+              <p class="text-[15px] text-muted">{{ t('account.avatar.help') }}</p>
+              <div class="flex flex-wrap gap-3">
+                <UiButton size="sm" class="h-11" :disabled="photoPending" @click="upload.open">{{ me.avatar ? t('account.avatar.change') : t('account.avatar.choose') }}</UiButton>
+                <UiButton v-if="me.avatar" variant="quiet" size="sm" class="h-11 text-danger hover:bg-danger-soft" @click="removePhoto">{{ t('account.avatar.remove') }}</UiButton>
+              </div>
+              <p class="hidden text-[13px] text-muted pointer-fine:block">{{ upload.hint }}</p>
             </div>
           </div>
-        </div>
-        <input ref="fileInput" type="file" accept="image/*" class="sr-only" tabindex="-1" aria-hidden="true" @change="pick">
+        </UiImageUpload>
       </UiEditableSection>
 
       <UiEditableSection

@@ -63,4 +63,11 @@ export const common = {
   language: {
     changed: 'Мову змінено',
   },
+  /** UiImageUpload: a picture chosen, dropped or pasted. */
+  image: {
+    hint: 'Або перетягніть фото сюди чи вставте знімок екрана: {keys}',
+    drop: 'Відпустіть, щоб додати фото',
+    notImage: 'Це не зображення. Виберіть фото JPEG, PNG або WebP.',
+    tooBig: 'Файл завеликий: до {size} МБ.',
+  },
 }
