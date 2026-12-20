@@ -1,8 +1,9 @@
-# The public demo of OpenWard, for a clinic to try before it is installed (invented data only).
+# The public demo of OpenWard, for a clinic to try before it is installed (invented data only;
+# it runs in Frankfurt, so never enter real patients).
 # Not how a hospital runs it: that is docker-compose.yml on a server inside the hospital
 # (docs/INSTALL.md). Passwords are Fly secrets: NUXT_DEMO_PASSWORD, NUXT_DEMO_ADMIN_PASSWORD.
 app = 'openward-demo'
-primary_region = 'waw'
+primary_region = 'fra'
 
 [build]
   dockerfile = 'Dockerfile'
