@@ -238,6 +238,21 @@ export interface SettingsTable {
   value: Json
 }
 
+/** A person's own preferences, one JSON value per key (e.g. `locale`). */
+export interface UserPreferencesTable {
+  user_id: UserId
+  key: string
+  value: Json
+}
+
+/** A person's photo: a small circle, cropped and compressed in the browser (see shared/schemas/account.ts). */
+export interface UserAvatarsTable {
+  user_id: UserId
+  image: Buffer
+  mime: string
+  updated_at: string
+}
+
 export interface AuditLogTable {
   id: Generated<number>
   at: string
@@ -267,4 +282,6 @@ export interface DB {
   administrations: AdministrationsTable
   audit_log: AuditLogTable
   settings: SettingsTable
+  user_preferences: UserPreferencesTable
+  user_avatars: UserAvatarsTable
 }

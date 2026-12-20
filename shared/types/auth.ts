@@ -14,6 +14,8 @@ export interface CurrentUser {
   pinOutdated: boolean
   /** The station locked itself after being left idle: only a PIN (theirs or another person's) opens it. */
   locked?: boolean
+  /** Where this person's photo is served, or null for initials (set by `/api/auth/me`). */
+  avatar?: string | null
   /** Set when the request came with an API key instead of a signed-in browser. */
   via?: { keyId: string; keyName: string; patientData: boolean }
 }
@@ -30,6 +32,7 @@ export interface AccountRow {
   hasPassword: boolean
   mustChangePassword: boolean
   lastSeenAt: string | null
+  avatar: string | null
 }
 
 /** A person on the ward's staff as an agent sees them: no logins' secrets, no sessions. */
@@ -45,7 +48,7 @@ export interface InviteRow {
   createdBy: string
 }
 
-export interface StationUser { id: string; name: string; role: Role; pinLength: number }
+export interface StationUser { id: string; name: string; role: Role; pinLength: number; avatar: string | null }
 
 export interface ApiKeyRow {
   id: string

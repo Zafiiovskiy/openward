@@ -1,3 +1,5 @@
+import { t } from '#shared/i18n'
+
 /** One validation or business error from the API: which field, what code, the words to show. */
 export interface ApiErrorItem { field: string | null; code: string; message: string }
 
@@ -11,4 +13,6 @@ export function apiErrors(error: unknown): ApiErrorItem[] {
   return Array.isArray(errors) ? errors.filter((e): e is ApiErrorItem => isRecord(e) && typeof e['message'] === 'string') : []
 }
 
-export const GENERIC_ERROR = 'Щось пішло не так. Спробуйте ще раз або оновіть сторінку.'
+/** When a request failed without saying why: "Щось пішло не так…" in the reader's language. */
+export const genericError = () => t('app.errors.generic')
+

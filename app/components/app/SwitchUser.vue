@@ -64,7 +64,7 @@ async function signIn() {
     if (route.meta.can && !auth.can(route.meta.can)) await navigateTo('/beds')
     else await refreshNuxtData()
   } catch (failure) {
-    error.value = apiErrors(failure)[0]?.message ?? GENERIC_ERROR
+    error.value = apiErrors(failure)[0]?.message ?? genericError()
     pin.value = ''
     nextTick(() => pinStep.value?.focus())
   } finally {
@@ -76,26 +76,26 @@ async function signIn() {
 <template>
   <UiDialog
     v-model:open="open"
-    :title="chosen ? 'Введіть PIN' : locked ? 'Екран заблоковано' : 'Змінити користувача'"
-    :description="chosen ? undefined : locked ? 'Комп’ютером не користувалися якийсь час. Хто продовжує роботу?' : auth.user.value ? `Зараз увійшли: ${auth.user.value.name}` : undefined"
+    :title="chosen ? t('app.switchUser.enterPin') : locked ? t('app.switchUser.locked') : t('app.switchUser.title')"
+    :description="chosen ? undefined : locked ? t('app.switchUser.lockedText') : auth.user.value ? t('app.switchUser.signedIn', { name: auth.user.value.name }) : undefined"
     size="md"
     :blocking="locked"
   >
     <div v-if="!chosen" class="flex flex-col gap-2">
-      <p v-if="!locked" class="text-sm font-medium">Хто ви?</p>
+      <p v-if="!locked" class="text-sm font-medium">{{ t('app.switchUser.who') }}</p>
       <UiCardGrid v-if="others.length" tag="ul" min="230px">
         <li v-for="person in others" :key="person.id" class="min-w-0">
           <UiOptionCard
             :title="displayName(person.name)"
-            :subtitle="ROLE_LABEL[person.role]"
-            :avatar="initials(person.name)"
-            :aria-label="`${person.name}, ${ROLE_LABEL[person.role]}`"
+            :subtitle="t(ROLE_LABEL[person.role])"
+            :avatar="{ name: person.name, src: person.avatar }"
+            :aria-label="`${person.name}, ${t(ROLE_LABEL[person.role])}`"
             @click="choose(person)"
           />
         </li>
       </UiCardGrid>
-      <p v-else-if="locked" class="text-muted">Ні в кого ще немає PIN. Вийдіть і увійдіть знову з логіном і паролем.</p>
-      <p v-else class="text-muted">Інших людей із PIN поки немає. Вони з’являться тут після першого входу.</p>
+      <p v-else-if="locked" class="text-muted">{{ t('app.switchUser.nobodyHasPin') }}</p>
+      <p v-else class="text-muted">{{ t('app.switchUser.noOthers') }}</p>
     </div>
 
     <UiPinStep
@@ -103,24 +103,25 @@ async function signIn() {
       ref="pinStep"
       v-model="pin"
       :name="chosen.name"
-      :detail="ROLE_LABEL[chosen.role]"
+      :avatar="chosen.avatar"
+      :detail="t(ROLE_LABEL[chosen.role])"
       :error="error"
       :length="length"
-      :hint="`${pinDigits(length)}. Вхід відбудеться після останньої.`"
+      :hint="t('app.switchUser.hint', { digits: pinDigits(length) })"
       @complete="signIn"
     >
       <template #person-action>
-        <UiButton variant="quiet" size="sm" class="shrink-0" @click="back">Інша людина</UiButton>
+        <UiButton variant="quiet" size="sm" class="shrink-0" @click="back">{{ t('app.switchUser.otherPerson') }}</UiButton>
       </template>
     </UiPinStep>
 
     <template #footer>
-      <UiButton v-if="!chosen" variant="quiet" size="sm" class="mr-auto h-11" @click="auth.logout()">Вийти</UiButton>
+      <UiButton v-if="!chosen" variant="quiet" size="sm" class="mr-auto h-11" @click="auth.logout()">{{ t('app.switchUser.signOut') }}</UiButton>
       <UiButton v-else variant="quiet" size="sm" class="mr-auto h-11" @click="back">
-        <ArrowLeft :size="18" :stroke-width="1.75" aria-hidden="true" />Назад
+        <ArrowLeft :size="18" :stroke-width="1.75" aria-hidden="true" />{{ t('common.back') }}
       </UiButton>
-      <UiButton v-if="!locked" size="sm" class="h-11" @click="open = false">Скасувати</UiButton>
-      <UiButton v-if="chosen" variant="primary" size="sm" class="h-11" :disabled="pending || pin.length !== length" @click="signIn">{{ locked ? 'Продовжити' : 'Увійти' }}</UiButton>
+      <UiButton v-if="!locked" size="sm" class="h-11" @click="open = false">{{ t('common.cancel') }}</UiButton>
+      <UiButton v-if="chosen" variant="primary" size="sm" class="h-11" :disabled="pending || pin.length !== length" @click="signIn">{{ locked ? t('app.switchUser.continue') : t('app.switchUser.signIn') }}</UiButton>
     </template>
   </UiDialog>
 </template>

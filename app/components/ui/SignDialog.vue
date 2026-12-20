@@ -39,7 +39,7 @@ const sign = () => { if (!pending && pin.value.length === length.value) emit('si
 </script>
 
 <template>
-  <UiDialog v-model:open="open" :title="step === 'sign' ? (signTitle ?? 'Підпишіть') : title" :description="step === 'sign' ? undefined : description" :size="size">
+  <UiDialog v-model:open="open" :title="step === 'sign' ? (signTitle ?? t('app.ui.sign.title')) : title" :description="step === 'sign' ? undefined : description" :size="size">
     <template v-if="step === 'details' && $slots['header-actions']" #header-actions><slot name="header-actions" /></template>
     <form v-if="step === 'details'" :id="formId" class="flex flex-col gap-5" novalidate @submit.prevent="emit('next')">
       <UiAlert v-if="formError">{{ formError }}</UiAlert>
@@ -50,19 +50,20 @@ const sign = () => { if (!pending && pin.value.length === length.value) emit('si
       ref="pinStep"
       v-model="pin"
       :name="signer"
+      :avatar="auth.user.value?.avatar ?? null"
       :detail="signDetail"
       :length="length"
       :error="pinError"
-      :hint="signHint ?? 'Ваш PIN — це підпис. Збережеться після останньої цифри.'"
+      :hint="signHint ?? t('app.ui.sign.hint')"
       @complete="sign"
     />
     <template #footer>
       <UiButton v-if="step === 'sign'" variant="quiet" size="sm" class="mr-auto h-11" @click="step = 'details'">
-        <ArrowLeft :size="18" :stroke-width="1.75" aria-hidden="true" />Назад
+        <ArrowLeft :size="18" :stroke-width="1.75" aria-hidden="true" />{{ t('common.back') }}
       </UiButton>
-      <UiButton size="sm" class="h-11" @click="open = false">Скасувати</UiButton>
+      <UiButton size="sm" class="h-11" @click="open = false">{{ t('common.cancel') }}</UiButton>
       <UiButton v-if="step === 'details'" type="submit" :form="formId" variant="primary" size="sm" class="h-11" :disabled="submitDisabled">{{ submitLabel }}</UiButton>
-      <UiButton v-else variant="primary" size="sm" class="h-11" :disabled="pending || pin.length < length" @click="sign">Підписати</UiButton>
+      <UiButton v-else variant="primary" size="sm" class="h-11" :disabled="pending || pin.length < length" @click="sign">{{ t('app.ui.sign.submit') }}</UiButton>
     </template>
   </UiDialog>
 </template>

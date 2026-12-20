@@ -1,10 +1,10 @@
 import type { Actor } from './audit'
 import type { CreateFieldInput } from '#shared/schemas/fields'
 import { createFieldInput, statusInput } from '#shared/schemas/fields'
+import { t, type MessageKey } from '#shared/i18n'
 import type { z } from 'zod'
 import type { Db } from '../db/client'
 import { audit } from './audit'
-import { pluralUk } from '#shared/utils/plural'
 import { AppError } from './errors'
 import { createField, listFieldDefs } from './fields'
 import { createStatus, listStatuses, updateStatus } from './statuses'
@@ -12,29 +12,72 @@ import { createStatus, listStatuses, updateStatus } from './statuses'
 /**
  * Ready-made setups a clinic applies once (at first setup or from Settings) and then adjusts.
  * Applying adds only what is missing, matched by key, so it is safe to apply twice.
- * Templates are data: a new specialty is a new entry here, not new code.
+ * Templates are data: a new specialty is a new entry here (and its words in
+ * `shared/i18n/<locale>/fields.ts`, under `templates`), not new code.
+ *
+ * A template's words are message keys, translated when it is listed or applied: a ward set up
+ * in English gets English labels, a Ukrainian ward Ukrainian ones. What is created is then the
+ * ward's own data and stays as written. Keys never change.
  */
+type FieldRulesInput = NonNullable<CreateFieldInput['rules']>
+export interface TemplateField extends Omit<CreateFieldInput, 'label' | 'help' | 'section' | 'options' | 'rules'> {
+  label: MessageKey
+  help?: MessageKey
+  section: MessageKey
+  options?: { value: string; label: MessageKey }[]
+  rules?: Omit<FieldRulesInput, 'unit'> & { unit?: MessageKey }
+}
+export type TemplateStatus = Omit<z.input<typeof statusInput>, 'label'> & { label: MessageKey }
+
 export interface ClinicTemplate {
   key: string
-  name: string
-  description: string
-  fields: CreateFieldInput[]
-  statuses: z.input<typeof statusInput>[]
+  name: MessageKey
+  description: MessageKey
+  fields: TemplateField[]
+  statuses: TemplateStatus[]
 }
 
-const BASE_FIELDS: CreateFieldInput[] = [
-  { object: 'patient', key: 'patronymic', label: 'По батькові', type: 'text', section: 'Основні дані', askOnAdmit: true, personal: true },
-  { object: 'patient', key: 'birth_date', label: 'Дата народження', type: 'date', section: 'Основні дані', rules: { notFuture: true }, askOnAdmit: true, personal: true },
-  { object: 'patient', key: 'age', label: 'Вік', type: 'computed', section: 'Основні дані', compute: { fn: 'age_years', from: ['birth_date'] }, showInList: true },
-  { object: 'admission', key: 'planned_discharge', label: 'Планова виписка', type: 'date', section: 'Перебування' },
-  { object: 'drug', key: 'detail', label: 'Дозування і форма', type: 'text', section: 'Основні дані', help: 'Наприклад, 8 мг/4 мл, ампула', showInList: true },
+/** A template's field or status in the current language, ready to create. */
+const fieldIn = (f: TemplateField): CreateFieldInput => ({
+  ...f,
+  label: t(f.label),
+  section: t(f.section),
+  ...(f.help ? { help: t(f.help) } : {}),
+  ...(f.options ? { options: f.options.map((o) => ({ value: o.value, label: t(o.label) })) } : {}),
+  ...(f.rules ? { rules: { ...f.rules, ...(f.rules.unit ? { unit: t(f.rules.unit) } : {}) } } : {}),
+})
+const statusIn = (s: TemplateStatus): z.input<typeof statusInput> => ({ ...s, label: t(s.label) })
+
+/** The template in the current language. */
+function localized(template: ClinicTemplate) {
+  return {
+    key: template.key,
+    name: t(template.name),
+    description: t(template.description),
+    fields: template.fields.map(fieldIn),
+    statuses: template.statuses.map(statusIn),
+  }
+}
+
+const MAIN: MessageKey = 'fields.templates.sections.main'
+const STAY: MessageKey = 'fields.templates.sections.stay'
+const TREATMENT: MessageKey = 'fields.templates.sections.treatment'
+const CONDITION: MessageKey = 'fields.templates.sections.condition'
+const PARENTS: MessageKey = 'fields.templates.sections.parents'
+
+const BASE_FIELDS: TemplateField[] = [
+  { object: 'patient', key: 'patronymic', label: 'fields.templates.fields.patronymic.label', type: 'text', section: MAIN, askOnAdmit: true, personal: true },
+  { object: 'patient', key: 'birth_date', label: 'fields.templates.fields.birth_date.label', type: 'date', section: MAIN, rules: { notFuture: true }, askOnAdmit: true, personal: true },
+  { object: 'patient', key: 'age', label: 'fields.templates.fields.age.label', type: 'computed', section: MAIN, compute: { fn: 'age_years', from: ['birth_date'] }, showInList: true },
+  { object: 'admission', key: 'planned_discharge', label: 'fields.templates.fields.planned_discharge.label', type: 'date', section: STAY },
+  { object: 'drug', key: 'detail', label: 'fields.templates.fields.detail.label', type: 'text', section: MAIN, help: 'fields.templates.fields.detail.help', showInList: true },
 ]
 
-const BASE_STATUSES: ClinicTemplate['statuses'] = [
-  { key: 'treatment', label: 'На лікуванні', tone: 'neutral', look: 'occupied', initial: true, next: ['isolation', 'leaving', 'discharged'] },
-  { key: 'isolation', label: 'Ізоляція', tone: 'marigold', look: 'isolation', next: ['treatment', 'leaving', 'discharged'] },
-  { key: 'leaving', label: 'Виписка сьогодні', tone: 'ballpoint', look: 'leaving', next: ['treatment', 'discharged'] },
-  { key: 'discharged', label: 'Виписано', tone: 'neutral', look: 'occupied', endsStay: true },
+const BASE_STATUSES: TemplateStatus[] = [
+  { key: 'treatment', label: 'fields.templates.statuses.treatment', tone: 'neutral', look: 'occupied', initial: true, next: ['isolation', 'leaving', 'discharged'] },
+  { key: 'isolation', label: 'fields.templates.statuses.isolation', tone: 'marigold', look: 'isolation', next: ['treatment', 'leaving', 'discharged'] },
+  { key: 'leaving', label: 'fields.templates.statuses.leaving', tone: 'ballpoint', look: 'leaving', next: ['treatment', 'discharged'] },
+  { key: 'discharged', label: 'fields.templates.statuses.discharged', tone: 'neutral', look: 'occupied', endsStay: true },
 ]
 
 const ACUTE_LEUKEMIA = { field: 'diagnosis', in: ['all', 'aml'] }
@@ -42,68 +85,80 @@ const ACUTE_LEUKEMIA = { field: 'diagnosis', in: ['all', 'aml'] }
 export const TEMPLATES: ClinicTemplate[] = [
   {
     key: 'base',
-    name: 'Базове відділення',
-    description: 'По батькові, дата народження і вік, планова виписка, дозування препаратів; статуси від прийняття до виписки.',
+    name: 'fields.templates.list.base.name',
+    description: 'fields.templates.list.base.description',
     fields: BASE_FIELDS,
     statuses: BASE_STATUSES,
   },
   {
     key: 'peds_onco',
-    name: 'Дитяча онкогематологія',
-    description: 'Усе з базового, плюс діагноз і протокол, блок, вага, зріст і площа тіла, катетер, алергії, контакти батьків.',
+    name: 'fields.templates.list.peds_onco.name',
+    description: 'fields.templates.list.peds_onco.description',
     fields: [
       ...BASE_FIELDS,
-      { object: 'patient', key: 'allergies', label: 'Алергії', type: 'text', section: 'Основні дані', help: 'Напишіть «немає», якщо алергій немає' },
-      { object: 'patient', key: 'mother', label: 'Мама', type: 'text', section: 'Контакти батьків', help: 'Ім’я та телефон', personal: true },
-      { object: 'patient', key: 'father', label: 'Тато', type: 'text', section: 'Контакти батьків', help: 'Ім’я та телефон', personal: true },
-      { object: 'patient', key: 'with_child', label: 'Перебуває з дитиною', type: 'select', section: 'Контакти батьків', options: [{ value: 'mother', label: 'мама' }, { value: 'father', label: 'тато' }, { value: 'other', label: 'інший родич' }, { value: 'none', label: 'ніхто' }] },
-      { object: 'admission', key: 'diagnosis', label: 'Діагноз', type: 'select', section: 'Лікування', required: true, askOnAdmit: true, showInList: true, options: [
-        { value: 'all', label: 'ГЛЛ, гострий лімфобластний лейкоз' }, { value: 'aml', label: 'ГМЛ, гострий мієлоїдний лейкоз' },
-        { value: 'hodgkin', label: 'Лімфома Ходжкіна' }, { value: 'nbl', label: 'Нейробластома' }, { value: 'other', label: 'Інше' },
+      { object: 'patient', key: 'allergies', label: 'fields.templates.fields.allergies.label', type: 'text', section: MAIN, help: 'fields.templates.fields.allergies.help' },
+      { object: 'patient', key: 'mother', label: 'fields.templates.fields.mother.label', type: 'text', section: PARENTS, help: 'fields.templates.fields.mother.help', personal: true },
+      { object: 'patient', key: 'father', label: 'fields.templates.fields.father.label', type: 'text', section: PARENTS, help: 'fields.templates.fields.father.help', personal: true },
+      { object: 'patient', key: 'with_child', label: 'fields.templates.fields.with_child.label', type: 'select', section: PARENTS, options: [
+        { value: 'mother', label: 'fields.templates.fields.with_child.options.mother' }, { value: 'father', label: 'fields.templates.fields.with_child.options.father' },
+        { value: 'other', label: 'fields.templates.fields.with_child.options.other' }, { value: 'none', label: 'fields.templates.fields.with_child.options.none' },
       ] },
-      { object: 'admission', key: 'protocol', label: 'Протокол', type: 'select', section: 'Лікування', visibleWhen: ACUTE_LEUKEMIA, requiredWhen: ACUTE_LEUKEMIA, options: [
-        { value: 'all_ic_bfm_2009', label: 'ALL IC-BFM 2009' }, { value: 'aml_bfm_2019', label: 'AML-BFM 2019' }, { value: 'other', label: 'Інший' },
+      { object: 'admission', key: 'diagnosis', label: 'fields.templates.fields.diagnosis.label', type: 'select', section: TREATMENT, required: true, askOnAdmit: true, showInList: true, options: [
+        { value: 'all', label: 'fields.templates.fields.diagnosis.options.all' }, { value: 'aml', label: 'fields.templates.fields.diagnosis.options.aml' },
+        { value: 'hodgkin', label: 'fields.templates.fields.diagnosis.options.hodgkin' }, { value: 'nbl', label: 'fields.templates.fields.diagnosis.options.nbl' },
+        { value: 'other', label: 'fields.templates.fields.diagnosis.options.other' },
       ] },
-      { object: 'admission', key: 'attending_doctor', label: 'Лікуючий лікар', type: 'staff', section: 'Лікування', rules: { roles: ['doctor'] }, askOnAdmit: true },
-      { object: 'admission', key: 'block', label: 'Блок', type: 'text', section: 'Лікування', help: 'Наприклад, індукція' },
-      { object: 'admission', key: 'block_day', label: 'День блоку', type: 'number', section: 'Лікування', rules: { integer: true, min: 1, max: 365 } },
-      { object: 'admission', key: 'risk_group', label: 'Група ризику', type: 'select', section: 'Лікування', options: [{ value: 'standard', label: 'стандартна' }, { value: 'medium', label: 'середня' }, { value: 'high', label: 'висока' }] },
-      { object: 'admission', key: 'weight', label: 'Вага', type: 'number', section: 'Стан', rules: { min: 0.5, max: 200, unit: 'кг' } },
-      { object: 'admission', key: 'height', label: 'Зріст', type: 'number', section: 'Стан', rules: { min: 30, max: 220, unit: 'см', integer: true } },
-      { object: 'admission', key: 'bsa', label: 'Площа тіла', type: 'computed', section: 'Стан', compute: { fn: 'bsa_m2', from: ['weight', 'height'] }, help: 'Рахується з ваги та зросту' },
-      { object: 'admission', key: 'central_line', label: 'Центральний катетер', type: 'boolean', section: 'Стан' },
-      { object: 'admission', key: 'line_date', label: 'Дата встановлення катетера', type: 'date', section: 'Стан', rules: { notFuture: true }, visibleWhen: { field: 'central_line', eq: true } },
+      { object: 'admission', key: 'protocol', label: 'fields.templates.fields.protocol.label', type: 'select', section: TREATMENT, visibleWhen: ACUTE_LEUKEMIA, requiredWhen: ACUTE_LEUKEMIA, options: [
+        { value: 'all_ic_bfm_2009', label: 'fields.templates.fields.protocol.options.all_ic_bfm_2009' }, { value: 'aml_bfm_2019', label: 'fields.templates.fields.protocol.options.aml_bfm_2019' },
+        { value: 'other', label: 'fields.templates.fields.protocol.options.other' },
+      ] },
+      { object: 'admission', key: 'attending_doctor', label: 'fields.templates.fields.attending_doctor.label', type: 'staff', section: TREATMENT, rules: { roles: ['doctor'] }, askOnAdmit: true },
+      { object: 'admission', key: 'block', label: 'fields.templates.fields.block.label', type: 'text', section: TREATMENT, help: 'fields.templates.fields.block.help' },
+      { object: 'admission', key: 'block_day', label: 'fields.templates.fields.block_day.label', type: 'number', section: TREATMENT, rules: { integer: true, min: 1, max: 365 } },
+      { object: 'admission', key: 'risk_group', label: 'fields.templates.fields.risk_group.label', type: 'select', section: TREATMENT, options: [
+        { value: 'standard', label: 'fields.templates.fields.risk_group.options.standard' }, { value: 'medium', label: 'fields.templates.fields.risk_group.options.medium' },
+        { value: 'high', label: 'fields.templates.fields.risk_group.options.high' },
+      ] },
+      { object: 'admission', key: 'weight', label: 'fields.templates.fields.weight.label', type: 'number', section: CONDITION, rules: { min: 0.5, max: 200, unit: 'fields.templates.units.kg' } },
+      { object: 'admission', key: 'height', label: 'fields.templates.fields.height.label', type: 'number', section: CONDITION, rules: { min: 30, max: 220, unit: 'fields.templates.units.cm', integer: true } },
+      { object: 'admission', key: 'bsa', label: 'fields.templates.fields.bsa.label', type: 'computed', section: CONDITION, compute: { fn: 'bsa_m2', from: ['weight', 'height'] }, help: 'fields.templates.fields.bsa.help' },
+      { object: 'admission', key: 'central_line', label: 'fields.templates.fields.central_line.label', type: 'boolean', section: CONDITION },
+      { object: 'admission', key: 'line_date', label: 'fields.templates.fields.line_date.label', type: 'date', section: CONDITION, rules: { notFuture: true }, visibleWhen: { field: 'central_line', eq: true } },
     ],
     statuses: [
       ...BASE_STATUSES.map((s) => (s.key === 'treatment' || s.key === 'isolation' ? { ...s, next: [...(s.next ?? []), 'transferred_out'] } : s)),
-      { key: 'transferred_out', label: 'Переведено в інший заклад', tone: 'neutral', look: 'occupied', endsStay: true },
+      { key: 'transferred_out', label: 'fields.templates.statuses.transferred_out', tone: 'neutral', look: 'occupied', endsStay: true },
     ],
   },
 ]
 
-export const templateSummaries = () => TEMPLATES.map(({ key, name, description }) => ({ key, name, description }))
+const findTemplate = (key: string) => {
+  const template = TEMPLATES.find((x) => x.key === key)
+  if (!template) throw new AppError(404, 'not_found', t('fields.templates.notFound'), 'template')
+  return localized(template)
+}
 
-/** Add the template's missing fields and statuses. Returns how many were added. */
+/** Every template's key, name and description, in the reader's language. */
+export const templateSummaries = () => TEMPLATES.map((x) => ({ key: x.key, name: t(x.name), description: t(x.description) }))
+
 /** A template in full: every field and status it brings, as an agent or a manager would check before applying. */
 export function templateDetail(key: string) {
-  const t = TEMPLATES.find((x) => x.key === key)
-  if (!t) throw new AppError(404, 'not_found', 'Такого шаблону немає.', 'template')
+  const tpl = findTemplate(key)
   return {
-    key: t.key, name: t.name, description: t.description,
-    fields: t.fields.map((f) => ({
+    key: tpl.key, name: tpl.name, description: tpl.description,
+    fields: tpl.fields.map((f) => ({
       object: f.object, key: f.key, label: f.label, type: f.type, section: f.section,
       required: Boolean(f.required), askOnAdmit: Boolean(f.askOnAdmit), personal: Boolean(f.personal),
       ...(f.options?.length ? { options: f.options.map((o) => o.label) } : {}),
       ...(f.visibleWhen ? { visibleWhen: f.visibleWhen } : {}), ...(f.requiredWhen ? { requiredWhen: f.requiredWhen } : {}),
     })),
-    statuses: t.statuses.map((x) => ({ key: x.key, label: x.label, next: x.next ?? [], endsStay: Boolean(x.endsStay), initial: Boolean(x.initial) })),
+    statuses: tpl.statuses.map((x) => ({ key: x.key, label: x.label, next: x.next ?? [], endsStay: Boolean(x.endsStay), initial: Boolean(x.initial) })),
   }
 }
 
 /** What applying a template would change on this ward: fields and statuses it adds, ones already here, and links it adds to existing statuses. */
 export async function planTemplate(db: Db, key: string) {
-  const template = TEMPLATES.find((t) => t.key === key)
-  if (!template) throw new AppError(404, 'not_found', 'Такого шаблону немає.', 'template')
+  const template = findTemplate(key)
   const existing = new Set((await listFieldDefs(db)).map((d) => `${d.object}.${d.key}`))
   const have = await listStatuses(db)
   const missing = template.statuses.filter((s) => !have.some((h) => h.key === s.key))
@@ -128,7 +183,7 @@ function describePlan(plan: Awaited<ReturnType<typeof planTemplate>>) {
     alreadyHere: plan.keptFields.map((f) => `${f.object}.${f.key}`),
     addsStatuses: plan.missing.map((s) => ({ key: s.key, label: s.label, next: s.next ?? [] })),
     linksExisting: plan.links.map((l) => ({ status: l.current.key, addsNext: l.add })),
-    message: `Буде додано: ${plan.addFields.length} ${pluralUk(plan.addFields.length, ['поле', 'поля', 'полів'])}, ${plan.missing.length} ${pluralUk(plan.missing.length, ['статус', 'статуси', 'статусів'])}. Нічого не змінено.`,
+    message: t('fields.templates.dryRun', { fields: t('fields.templates.fieldCount', { count: plan.addFields.length }), statuses: t('fields.templates.statusCount', { count: plan.missing.length }) }),
   }
 }
 
@@ -155,6 +210,6 @@ export async function applyTemplate(db: Db, user: Actor, key: string, opts: { dr
   }
   await audit(db, { userId: user.id, action: 'apply_template', object: 'template', objectId: key, data: { fields, statuses: missing.length } })
   return { fields, statuses: missing.length, message: fields + missing.length
-    ? `Шаблон застосовано: додано ${fields} ${pluralUk(fields, ['поле', 'поля', 'полів'])} і ${missing.length} ${pluralUk(missing.length, ['статус', 'статуси', 'статусів'])}`
-    : 'Усе з цього шаблону вже налаштовано' }
+    ? t('fields.templates.applied', { fields: t('fields.templates.fieldCount', { count: fields }), statuses: t('fields.templates.statusCount', { count: missing.length }) })
+    : t('fields.templates.nothingNew') }
 }

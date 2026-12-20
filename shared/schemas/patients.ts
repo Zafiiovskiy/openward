@@ -1,20 +1,22 @@
 import { z } from 'zod'
+import { msg } from '../zod'
+import type { MessageKey } from '../i18n'
 import { fieldKey, fieldValuesInput } from './fields'
 
-const name = (label: string) => z.string().trim().min(1, `Вкажіть ${label}`).max(60, 'Не довше 60 символів')
-export const historyNo = z.string().trim().regex(/^[0-9A-Za-zА-Яа-яІіЇїЄєҐґ/-]{1,20}$/, 'Номер історії: цифри, літери, / або -')
+const name = (required: MessageKey) => z.string().trim().min(1, msg(required)).max(60, msg('ward.validation.nameTooLong'))
+export const historyNo = z.string().trim().regex(/^[0-9A-Za-zА-Яа-яІіЇїЄєҐґ/-]{1,20}$/, msg('ward.validation.historyNo'))
 
 /** The person's columns. Everything else about them is the clinic's fields. */
-export const patientName = z.object({ lastName: name('прізвище'), firstName: name('ім’я') })
+export const patientName = z.object({ lastName: name('ward.validation.lastName'), firstName: name('ward.validation.firstName') })
 
 /** Admit someone to a free bed. A known history number re-admits that patient. */
 export const admitInput = patientName.extend({
-  bedId: z.string().min(1, 'Оберіть ліжко'),
+  bedId: z.string().min(1, msg('ward.admit.chooseBed')),
   historyNo,
   fields: fieldValuesInput,
   stayFields: fieldValuesInput,
   /** When the patient actually came: for a ward moving to OpenWard with patients already in their beds. Now by default. */
-  admittedAt: z.iso.datetime({ offset: true, message: 'Час у форматі ISO, напр. 2026-12-01T09:30:00+02:00' }).optional(),
+  admittedAt: z.iso.datetime({ offset: true, ...msg('ward.validation.admittedAt') }).optional(),
 })
 export type AdmitInput = z.input<typeof admitInput>
 
@@ -22,11 +24,11 @@ export type AdmitInput = z.input<typeof admitInput>
 export const updatePatientInput = patientName.partial().extend({ fields: fieldValuesInput })
 export const updateStayInput = z.object({ fields: fieldValuesInput })
 
-export const transferInput = z.object({ bedId: z.string().min(1, 'Оберіть ліжко') })
+export const transferInput = z.object({ bedId: z.string().min(1, msg('ward.admit.chooseBed')) })
 /** `at`: when it happened, for setting up a ward whose patients changed status before OpenWard. Now by default. */
 export const changeStatusInput = z.object({
   status: fieldKey,
-  at: z.iso.datetime({ offset: true, message: 'Час у форматі ISO, напр. 2026-12-17T08:00:00+02:00' }).optional(),
+  at: z.iso.datetime({ offset: true, ...msg('ward.validation.statusAt') }).optional(),
 })
 
 export const patientsQuery = z.object({ status: z.enum(['in', 'out', 'all']).default('in') })

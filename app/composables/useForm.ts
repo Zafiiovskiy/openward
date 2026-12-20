@@ -55,7 +55,7 @@ export function useForm<S extends z.ZodType<Record<string, unknown>>>(
         if (item.field && !errors.value[item.field]) errors.value[item.field] = item.message
         else formError.value ||= item.message
       }
-      if (!items.length) formError.value = GENERIC_ERROR
+      if (!items.length) formError.value = genericError()
       return false
     } finally {
       pending.value = false

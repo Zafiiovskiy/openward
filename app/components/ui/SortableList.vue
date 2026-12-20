@@ -122,8 +122,8 @@ onBeforeUnmount(endDrag)
       <button
         type="button"
         class="grid h-11 w-9 shrink-0 cursor-grab touch-none place-items-center rounded-lg text-muted hover:bg-sheet hover:text-ink active:cursor-grabbing"
-        :aria-label="`Перетягнути: ${itemLabel(item)}. Стрілки вгору й вниз переміщують на одне місце`"
-        title="Перетягніть, щоб змінити порядок"
+        :aria-label="t('app.ui.sortable.drag', { name: itemLabel(item) })"
+        :title="t('app.ui.sortable.dragHint')"
         @pointerdown="startDrag(i, $event)"
         @keydown="onGripKey(i, $event)"
       >
@@ -132,8 +132,8 @@ onBeforeUnmount(endDrag)
       <div class="min-w-0 flex-1">
         <slot :item="item" :index="i" />
       </div>
-      <button type="button" class="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-sheet disabled:opacity-30" :disabled="i === 0" :aria-label="`Вище: ${itemLabel(item)}`" @click="move(i, i - 1)"><ArrowUp :size="18" :stroke-width="1.75" aria-hidden="true" /></button>
-      <button type="button" class="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-sheet disabled:opacity-30" :disabled="i === items.length - 1" :aria-label="`Нижче: ${itemLabel(item)}`" @click="move(i, i + 1)"><ArrowDown :size="18" :stroke-width="1.75" aria-hidden="true" /></button>
+      <button type="button" class="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-sheet disabled:opacity-30" :disabled="i === 0" :aria-label="t('app.ui.sortable.up', { name: itemLabel(item) })" @click="move(i, i - 1)"><ArrowUp :size="18" :stroke-width="1.75" aria-hidden="true" /></button>
+      <button type="button" class="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-sheet disabled:opacity-30" :disabled="i === items.length - 1" :aria-label="t('app.ui.sortable.down', { name: itemLabel(item) })" @click="move(i, i + 1)"><ArrowDown :size="18" :stroke-width="1.75" aria-hidden="true" /></button>
       <slot name="actions" :item="item" :index="i" />
     </li>
   </TransitionGroup>

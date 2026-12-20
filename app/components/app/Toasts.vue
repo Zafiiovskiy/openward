@@ -13,7 +13,7 @@ const { toasts, dismiss } = useToast()
     >
       <Check :size="20" :stroke-width="2" aria-hidden="true" class="shrink-0" />
       <span class="min-w-0 flex-1 text-[15px] leading-[22px]">{{ toast.text }}</span>
-      <button type="button" class="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-[rgb(255_255_255/0.12)]" aria-label="Закрити повідомлення" @click="dismiss(toast.id)">
+      <button type="button" class="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-[rgb(255_255_255/0.12)]" :aria-label="t('app.toasts.dismiss')" @click="dismiss(toast.id)">
         <X :size="18" :stroke-width="1.75" aria-hidden="true" />
       </button>
     </div>

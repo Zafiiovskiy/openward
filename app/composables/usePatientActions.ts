@@ -17,16 +17,16 @@ export function usePatientActions() {
    */
   async function changeStatus(stay: StayRef, to: StatusBrief): Promise<{ done: boolean; error?: string }> {
     if (to.endsStay && !(await confirm({
-      title: `${to.label}?`,
-      text: `Перебування ${stay.name} завершиться зараз, ${stay.bedLabel.toLowerCase()} звільниться. Записи в журналі залишаться. Якщо помилилися, прийміть знову за тим самим номером історії.`,
-      confirmLabel: 'Завершити перебування',
+      title: t('ward.status.endTitle', { status: to.label }),
+      text: t('ward.status.endText', { name: stay.name, bed: stay.bedLabel.toLowerCase() }),
+      confirmLabel: t('ward.status.endConfirm'),
     }))) return { done: false }
     try {
       const result = await $fetch<{ message: string }>(`/api/admissions/${stay.admissionId}/status`, { method: 'POST', body: { status: to.key } })
       toast.success(result.message)
       return { done: true }
     } catch (error) {
-      return { done: false, error: apiErrors(error)[0]?.message ?? GENERIC_ERROR }
+      return { done: false, error: apiErrors(error)[0]?.message ?? genericError() }
     }
   }
 

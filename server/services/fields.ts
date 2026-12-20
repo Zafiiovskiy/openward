@@ -1,4 +1,5 @@
 import { newId, type FieldDefId } from '#shared/ids'
+import { t } from '#shared/i18n'
 import { sql } from 'kysely'
 import type { Actor } from './audit'
 import { activeDefs, formatValue, validateFields, type ValidateOptions } from '#shared/fields/engine'
@@ -74,12 +75,12 @@ function mergeOptions(previous: FieldOption[], incoming: { value?: string; label
 }
 
 function checkDefinition(input: { type: FieldDef['type']; options: unknown[]; compute: FieldDef['compute']; key?: string }, siblings: FieldDef[]) {
-  if ((input.type === 'select' || input.type === 'multiselect') && input.options.length === 0) throw new AppError(422, 'options_required', 'Додайте хоча б один варіант.', 'options')
+  if ((input.type === 'select' || input.type === 'multiselect') && input.options.length === 0) throw new AppError(422, 'options_required', t('fields.errors.optionsRequired'), 'options')
   if (input.type === 'computed') {
-    if (!input.compute) throw new AppError(422, 'compute_required', 'Оберіть, як обчислювати.', 'compute')
+    if (!input.compute) throw new AppError(422, 'compute_required', t('fields.errors.computeRequired'), 'compute')
     const need = input.compute.fn === 'bsa_m2' ? 2 : 1
-    if (input.compute.from.length !== need) throw new AppError(422, 'compute_from', need === 2 ? 'Оберіть поле ваги і поле зросту.' : 'Оберіть поле з датою.', 'compute')
-    for (const key of input.compute.from) if (!siblings.some((s) => s.key === key && !s.archived)) throw new AppError(422, 'compute_from', 'Обране поле не знайдено.', 'compute')
+    if (input.compute.from.length !== need) throw new AppError(422, 'compute_from', t(need === 2 ? 'fields.errors.computeWeightHeight' : 'fields.errors.computeDate'), 'compute')
+    for (const key of input.compute.from) if (!siblings.some((s) => s.key === key && !s.archived)) throw new AppError(422, 'compute_from', t('fields.errors.computeMissing'), 'compute')
   }
 }
 
@@ -88,7 +89,7 @@ type UpdateInput = z.output<typeof updateFieldInput>
 
 export async function createField(db: Db, user: Actor, input: CreateInput): Promise<FieldDef> {
   const siblings = await listFieldDefs(db, input.object)
-  if (siblings.some((d) => d.key === input.key)) throw new AppError(409, 'key_taken', 'Поле з таким ключем уже є. Ключі не повторюються, навіть в архіві.', 'key')
+  if (siblings.some((d) => d.key === input.key)) throw new AppError(409, 'key_taken', t('fields.errors.keyTaken'), 'key')
   checkDefinition(input, siblings)
   const id = newId('field')
   await db.insertInto('field_defs').values({
@@ -106,7 +107,7 @@ export async function createField(db: Db, user: Actor, input: CreateInput): Prom
 /** Change a field. Key and type stay; options removed here are archived, not deleted. */
 export async function updateField(db: Db, user: Actor, id: string, input: UpdateInput): Promise<FieldDef> {
   const row = await db.selectFrom('field_defs').selectAll().where('id', '=', id as FieldDefId).executeTakeFirst()
-  if (!row) throw notFound('Поле')
+  if (!row) throw notFound(t('fields.nouns.field'))
   const def = toDef(row)
   checkDefinition({ ...input, type: def.type }, (await listFieldDefs(db, def.object)).filter((d) => d.id !== def.id))
   await db.updateTable('field_defs').set({
@@ -122,10 +123,10 @@ export async function updateField(db: Db, user: Actor, id: string, input: Update
 /** Archive or bring back a field. Archived fields keep their values and can't be filled in. */
 export async function setFieldArchived(db: Db, user: Actor, id: string, archived: boolean) {
   const row = await db.selectFrom('field_defs').select(['id', 'object', 'key']).where('id', '=', id as FieldDefId).executeTakeFirst()
-  if (!row) throw notFound('Поле')
+  if (!row) throw notFound(t('fields.nouns.field'))
   if (archived) {
     const users = (await listFieldDefs(db, row.object as FieldObject)).filter((d) => !d.archived && d.compute?.from.includes(row.key))
-    if (users.length) throw new AppError(409, 'field_in_use', `Поле використовується для обчислення: ${users.map((u) => u.label).join(', ')}. Спершу змініть або архівуйте їх.`)
+    if (users.length) throw new AppError(409, 'field_in_use', t('fields.errors.usedInCompute', { fields: users.map((u) => u.label).join(', ') }))
   }
   await db.updateTable('field_defs').set({ archived_at: archived ? new Date().toISOString() : null }).where('id', '=', row.id).execute()
   await audit(db, { userId: user.id, action: archived ? 'archive' : 'restore', object: 'field', objectId: row.id, data: { key: row.key } })
@@ -137,7 +138,7 @@ export async function reorderFields(db: Db, user: Actor, object: FieldObject, id
     for (const [i, id] of ids.entries()) await trx.updateTable('field_defs').set({ sort: (i + 1) * 10 }).where('id', '=', id as FieldDefId).where('object', '=', object).execute()
   })
   await audit(db, { userId: user.id, action: 'reorder', object: 'field', objectId: object })
-  return { message: 'Порядок збережено' }
+  return { message: t('fields.messages.orderSaved') }
 }
 
 export { activeDefs }
@@ -164,16 +165,16 @@ const mentions = (cond: Condition | null, key: string): boolean => {
 /** Other active fields that read this one: calculations and show/require conditions. */
 function dependentsOf(def: FieldDef, siblings: FieldDef[]): string[] {
   return siblings.filter((s) => s.id !== def.id && !s.archived).flatMap((s) => [
-    ...(s.compute?.from.includes(def.key) ? [`${s.label}: обчислення`] : []),
-    ...(mentions(s.visibleWhen, def.key) ? [`${s.label}: умова показу`] : []),
-    ...(mentions(s.requiredWhen, def.key) ? [`${s.label}: умова обов’язковості`] : []),
+    ...(s.compute?.from.includes(def.key) ? [t('fields.usage.compute', { label: s.label })] : []),
+    ...(mentions(s.visibleWhen, def.key) ? [t('fields.usage.visible', { label: s.label })] : []),
+    ...(mentions(s.requiredWhen, def.key) ? [t('fields.usage.required', { label: s.label })] : []),
   ])
 }
 
 /** How many records hold a value for this field (for a calculated field: for what it is calculated from). */
 export async function fieldUsage(db: Db, id: string): Promise<Usage> {
   const row = await db.selectFrom('field_defs').selectAll().where('id', '=', id as FieldDefId).executeTakeFirst()
-  if (!row) throw notFound('Поле')
+  if (!row) throw notFound(t('fields.nouns.field'))
   const def = toDef(row)
   const siblings = await listFieldDefs(db, def.object)
   const key = def.type === 'computed' ? def.compute?.from[0] ?? def.key : def.key
@@ -191,16 +192,16 @@ export async function fieldUsage(db: Db, id: string): Promise<Usage> {
  */
 export async function deleteField(db: Db, user: Actor, id: string, confirm: string | undefined) {
   const row = await db.selectFrom('field_defs').selectAll().where('id', '=', id as FieldDefId).executeTakeFirst()
-  if (!row) throw notFound('Поле')
+  if (!row) throw notFound(t('fields.nouns.field'))
   const def = toDef(row)
-  if (!def.archived) throw new AppError(409, 'not_archived', 'Спершу архівуйте поле. Видалити можна лише поле з архіву.')
+  if (!def.archived) throw new AppError(409, 'not_archived', t('fields.errors.notArchived'))
   const usage = await fieldUsage(db, id)
-  if (usage.dependents.length) throw new AppError(409, 'field_in_use', `Від поля залежать: ${usage.dependents.join(', ')}. Спершу змініть їх.`)
-  if (usage.records > 0 && def.type !== 'computed' && confirm?.trim() !== def.label) throw new AppError(422, 'confirm_required', `Щоб видалити, введіть назву поля: ${def.label}.`, 'confirm')
+  if (usage.dependents.length) throw new AppError(409, 'field_in_use', t('fields.errors.dependents', { list: usage.dependents.join(', ') }))
+  if (usage.records > 0 && def.type !== 'computed' && confirm?.trim() !== def.label) throw new AppError(422, 'confirm_required', t('fields.errors.confirmName', { label: def.label }), 'confirm')
   await db.transaction().execute(async (trx) => {
     if (def.type !== 'computed') await sql`UPDATE ${sql.table(TABLE[def.object])} SET fields = json_remove(fields, ${`$.${def.key}`})`.execute(trx)
     await trx.deleteFrom('field_defs').where('id', '=', def.id).execute()
   })
   await audit(db, { userId: user.id, action: 'delete', object: 'field', objectId: def.id, data: { object: def.object, key: def.key, label: def.label, records: usage.records } })
-  return { message: `Поле видалено: ${def.label}` }
+  return { message: t('fields.messages.deleted', { label: def.label }) }
 }

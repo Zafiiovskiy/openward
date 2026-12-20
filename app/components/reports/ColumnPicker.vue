@@ -25,14 +25,14 @@ function submit() {
 </script>
 
 <template>
-  <UiFormDialog v-model:open="open" title="Поля звіту" size="lg" submit-label="Готово" @submit="submit">
-    <UiSearchInput v-model="search" label="Знайти поле" placeholder="Знайти поле" />
+  <UiFormDialog v-model:open="open" :title="t('reports.picker.title')" size="lg" :submit-label="t('common.done')" @submit="submit">
+    <UiSearchInput v-model="search" :label="t('reports.picker.search')" :placeholder="t('reports.picker.search')" />
     <div class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
       <fieldset v-for="g in groups" :key="g.group" class="flex min-w-0 flex-col">
         <legend class="mb-1 text-sm font-semibold">{{ g.group }}</legend>
         <UiCheckbox v-for="c in g.items" :key="c.key" v-model="c.model.value" :label="c.label" />
       </fieldset>
     </div>
-    <p v-if="!groups.length" class="text-muted">Нічого не знайдено.</p>
+    <p v-if="!groups.length" class="text-muted">{{ t('reports.picker.nothing') }}</p>
   </UiFormDialog>
 </template>

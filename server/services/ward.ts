@@ -1,7 +1,9 @@
+import { t } from '#shared/i18n'
 import { newId, type BedId, type RoomId, type WardId } from '#shared/ids'
 import type { RoomKind } from '#shared/types/board'
 import type { LayoutInput } from '#shared/schemas/ward'
 import type { BedsOf, FloorPlan, LayoutWarning, PlanLayout, Rotation, RoomShape, WardSetup } from '#shared/types/ward'
+import { bedLabel } from '#shared/utils/beds'
 import { autoLayout } from '#shared/utils/layout'
 import { floorOf, layoutIssues, placeBed } from '#shared/utils/plan'
 import type { Db } from '../db/client'
@@ -54,17 +56,17 @@ export async function renameWard(db: Db, user: Actor, name: string, hospital?: s
   const fields = { ...(parse<Record<string, unknown>>(ward.fields) ?? {}), ...(hospital !== undefined ? { hospital } : {}) }
   await db.updateTable('wards').set({ name, fields: JSON.stringify(fields) }).where('id', '=', ward.id).execute()
   await audit(db, { userId: user.id, action: 'update', object: 'ward', objectId: ward.id, data: { name, hospital } })
-  return { message: 'Дані відділення збережено' }
+  return { message: t('plan.ward.saved') }
 }
 
 async function requireRoom(db: Db, id: string) {
   const room = await db.selectFrom('rooms').selectAll().where('id', '=', id as RoomId).executeTakeFirst()
-  if (!room) throw notFound('Палату')
+  if (!room) throw notFound(t('plan.nouns.room'))
   return room
 }
 async function uniqueName(db: Db, wardId: WardId, name: string, except?: string) {
   const same = await db.selectFrom('rooms').select('id').where('ward_id', '=', wardId).where('name', '=', name).where('archived_at', 'is', null).executeTakeFirst()
-  if (same && same.id !== except) throw new AppError(409, 'name_taken', `Палата «${name}» уже є.`, 'name')
+  if (same && same.id !== except) throw new AppError(409, 'name_taken', t('plan.rooms.nameTaken', { room: name }), 'name')
 }
 
 /** Add a room with its beds numbered from 1. It appears in the rooms view at once; on the plan once placed. */
@@ -80,7 +82,7 @@ export async function createRoom(db: Db, user: Actor, input: { name: string; kin
     }
   })
   await audit(db, { userId: user.id, action: 'create', object: 'room', objectId: id, data: { name: input.name, beds: input.beds } })
-  return { id: id as string, message: `Палату додано: ${input.name}` }
+  return { id: id as string, message: t('plan.rooms.added', { room: input.name }) }
 }
 
 export async function updateRoom(db: Db, user: Actor, id: string, input: { name: string; kind: RoomKind }) {
@@ -88,7 +90,7 @@ export async function updateRoom(db: Db, user: Actor, id: string, input: { name:
   await uniqueName(db, room.ward_id, input.name, room.id)
   await db.updateTable('rooms').set({ name: input.name, kind: input.kind }).where('id', '=', room.id).execute()
   await audit(db, { userId: user.id, action: 'update', object: 'room', objectId: room.id, data: input })
-  return { message: `Палату збережено: ${input.name}` }
+  return { message: t('plan.rooms.saved', { room: input.name }) }
 }
 
 async function openStaysIn(db: Db, bedIds: string[]) {
@@ -101,7 +103,7 @@ async function openStaysIn(db: Db, bedIds: string[]) {
 export async function setRoomArchived(db: Db, user: Actor, id: string, archived: boolean) {
   const room = await requireRoom(db, id)
   const beds = await db.selectFrom('beds').select('id').where('room_id', '=', room.id).execute()
-  if (archived && (await openStaysIn(db, beds.map((b) => b.id)))) throw new AppError(409, 'room_in_use', `У «${room.name}» зараз лежать пацієнти. Спершу переведіть або випишіть їх.`)
+  if (archived && (await openStaysIn(db, beds.map((b) => b.id)))) throw new AppError(409, 'room_in_use', t('plan.rooms.inUse', { room: room.name }))
   if (!archived) await uniqueName(db, room.ward_id, room.name, room.id)
   const at = archived ? new Date().toISOString() : null
   await db.transaction().execute(async (trx) => {
@@ -109,7 +111,7 @@ export async function setRoomArchived(db: Db, user: Actor, id: string, archived:
     await trx.updateTable('beds').set({ archived_at: at }).where('room_id', '=', room.id).execute()
   })
   await audit(db, { userId: user.id, action: archived ? 'archive' : 'restore', object: 'room', objectId: room.id, data: { name: room.name } })
-  return { message: archived ? `Палату прибрано: ${room.name}` : `Палату повернуто: ${room.name}` }
+  return { message: t(archived ? 'plan.rooms.archived' : 'plan.rooms.restored', { room: room.name }) }
 }
 
 export async function reorderRooms(db: Db, user: Actor, ids: string[]) {
@@ -117,7 +119,7 @@ export async function reorderRooms(db: Db, user: Actor, ids: string[]) {
     for (const [i, id] of ids.entries()) await trx.updateTable('rooms').set({ sort: i }).where('id', '=', id as RoomId).execute()
   })
   await audit(db, { userId: user.id, action: 'reorder', object: 'room', objectId: 'all' })
-  return { message: 'Порядок палат збережено' }
+  return { message: t('plan.rooms.orderSaved') }
 }
 
 /**
@@ -126,7 +128,7 @@ export async function reorderRooms(db: Db, user: Actor, ids: string[]) {
  */
 export async function addBeds(db: Db, user: Actor, roomId: string, count: number) {
   const room = await requireRoom(db, roomId)
-  if (room.archived_at) throw new AppError(409, 'room_archived', 'Палату прибрано. Спершу поверніть її.')
+  if (room.archived_at) throw new AppError(409, 'room_archived', t('plan.rooms.isArchived'))
   const beds = await db.selectFrom('beds').select(['number', 'sort']).where('room_id', '=', room.id).execute()
   const start = Math.max(0, ...beds.map((b) => b.number))
   const sort = Math.max(-1, ...beds.map((b) => b.sort))
@@ -165,31 +167,31 @@ export async function addBeds(db: Db, user: Actor, roomId: string, count: number
     if (ward.floorPlan) await trx.updateTable('wards').set({ floor_plan: JSON.stringify(floorOf(after.rooms)) }).where('id', '=', ward.id).execute()
   })
   await audit(db, { userId: user.id, action: 'add_beds', object: 'room', objectId: room.id, data: { count } })
-  return { message: `${room.name}: додано ліжок ${count}` }
+  return { message: t('plan.rooms.bedsAdded', { room: room.name, count }) }
 }
 
 async function requireBed(db: Db, id: string) {
   const bed = await db.selectFrom('beds').innerJoin('rooms', 'rooms.id', 'beds.room_id')
     .select(['beds.id', 'beds.number', 'beds.in_use', 'beds.archived_at', 'rooms.name as room']).where('beds.id', '=', id as BedId).executeTakeFirst()
-  if (!bed) throw notFound('Ліжко')
+  if (!bed) throw notFound(t('plan.nouns.bed'))
   return bed
 }
 
 /** Close a bed for a while (repair, cleaning) or open it again. A bed with a patient stays open. */
 export async function setBedInUse(db: Db, user: Actor, id: string, inUse: boolean, reason: string | null) {
   const bed = await requireBed(db, id)
-  if (!inUse && (await openStaysIn(db, [bed.id]))) throw new AppError(409, 'bed_occupied', 'На ліжку лежить пацієнт. Спершу переведіть або випишіть його.')
+  if (!inUse && (await openStaysIn(db, [bed.id]))) throw new AppError(409, 'bed_occupied', t('plan.beds.occupied'))
   await db.updateTable('beds').set({ in_use: inUse ? 1 : 0 }).where('id', '=', bed.id).execute()
   await audit(db, { userId: user.id, action: inUse ? 'open' : 'close', object: 'bed', objectId: bed.id, data: { reason } })
-  return { message: `${bed.room}, ліжко ${bed.number}: ${inUse ? 'відкрито' : 'закрито'}` }
+  return { message: t(inUse ? 'plan.beds.opened' : 'plan.beds.closed', { bed: bedLabel(bed.room, bed.number) }) }
 }
 
 export async function setBedArchived(db: Db, user: Actor, id: string, archived: boolean) {
   const bed = await requireBed(db, id)
-  if (archived && (await openStaysIn(db, [bed.id]))) throw new AppError(409, 'bed_occupied', 'На ліжку лежить пацієнт. Спершу переведіть або випишіть його.')
+  if (archived && (await openStaysIn(db, [bed.id]))) throw new AppError(409, 'bed_occupied', t('plan.beds.occupied'))
   await db.updateTable('beds').set({ archived_at: archived ? new Date().toISOString() : null }).where('id', '=', bed.id).execute()
   await audit(db, { userId: user.id, action: archived ? 'archive' : 'restore', object: 'bed', objectId: bed.id })
-  return { message: `${bed.room}, ліжко ${bed.number}: ${archived ? 'прибрано' : 'повернуто'}` }
+  return { message: t(archived ? 'plan.beds.archived' : 'plan.beds.restored', { bed: bedLabel(bed.room, bed.number) }) }
 }
 
 /* ---------- the plan ---------- */
@@ -203,9 +205,9 @@ export async function setBedArchived(db: Db, user: Actor, id: string, archived: 
 export async function saveLayout(db: Db, user: Actor, input: LayoutInput): Promise<{ message: string; warnings: LayoutWarning[] }> {
   const ward = await getWard(db)
   const shapes = new Map(ward.rooms.map((r) => [r.id as string, r.shape]))
-  for (const r of input.rooms) { if (!shapes.has(r.id)) throw notFound('Палату'); shapes.set(r.id, r.shape) }
+  for (const r of input.rooms) { if (!shapes.has(r.id)) throw notFound(t('plan.nouns.room')); shapes.set(r.id, r.shape) }
   const places = new Map(ward.rooms.flatMap((r) => r.beds.map((b) => [b.id as string, b.place] as const)))
-  for (const b of input.beds) { if (!places.has(b.id)) throw notFound('Ліжко'); places.set(b.id, b.place) }
+  for (const b of input.beds) { if (!places.has(b.id)) throw notFound(t('plan.nouns.bed')); places.set(b.id, b.place) }
 
   const { errors, warnings } = layoutIssues(ward.rooms.filter((r) => !r.archived).map((r) => ({
     id: r.id, name: r.name, shape: shapes.get(r.id) ?? null,
@@ -219,7 +221,7 @@ export async function saveLayout(db: Db, user: Actor, input: LayoutInput): Promi
     for (const b of input.beds) await trx.updateTable('beds').set({ x: b.place?.x ?? null, y: b.place?.y ?? null, rotation: b.place?.rotation ?? null }).where('id', '=', b.id as BedId).execute()
   })
   await audit(db, { userId: user.id, action: 'layout', object: 'ward', objectId: ward.id, data: { rooms: input.rooms.length, beds: input.beds.length } })
-  return { message: 'План збережено', warnings }
+  return { message: t('plan.rules.saved'), warnings }
 }
 
 /** A suggested first layout for the current rooms and beds; not saved until `saveLayout`. */

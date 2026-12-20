@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
+import { t } from '#shared/i18n'
 import type { BackupStatus, Counts, RestoreCheck } from '#shared/types/backups'
 import type { Db } from '../db/client'
 import { audit, type Actor } from './audit'
@@ -67,7 +68,7 @@ export async function backupStatus(db: Db, dbPath: string): Promise<BackupStatus
   try {
     return { ...base, ...parseGenerations(await run(['generations', '-config', CONFIG, dbPath])), problem: null }
   } catch (error) {
-    return { ...base, lastCopyAt: null, lagSeconds: null, problem: `Litestream не відповів: ${String((error as Error).message).slice(0, 300)}` }
+    return { ...base, lastCopyAt: null, lagSeconds: null, problem: t('admin.backups.server.noAnswer', { error: String((error as Error).message).slice(0, 300) }) }
   }
 }
 
@@ -76,8 +77,8 @@ export async function backupStatus(db: Db, dbPath: string): Promise<BackupStatus
  * same counts as the live database (a copy may be a few seconds behind).
  */
 export async function checkRestore(db: Db, user: Actor, dbPath: string): Promise<RestoreCheck> {
-  if (!process.env['LITESTREAM_REPLICA_URL']) throw new AppError(409, 'not_configured', 'Резервне копіювання не налаштовано: задайте LITESTREAM_REPLICA_URL (див. docs/INSTALL.md).')
-  if (!(await hasLitestream())) throw new AppError(409, 'no_litestream', 'Програми Litestream немає на цьому сервері. Вона є в контейнері OpenWard.')
+  if (!process.env['LITESTREAM_REPLICA_URL']) throw new AppError(409, 'not_configured', t('admin.backups.server.notConfigured'))
+  if (!(await hasLitestream())) throw new AppError(409, 'no_litestream', t('admin.backups.server.noLitestream'))
   const dir = mkdtempSync(join(tmpdir(), 'openward-restore-'))
   const out = join(dir, 'check.db')
   try {
@@ -96,11 +97,11 @@ export async function checkRestore(db: Db, user: Actor, dbPath: string): Promise
     await audit(db, { userId: user.id, action: 'restore_check', object: 'backup', objectId: 'litestream', data: { ok, integrity, restored } })
     return {
       ok, restoredTo: lastCopyAt, integrity, counts: restored, matches,
-      message: ok ? 'Копію відновлено й перевірено: вона ціла і збігається з робочою базою' : integrity !== 'ok' ? 'Копія пошкоджена. Зверніться до адміністратора сервера.' : 'Копія ціла, але відстає від робочої бази більше, ніж очікувалось.',
+      message: t(ok ? 'admin.backups.server.ok' : integrity !== 'ok' ? 'admin.backups.server.damaged' : 'admin.backups.server.behind'),
     }
   } catch (error) {
     if (error instanceof AppError) throw error
-    throw new AppError(409, 'restore_failed', `Не вдалося відновити копію: ${String((error as Error).message).slice(0, 300)}`)
+    throw new AppError(409, 'restore_failed', t('admin.backups.server.failed', { error: String((error as Error).message).slice(0, 300) }))
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

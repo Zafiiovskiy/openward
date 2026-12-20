@@ -1,3 +1,4 @@
+import { t } from '#shared/i18n'
 import { newId, type ApiKeyId, type UserId } from '#shared/ids'
 import { NOT_FOR_KEYS, PATIENT_DATA, type Permission } from '#shared/permissions'
 import type { ApiKeyRow, CurrentUser } from '#shared/types/auth'
@@ -16,8 +17,8 @@ export const KEY_PREFIX = 'ow_'
 
 export async function createKey(db: Db, owner: CurrentUser, input: { name: string; permissions: Permission[]; patientData: boolean; expiresInDays: 30 | 90 | 365 | null }) {
   const missing = input.permissions.filter((p) => !owner.permissions.includes(p))
-  if (missing.length) throw new AppError(403, 'forbidden', 'Ключ не може мати доступів, яких немає у вас.', 'permissions')
-  if (!input.patientData && input.permissions.some((p) => PATIENT_DATA.includes(p))) throw new AppError(422, 'patient_data', 'Обрані доступи показують дані пацієнтів.', 'patientData')
+  if (missing.length) throw new AppError(403, 'forbidden', t('admin.keys.errors.notYours'), 'permissions')
+  if (!input.patientData && input.permissions.some((p) => PATIENT_DATA.includes(p))) throw new AppError(422, 'patient_data', t('admin.keys.errors.patientDataShort'), 'patientData')
   const token = `${KEY_PREFIX}${randomToken(32)}`
   const id = newId('apiKey')
   const now = new Date()
@@ -27,7 +28,7 @@ export async function createKey(db: Db, owner: CurrentUser, input: { name: strin
     last_used_at: null, expires_at: input.expiresInDays ? new Date(now.getTime() + input.expiresInDays * 86_400_000).toISOString() : null, revoked_at: null,
   }).execute()
   await audit(db, { userId: owner.id, action: 'create', object: 'api_key', objectId: id, data: { name: input.name, permissions: input.permissions, patientData: input.patientData } })
-  return { id: id as string, token, message: `Ключ створено: ${input.name}` }
+  return { id: id as string, token, message: t('admin.keys.created', { name: input.name }) }
 }
 
 export async function listKeys(db: Db): Promise<ApiKeyRow[]> {
@@ -41,10 +42,10 @@ export async function listKeys(db: Db): Promise<ApiKeyRow[]> {
 
 export async function revokeKey(db: Db, user: CurrentUser, id: string) {
   const row = await db.selectFrom('api_keys').select(['id', 'name']).where('id', '=', id as ApiKeyId).where('revoked_at', 'is', null).executeTakeFirst()
-  if (!row) throw notFound('Ключ')
+  if (!row) throw notFound(t('admin.nouns.key'))
   await db.updateTable('api_keys').set({ revoked_at: new Date().toISOString() }).where('id', '=', row.id).execute()
   await audit(db, { userId: user.id, action: 'revoke', object: 'api_key', objectId: row.id, data: { name: row.name } })
-  return { message: `Ключ відкликано: ${row.name}` }
+  return { message: t('admin.keys.revoked', { name: row.name }) }
 }
 
 /** The person a key acts for, with the key's permissions; null for an unknown, revoked or expired key. */

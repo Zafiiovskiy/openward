@@ -39,7 +39,7 @@ const stay = (event: Event) => { if (blocking) event.preventDefault() }
             <DialogDescription v-if="description" class="mt-0.5 text-[15px] text-muted">{{ description }}</DialogDescription>
           </div>
           <slot name="header-actions" />
-          <DialogClose v-if="!blocking" class="grid size-10 shrink-0 place-items-center rounded-lg bg-sheet" aria-label="Закрити">
+          <DialogClose v-if="!blocking" class="grid size-10 shrink-0 place-items-center rounded-lg bg-sheet" :aria-label="t('common.close')">
             <X :size="20" :stroke-width="1.75" aria-hidden="true" />
           </DialogClose>
         </header>

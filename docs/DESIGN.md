@@ -290,4 +290,4 @@ Next:
 3. **"Flows":** forms and layouts only, or automations too? Automations are left out of the first version.
 4. **Who edits custom fields:** admins (permission `fields.manage`) in Settings and through the API. Giving it to the head nurse is one extra permission.
 5. **Licence:** MIT or AGPL.
-6. **Labels in Ukrainian and English from the start.** Proposed: yes.
+6. **Labels in Ukrainian and English from the start.** Decided: yes. Each person picks their language on their account page (their name at the bottom of the menu), saved with their account; the ward sets the default in Settings › Мова. See `docs/I18N.md`.

@@ -1,4 +1,5 @@
 import type { Selectable } from 'kysely'
+import { t } from '#shared/i18n'
 import { newId, type UserId } from '#shared/ids'
 import { isPermission, permissionsFor, type Permission } from '#shared/permissions'
 import type { CurrentUser, StationUser } from '#shared/types/auth'
@@ -7,6 +8,7 @@ import type { UsersTable } from '../db/schema'
 import { audit } from './audit'
 import { getSecurity } from './settings'
 import { applyTemplate } from './templates'
+import { avatarsFor } from './profile'
 import { AppError } from './errors'
 import { AttemptLimiter } from './limiter'
 import { hashSecret, randomToken, sha256, verifySecret } from './secrets'
@@ -105,7 +107,7 @@ export async function lockSession(db: Db, token: string | undefined): Promise<vo
 /** New PINs have the length the ward chose. */
 async function checkPinLength(db: Db, pin: string) {
   const { pinLength } = await getSecurity(db)
-  if (pin.length !== pinLength) throw new AppError(422, 'pin_length', `PIN має бути з ${pinLength} цифр.`, 'pin')
+  if (pin.length !== pinLength) throw new AppError(422, 'pin_length', t('app.errors.pinLength', { length: pinLength }), 'pin')
   return pinLength
 }
 export { checkPinLength }
@@ -118,11 +120,11 @@ export async function endAllSessions(db: Db, userId: UserId): Promise<void> {
   await db.deleteFrom('sessions').where('user_id', '=', userId).execute()
 }
 
-const wrongLogin = () => new AppError(401, 'invalid_credentials', 'Неправильний логін або пароль.')
+const wrongLogin = () => new AppError(401, 'invalid_credentials', t('app.errors.wrongLogin'))
 
 export async function login(db: Db, input: { login: string; password: string }, userAgent: string | null) {
   const wait = loginLimiter.retryAfter(input.login)
-  if (wait) throw new AppError(429, 'too_many_attempts', `Забагато спроб. Спробуйте за ${Math.ceil(wait / 60)} хв.`)
+  if (wait) throw new AppError(429, 'too_many_attempts', t('app.errors.tooManyAttempts', { minutes: Math.ceil(wait / 60) }))
   const user = await db.selectFrom('users').selectAll().where('login', '=', input.login).executeTakeFirst()
   if (!user || user.active !== 1 || !(await verifySecret(input.password, user.password_hash))) {
     loginLimiter.fail(input.login)
@@ -138,17 +140,18 @@ export async function stationUsers(db: Db): Promise<StationUser[]> {
   const rows = await db.selectFrom('users').select(['id', 'name', 'role', 'pin_length'])
     .where('active', '=', 1).where('pin_hash', 'is not', null).where('must_change_password', '=', 0)
     .orderBy('name').execute()
-  return rows.map((r) => ({ id: r.id, name: r.name, role: r.role, pinLength: r.pin_length ?? 4 }))
+  const avatars = await avatarsFor(db, rows.map((r) => r.id))
+  return rows.map((r) => ({ id: r.id, name: r.name, role: r.role, pinLength: r.pin_length ?? 4, avatar: avatars.get(r.id) ?? null }))
 }
 
 /** Switch the shared nurse-station PC to another person by their PIN. */
 export async function switchUser(db: Db, input: { userId: string; pin: string }, userAgent: string | null) {
   const wait = pinLimiter.retryAfter(input.userId)
-  if (wait) throw new AppError(429, 'too_many_attempts', `Забагато спроб. Спробуйте за ${Math.ceil(wait / 60)} хв.`)
+  if (wait) throw new AppError(429, 'too_many_attempts', t('app.errors.tooManyAttempts', { minutes: Math.ceil(wait / 60) }))
   const user = await db.selectFrom('users').selectAll().where('id', '=', input.userId as UserId).executeTakeFirst()
   if (!user || user.active !== 1 || !(await verifySecret(input.pin, user.pin_hash))) {
     pinLimiter.fail(input.userId)
-    throw new AppError(401, 'invalid_pin', 'Неправильний PIN.', 'pin')
+    throw new AppError(401, 'invalid_pin', t('app.errors.wrongPin'), 'pin')
   }
   pinLimiter.reset(input.userId)
   await audit(db, { userId: user.id, action: 'switch_user', object: 'user', objectId: user.id })
@@ -181,7 +184,7 @@ export async function changePin(db: Db, userId: UserId, pin: string) {
 
 /** The very first account on a fresh install. Refused once anyone exists. */
 export async function setupFirstAdmin(db: Db, input: { name: string; login: string; password: string; template: string }, userAgent: string | null) {
-  if (!(await needsSetup(db))) throw new AppError(409, 'already_set_up', 'OpenWard уже налаштовано. Увійдіть зі своїм логіном.')
+  if (!(await needsSetup(db))) throw new AppError(409, 'already_set_up', t('app.errors.alreadySetUp'))
   const id = newId('user')
   await db.insertInto('users').values({
     id, name: input.name, login: input.login, password_hash: await hashSecret(input.password), pin_hash: null,
@@ -189,7 +192,7 @@ export async function setupFirstAdmin(db: Db, input: { name: string; login: stri
   }).execute()
   // The one ward this install runs; its name is set in Settings › Відділення (or by an agent).
   if (!(await db.selectFrom('wards').select('id').executeTakeFirst())) {
-    await db.insertInto('wards').values({ id: newId('ward'), name: 'Відділення', floor_plan: null, fields: '{}' }).execute()
+    await db.insertInto('wards').values({ id: newId('ward'), name: t('app.setup.wardName'), floor_plan: null, fields: '{}' }).execute()
   }
   await audit(db, { userId: id, action: 'setup', object: 'user', objectId: id })
   await applyTemplate(db, { id }, input.template)

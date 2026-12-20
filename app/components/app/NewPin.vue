@@ -11,7 +11,7 @@ const open = ref(true)
 const length = computed(() => auth.security.value.pinLength)
 const form = useForm(changePinInput, { pin: '' }, async (data) => {
   await $fetch('/api/auth/pin', { method: 'POST', body: data })
-  toast.success('PIN змінено')
+  toast.success(t('app.newPin.done'))
   open.value = false
   await auth.refresh()
 })
@@ -21,16 +21,16 @@ watch(() => auth.user.value?.id, () => { open.value = true; form.values.pin = ''
 <template>
   <UiFormDialog
     v-model:open="open"
-    title="Новий PIN"
-    :description="`Відділення перейшло на PIN із ${pinDigits(length).replace('цифри', 'цифр')}. Старий PIN поки діє.`"
+    :title="t('app.newPin.title')"
+    :description="t('app.newPin.description', { count: length })"
     size="sm"
-    submit-label="Змінити PIN"
-    cancel-label="Пізніше"
+    :submit-label="t('app.newPin.submit')"
+    :cancel-label="t('app.newPin.later')"
     :pending="form.pending.value"
     :error="form.formError.value"
     @submit="form.submit"
   >
-    <UiField v-slot="field" :label="`Новий PIN для ${auth.user.value?.name ?? ''}`" :error="form.errors.value['pin']" :help="`${pinDigits(length)}, які знаєте лише ви`">
+    <UiField v-slot="field" :label="t('app.newPin.label', { name: auth.user.value?.name ?? '' })" :error="form.errors.value['pin']" :help="t('app.account.pinOnlyYou', { digits: pinDigits(length) })">
       <UiPinInput :id="field.id" v-model="form.values.pin" :length="length" :invalid="field.invalid" :aria-describedby="field.describedBy" autofocus />
     </UiField>
   </UiFormDialog>

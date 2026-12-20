@@ -1,4 +1,5 @@
 import { sql } from 'kysely'
+import { intlLocale, t } from '#shared/i18n'
 import { newId, type DrugId, type UserId } from '#shared/ids'
 import type { CurrentUser } from '#shared/types/auth'
 import { SOURCE_LABEL, type Source } from '#shared/schemas/stock'
@@ -6,7 +7,7 @@ import type { Batch, DrugDetail, MovementRow, StockRow, StockState } from '#shar
 import { bedCode } from '#shared/utils/beds'
 import { localDate } from '#shared/utils/dates'
 import { fullName } from '#shared/utils/names'
-import { quantityText } from '#shared/utils/plural'
+import { quantityText, unitText } from '#shared/utils/plural'
 import type { Db } from '../db/client'
 import { audit } from './audit'
 import { verifyPin } from './auth'
@@ -81,14 +82,21 @@ const monthRange = (month: string): [string, string] => {
   const [y = 0, m = 1] = month.split('-').map(Number)
   return [new Date(y, m - 1, 1).toISOString(), new Date(y, m, 1).toISOString()]
 }
+/** A delivery's source in the reader's language; an unknown stored value stays as written. */
+const sourceText = (source: string | null) => {
+  const key = SOURCE_LABEL[(source ?? 'other') as Source]
+  return key ? t(key) : source ?? ''
+}
 const pad = (n: number) => String(n).padStart(2, '0')
-const shortWhen = (iso: string) => { const d = new Date(iso); return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}` }
-const monthYear = (ym: string | null) => (ym ? `${ym.slice(5, 7)}.${ym.slice(0, 4)}` : '')
+/** Ukrainian writes 19.12, English 19/12. */
+const sep = () => (intlLocale() === 'en-GB' ? '/' : '.')
+const shortWhen = (iso: string) => { const d = new Date(iso); return `${pad(d.getDate())}${sep()}${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}` }
+const monthYear = (ym: string | null) => (ym ? `${ym.slice(5, 7)}${sep()}${ym.slice(0, 4)}` : '')
 
 /** One drug: its data, stock and batches, and every movement of one month with the running balance. */
 export async function getDrug(db: Db, id: string, month = localDate().slice(0, 7)): Promise<DrugDetail> {
   const d = await db.selectFrom('drugs').selectAll().where('id', '=', id as DrugId).executeTakeFirst()
-  if (!d) throw notFound('Препарат')
+  if (!d) throw notFound(t('stock.nouns.drug'))
   const [rows, defs] = await Promise.all([
     db.selectFrom('stock_movements as m')
       .leftJoin('users', 'users.id', 'm.user_id')
@@ -113,15 +121,15 @@ export async function getDrug(db: Db, id: string, month = localDate().slice(0, 7
   const all: MovementRow[] = rows.map((r) => {
     balance += r.quantity
     const patient = r.last_name && r.first_name ? fullName(r.last_name, r.first_name) : ''
-    const bed = r.room && r.bedNumber ? `ліжко ${bedCode(r.room, r.bedNumber)}` : ''
+    const bed = r.room && r.bedNumber ? t('stock.movement.bed', { bed: bedCode(r.room, r.bedNumber) }) : ''
     const kind = r.kind
     const note = kind === 'receive' || kind === 'opening'
-      ? [r.document && `накладна ${r.document}`, r.batch && `серія ${r.batch}`, r.expires_on && `до ${monthYear(r.expires_on)}`].filter(Boolean).join(', ')
+      ? [r.document && t('stock.movement.document', { document: r.document }), r.batch && t('stock.movement.batch', { batch: r.batch }), r.expires_on && t('stock.movement.until', { date: monthYear(r.expires_on) })].filter(Boolean).join(', ')
       : kind === 'correction'
-        ? `запис ${r.origRecorded ? shortWhen(r.origRecorded) : ''}: ${r.origQuantity ?? '?'} → ${(r.origQuantity ?? 0) - r.quantity} ${d.unit}${r.reason ? `. ${r.reason}` : ''}`
+        ? `${t('stock.movement.correction', { when: r.origRecorded ? shortWhen(r.origRecorded) : '', from: r.origQuantity ?? '?', to: (r.origQuantity ?? 0) - r.quantity, unit: unitText(d.unit) })}${r.reason ? `. ${r.reason}` : ''}`
         : kind === 'adjust' ? String(readFields(r.fields)['reason'] ?? '') : bed
     return {
-      id: r.id, at: r.created_at, kind, who: kind === 'receive' ? SOURCE_LABEL[(r.source ?? 'other') as Source] ?? r.source ?? '' : kind === 'adjust' ? 'Перерахунок' : kind === 'opening' ? 'Початковий залишок' : patient,
+      id: r.id, at: r.created_at, kind, who: kind === 'receive' ? sourceText(r.source) : kind === 'adjust' ? t('stock.movement.recount') : kind === 'opening' ? t('stock.movement.opening') : patient,
       note, quantity: r.quantity, balance, by: r.by ?? '', corrected: kind === 'administer' && corrected.has(r.administrationId),
     }
   })
@@ -142,11 +150,11 @@ export async function getDrug(db: Db, id: string, month = localDate().slice(0, 7
 
 async function activeDrug(db: Db, id: string) {
   const d = await db.selectFrom('drugs').select(['id', 'name', 'unit']).where('id', '=', id as DrugId).where('active', '=', 1).executeTakeFirst()
-  if (!d) throw notFound('Препарат')
+  if (!d) throw notFound(t('stock.nouns.drug'))
   return d
 }
 async function signed(db: Db, user: CurrentUser, pin: string) {
-  if (!(await verifyPin(db, user.id as UserId, pin))) throw new AppError(401, 'invalid_pin', 'Неправильний PIN.', 'pin')
+  if (!(await verifyPin(db, user.id as UserId, pin))) throw new AppError(401, 'invalid_pin', t('stock.errors.invalidPin'), 'pin')
 }
 
 /** A delivery onto the ward's shelf, signed with the receiver's PIN. */
@@ -159,28 +167,28 @@ export async function receive(db: Db, user: CurrentUser, input: { drugId: string
     document: input.document, administration_id: null, user_id: user.id as UserId, created_at: new Date().toISOString(), fields: '{}',
   }).execute()
   await audit(db, { userId: user.id, action: 'receive', object: 'drug', objectId: d.id, data: { quantity: input.quantity, batch: input.batch } })
-  return { message: `Отримано ${quantityText(input.quantity, d.unit)}: ${d.name}` }
+  return { message: t('stock.receive.done', { amount: quantityText(input.quantity, d.unit), drug: d.name }) }
 }
 
 /** After counting the shelf: record the difference, with a reason, signed. */
 export async function adjust(db: Db, user: CurrentUser, input: { drugId: string; actual: number; reason: string; pin: string }) {
   const d = await activeDrug(db, input.drugId)
   const current = (await ledger(db, d.id)).reduce((s, m) => s + m.quantity, 0)
-  if (current === input.actual) throw new AppError(422, 'no_change', `За обліком уже ${input.actual} ${d.unit}`, 'actual')
+  if (current === input.actual) throw new AppError(422, 'no_change', t('stock.adjust.alreadyCounted', { stock: input.actual, unit: unitText(d.unit) }), 'actual')
   await signed(db, user, input.pin)
   await db.insertInto('stock_movements').values({
     id: newId('movement'), drug_id: d.id, kind: 'adjust', quantity: input.actual - current, batch: null, expires_on: null, source: null,
     document: null, administration_id: null, user_id: user.id as UserId, created_at: new Date().toISOString(), fields: JSON.stringify({ reason: input.reason }),
   }).execute()
   await audit(db, { userId: user.id, action: 'adjust', object: 'drug', objectId: d.id, data: { from: current, to: input.actual, reason: input.reason } })
-  return { message: `Залишок виправлено: ${d.name}, тепер ${input.actual} ${d.unit}` }
+  return { message: t('stock.adjust.done', { drug: d.name, stock: input.actual, unit: unitText(d.unit) }) }
 }
 
 /** The shelf as it is when the ward starts: one movement per batch, for a drug with no history. */
 export async function setOpeningStock(db: Db, user: CurrentUser, input: { drugId: string; batches: { quantity: number; expiresOn: string | null; batch: string | null }[] }) {
   const d = await activeDrug(db, input.drugId)
   const any = await db.selectFrom('stock_movements').select('id').where('drug_id', '=', d.id).executeTakeFirst()
-  if (any) throw new AppError(409, 'has_history', `Залишок препарату «${d.name}» уже ведеться. Змініть його перерахунком.`, 'drugId')
+  if (any) throw new AppError(409, 'has_history', t('stock.opening.hasHistory', { drug: d.name }), 'drugId')
   const at = new Date().toISOString()
   await db.insertInto('stock_movements').values(input.batches.map((b) => ({
     id: newId('movement'), drug_id: d.id, kind: 'opening' as const, quantity: b.quantity, batch: b.batch, expires_on: b.expiresOn, source: null,
@@ -188,7 +196,7 @@ export async function setOpeningStock(db: Db, user: CurrentUser, input: { drugId
   }))).execute()
   const total = input.batches.reduce((s, b) => s + b.quantity, 0)
   await audit(db, { userId: user.id, action: 'opening', object: 'drug', objectId: d.id, data: { quantity: total, batches: input.batches } })
-  return { message: `Початковий залишок: ${d.name}, ${quantityText(total, d.unit)}` }
+  return { message: t('stock.opening.done', { drug: d.name, amount: quantityText(total, d.unit) }) }
 }
 
 type DrugInput = { name: string; unit: string; minStock: number; fields: Record<string, unknown> }
@@ -198,14 +206,14 @@ export async function createDrug(db: Db, user: CurrentUser, input: DrugInput) {
   const fields = await checkFields(db, 'drug', input.fields)
   await db.insertInto('drugs').values({ id, name: input.name, unit: input.unit, min_stock: input.minStock, controlled: 0, active: 1, fields }).execute()
   await audit(db, { userId: user.id, action: 'create', object: 'drug', objectId: id, data: { name: input.name } })
-  return { id, message: `Препарат додано: ${input.name}` }
+  return { id, message: t('stock.editor.created', { name: input.name }) }
 }
 
 export async function updateDrug(db: Db, user: CurrentUser, id: string, input: DrugInput) {
   const d = await db.selectFrom('drugs').selectAll().where('id', '=', id as DrugId).executeTakeFirst()
-  if (!d) throw notFound('Препарат')
+  if (!d) throw notFound(t('stock.nouns.drug'))
   const fields = await checkFields(db, 'drug', input.fields, readFields(d.fields), { only: new Set(Object.keys(input.fields)) })
   await db.updateTable('drugs').set({ name: input.name, unit: input.unit, min_stock: input.minStock, fields }).where('id', '=', d.id).execute()
   await audit(db, { userId: user.id, action: 'update', object: 'drug', objectId: d.id, data: { name: input.name } })
-  return { message: 'Дані препарату збережено' }
+  return { message: t('stock.editor.saved') }
 }

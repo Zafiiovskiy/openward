@@ -35,7 +35,7 @@ export function useSignedForm<S extends z.ZodType<Record<string, unknown>>>(
       const pinItem = items.find((e) => e.field === 'pin')
       if (pinItem) { pinError.value = pinItem.message; return }
       form.errors.value = Object.fromEntries(items.filter((e) => e.field).map((e) => [e.field!, e.message]))
-      form.formError.value = items.find((e) => !e.field)?.message ?? (items.length ? '' : GENERIC_ERROR)
+      form.formError.value = items.find((e) => !e.field)?.message ?? (items.length ? '' : genericError())
       step.value = 'details'
     } finally {
       form.pending.value = false

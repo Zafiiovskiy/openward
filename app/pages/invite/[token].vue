@@ -3,7 +3,7 @@ import { acceptInviteInput } from '#shared/schemas/auth'
 import { ROLE_LABEL } from '#shared/permissions'
 
 definePageMeta({ layout: 'bare', public: true })
-useHead({ title: 'Запрошення' })
+useHead({ title: () => t('app.invite.title') })
 
 const route = useRoute()
 const auth = useAuth()
@@ -19,28 +19,28 @@ const { values, errors, formError, pending, submit } = useForm(acceptInviteInput
 
 <template>
   <div v-if="error" class="flex flex-col gap-4">
-    <h1 class="text-[26px] leading-8 font-semibold">Запрошення недійсне</h1>
-    <p class="text-muted">{{ apiErrors(error)[0]?.message ?? 'Попросіть адміністратора відділення надіслати нове.' }}</p>
-    <UiButton to="/login">Перейти до входу</UiButton>
+    <h1 class="text-[26px] leading-8 font-semibold">{{ t('app.invite.invalid') }}</h1>
+    <p class="text-muted">{{ apiErrors(error)[0]?.message ?? t('app.invite.askAgain') }}</p>
+    <UiButton to="/login">{{ t('app.invite.toLogin') }}</UiButton>
   </div>
   <form v-else-if="invite" class="flex flex-col gap-5" novalidate @submit.prevent="submit">
     <div>
-      <h1 class="text-[26px] leading-8 font-semibold">Вас запрошено до OpenWard</h1>
-      <p class="mt-1 text-muted">Роль: <b class="font-semibold text-ink">{{ ROLE_LABEL[invite.role] }}</b>. Заповніть дані, щоб створити обліковий запис.</p>
+      <h1 class="text-[26px] leading-8 font-semibold">{{ t('app.invite.heading') }}</h1>
+      <p class="mt-1 text-muted">{{ t('app.invite.role') }} <b class="font-semibold text-ink">{{ t(ROLE_LABEL[invite.role]) }}</b>. {{ t('app.invite.fillIn') }}</p>
     </div>
     <UiAlert v-if="formError">{{ formError }}</UiAlert>
-    <UiField v-slot="field" label="Прізвище та ім’я" :error="errors['name']">
+    <UiField v-slot="field" :label="t('app.account.name')" :error="errors['name']">
       <UiInput :id="field.id" v-model="values.name" autocomplete="name" :invalid="field.invalid" :aria-describedby="field.describedBy" />
     </UiField>
-    <UiField v-slot="field" label="Логін" :error="errors['login']" help="Латинські літери, цифри, крапка. Наприклад, petrenko.o">
+    <UiField v-slot="field" :label="t('app.account.login')" :error="errors['login']" :help="t('app.account.loginHelp', { example: 'petrenko.o' })">
       <UiInput :id="field.id" v-model="values.login" autocomplete="username" autocapitalize="none" :invalid="field.invalid" :aria-describedby="field.describedBy" />
     </UiField>
-    <UiField v-slot="field" label="Пароль" :error="errors['password']" help="Щонайменше 8 символів">
+    <UiField v-slot="field" :label="t('app.account.password')" :error="errors['password']" :help="t('app.account.passwordHelp')">
       <UiInput :id="field.id" v-model="values.password" type="password" autocomplete="new-password" :invalid="field.invalid" :aria-describedby="field.describedBy" />
     </UiField>
-    <UiField v-slot="field" label="PIN" :error="errors['pin']" :help="`${pinDigits(auth.security.value.pinLength)} для швидкої зміни користувача й підпису`">
+    <UiField v-slot="field" label="PIN" :error="errors['pin']" :help="t('app.account.pinForSwitching', { digits: pinDigits(auth.security.value.pinLength) })">
       <UiPinInput :id="field.id" v-model="values.pin" :length="auth.security.value.pinLength" :invalid="field.invalid" :aria-describedby="field.describedBy" />
     </UiField>
-    <UiButton type="submit" variant="primary" :disabled="pending">Створити обліковий запис</UiButton>
+    <UiButton type="submit" variant="primary" :disabled="pending">{{ t('app.invite.submit') }}</UiButton>
   </form>
 </template>

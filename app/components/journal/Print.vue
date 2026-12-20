@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { JournalRow } from '#shared/types/administrations'
 import { formatDay, localDate } from '#shared/utils/dates'
+import { unitText } from '#shared/utils/plural'
 
 /**
  * The journal as the paper journal: hospital and ward, the day, numbered lines, who signed.
@@ -9,6 +10,8 @@ import { formatDay, localDate } from '#shared/utils/dates'
  */
 const { rows, date } = defineProps<{ rows: JournalRow[]; date: string }>()
 const { data: ward } = await useFetch('/api/ward/info', { key: 'ward-info', default: () => ({ name: '', hospital: null as string | null }) })
+/** The paper journal's columns, in order. */
+const COLUMNS = ['no', 'time', 'patient', 'historyNo', 'bed', 'drug', 'quantity', 'signedBy'] as const
 const pad = (n: number) => String(n).padStart(2, '0')
 const time = (iso: string) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}` }
 const printedAt = computed(() => { const d = new Date(); return `${formatDay(localDate(d))} ${time(d.toISOString())}` })
@@ -24,12 +27,12 @@ const lines = computed(() => {
   <section class="journal-print hidden print:block" aria-hidden="true">
     <p v-if="ward.hospital" class="text-center text-[11pt]">{{ ward.hospital }}</p>
     <p class="text-center text-[11pt]">{{ ward.name }}</p>
-    <h1 class="mt-2 text-center text-[14pt] font-bold">Журнал списання лікарських засобів</h1>
-    <p class="mb-3 text-center text-[11pt]">за {{ formatDay(date) }}</p>
+    <h1 class="mt-2 text-center text-[14pt] font-bold">{{ t('ward.print.title') }}</h1>
+    <p class="mb-3 text-center text-[11pt]">{{ t('ward.print.forDay', { date: formatDay(date) }) }}</p>
     <table>
       <thead>
         <tr>
-          <th>№</th><th>Час</th><th>Пацієнт</th><th>№ історії</th><th>Ліжко</th><th>Препарат</th><th>Кількість</th><th>Списала</th>
+          <th v-for="key in COLUMNS" :key="key">{{ t(`ward.print.columns.${key}`) }}</th>
         </tr>
       </thead>
       <tbody>
@@ -41,16 +44,16 @@ const lines = computed(() => {
           <td>{{ r.bed }}</td>
           <td>
             {{ r.drug }}<template v-if="r.drugDetail">, {{ r.drugDetail }}</template>
-            <div v-if="r.original" class="note">Виправлення запису {{ time(r.original.recordedAt) }}: {{ r.original.quantity }} → {{ r.quantity }}. {{ r.reason }}</div>
+            <div v-if="r.original" class="note">{{ t('ward.print.correction', { time: time(r.original.recordedAt), from: r.original.quantity, to: r.quantity }) }} {{ r.reason }}</div>
           </td>
-          <td>{{ r.quantity }} {{ r.unit }}</td>
+          <td>{{ r.quantity }} {{ unitText(r.unit) }}</td>
           <td>{{ r.signedBy }}</td>
         </tr>
-        <tr v-if="!rows.length"><td colspan="8" class="text-center">Записів немає</td></tr>
+        <tr v-if="!rows.length"><td colspan="8" class="text-center">{{ t('ward.print.empty') }}</td></tr>
       </tbody>
     </table>
-    <p class="mt-4 text-[9pt]">Сформовано в OpenWard {{ printedAt }}. Кожен запис підписано PIN-кодом того, хто списав.</p>
-    <p class="mt-6 text-[11pt]">Старша медсестра ________________________ (підпис)</p>
+    <p class="mt-4 text-[9pt]">{{ t('ward.print.footer', { at: printedAt }) }}</p>
+    <p class="mt-6 text-[11pt]">{{ t('ward.print.signature') }}</p>
   </section>
 </template>
 

@@ -13,7 +13,7 @@ This design system is its first version. It was built from conversations with wa
 
 ## Voice and copy
 
-The interface is in Ukrainian. Labels and buttons use sentence case, plain verbs and no exclamation marks.
+The interface is in Ukrainian, with English beside it for anyone who chooses it (on their account page, opened from their name at the bottom of the menu). Labels and buttons use sentence case, plain verbs and no exclamation marks, in both languages. English follows the same rules: the ward's words (bed, room, stay, history number, write off), British spelling, dates 19/12/2026 and a decimal point.
 
 | Action | Button | After it's done |
 |---|---|---|

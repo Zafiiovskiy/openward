@@ -1,11 +1,13 @@
 import type { H3Event } from 'h3'
 import type { z } from 'zod'
+import { t } from '#shared/i18n'
 import type { Permission } from '#shared/permissions'
 import type { CurrentUser } from '#shared/types/auth'
 import type { Db } from '../db/client'
 import { userForSession } from '../services/auth'
 import { AppError, ValidationError, forbidden, unauthorized } from '../services/errors'
-import { requestContext } from '../services/context'
+import { requestContext, type RequestContext } from '../services/context'
+import { getLocalization, localeInfo } from '../services/preferences'
 import { userForKey } from '../services/keys'
 import { AttemptLimiter } from '../services/limiter'
 
@@ -46,9 +48,9 @@ export async function requestUser(event: H3Event, db: Db): Promise<CurrentUser |
   if (header?.startsWith('Bearer ')) {
     const ip = getRequestIP(event, { xForwardedFor: true }) ?? 'unknown'
     const wait = keyFailures.retryAfter(ip)
-    if (wait) throw new AppError(429, 'too_many_attempts', `Забагато спроб з неправильним ключем. Спробуйте через ${Math.ceil(wait / 60)} хв.`)
+    if (wait) throw new AppError(429, 'too_many_attempts', t('app.errors.tooManyKeyAttempts', { minutes: Math.ceil(wait / 60) }))
     const user = await userForKey(db, header.slice(7).trim())
-    if (!user) { keyFailures.fail(ip); throw new AppError(401, 'invalid_key', 'Ключ доступу неправильний, відкликаний або прострочений.') }
+    if (!user) { keyFailures.fail(ip); throw new AppError(401, 'invalid_key', t('app.errors.invalidKey')) }
     keyFailures.reset(ip)
     return user
   }
@@ -67,8 +69,8 @@ export function defineApi<R, Q extends z.ZodType | undefined = undefined, B exte
   return build(options, async (event, db) => {
     const user = await requestUser(event, db)
     if (!user) throw unauthorized()
-    if (user.locked && !options.whileLocked) throw new AppError(401, 'locked', 'Екран заблоковано. Введіть PIN, щоб продовжити.')
-    if (options.person && user.via) throw new AppError(403, 'person_only', 'Це може зробити лише людина в застосунку (підпис PIN або облікові записи), не ключ доступу.')
+    if (user.locked && !options.whileLocked) throw new AppError(401, 'locked', t('app.errors.locked'))
+    if (options.person && user.via) throw new AppError(403, 'person_only', t('app.errors.personOnly'))
     if (options.can && !user.permissions.includes(options.can)) throw forbidden()
     return user
   })
@@ -86,10 +88,14 @@ function build<U, R>(
 ) {
   return defineEventHandler(async (event) => {
     const db = useDb()
+    // Errors before anyone is known (a wrong key, a locked station) speak the ward's language.
+    const ctx: RequestContext = { locale: (await getLocalization(db)).defaultLocale }
     try {
-      const user = await resolveUser(event, db)
-      const via = (user as CurrentUser | null)?.via
-      return await requestContext.run(via ? { keyId: via.keyId, keyName: via.keyName } : {}, async () => {
+      return await requestContext.run(ctx, async () => {
+        const user = await resolveUser(event, db)
+        const person = user as CurrentUser | null
+        if (person?.via) Object.assign(ctx, { keyId: person.via.keyId, keyName: person.via.keyName })
+        if (person) ctx.locale = (await localeInfo(db, person.id)).current
         const params = options.params ? parse(options.params, getRouterParams(event)) : undefined
         const query = options.query ? parse(options.query, getQuery(event)) : undefined
         const body = options.body ? parse(options.body, await readBody(event)) : undefined

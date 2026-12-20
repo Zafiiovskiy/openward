@@ -1,5 +1,6 @@
 import { sql } from 'kysely'
 import { newId, type AdministrationId, type AdmissionId, type DrugId, type UserId } from '#shared/ids'
+import { t } from '#shared/i18n'
 import { CORRECTION_REASON_LABEL } from '#shared/schemas/stock'
 import type { CurrentUser } from '#shared/types/auth'
 import type { JournalRow, WriteOffOptions } from '#shared/types/administrations'
@@ -52,15 +53,15 @@ export async function recordWriteOff(
   now = new Date(),
 ) {
   const given = new Date(input.givenAt)
-  if (given.getTime() > now.getTime() + LATEST_AHEAD_MS) throw new AppError(422, 'given_in_future', 'Час введення не може бути в майбутньому.', 'givenAt')
-  if (given.getTime() < now.getTime() - EARLIEST_BEHIND_MS) throw new AppError(422, 'given_too_long_ago', 'Запис можна зробити не пізніше ніж через 72 години.', 'givenAt')
+  if (given.getTime() > now.getTime() + LATEST_AHEAD_MS) throw new AppError(422, 'given_in_future', t('ward.writeOff.givenInFuture'), 'givenAt')
+  if (given.getTime() < now.getTime() - EARLIEST_BEHIND_MS) throw new AppError(422, 'given_too_long_ago', t('ward.writeOff.givenTooLongAgo'), 'givenAt')
 
   const admission = await db.selectFrom('admissions').select(['id', 'bed_id', 'patient_id'])
     .where('id', '=', input.admissionId as AdmissionId).where('discharged_at', 'is', null).executeTakeFirst()
-  if (!admission) throw new AppError(409, 'not_admitted', 'Пацієнт уже не на цьому ліжку. Оновіть сторінку.')
+  if (!admission) throw new AppError(409, 'not_admitted', t('ward.writeOff.notAdmitted'))
   const drug = await db.selectFrom('drugs').select(['id', 'name', 'unit']).where('id', '=', input.drugId as DrugId).where('active', '=', 1).executeTakeFirst()
-  if (!drug) throw notFound('Препарат')
-  if (!(await verifyPin(db, user.id as UserId, input.pin))) throw new AppError(401, 'invalid_pin', 'Неправильний PIN.', 'pin')
+  if (!drug) throw notFound(t('ward.nouns.drug'))
+  if (!(await verifyPin(db, user.id as UserId, input.pin))) throw new AppError(401, 'invalid_pin', t('ward.writeOff.wrongPin'), 'pin')
 
   const id = newId('administration')
   const at = now.toISOString()
@@ -77,7 +78,7 @@ export async function recordWriteOff(
   })
   await audit(db, { userId: user.id, action: 'create', object: 'administration', objectId: id, data: { drug: drug.id, quantity: input.quantity } })
   const stock = (await stockByDrug(db)).get(drug.id) ?? 0
-  return { id, stock, message: `Списано ${quantityText(input.quantity, drug.unit)}: ${drug.name}` }
+  return { id, stock, message: t('ward.writeOff.done', { amount: quantityText(input.quantity, drug.unit), drug: drug.name }) }
 }
 
 /** Local calendar day [start, end) as ISO instants, in the server's time zone (the hospital's). */
@@ -142,15 +143,15 @@ export async function correctAdministration(
     .select(['administrations.id', 'administrations.admission_id', 'administrations.bed_id', 'administrations.drug_id', 'administrations.quantity',
       'administrations.given_at', 'administrations.recorded_at', 'administrations.given_by', 'drugs.unit', 'drugs.name'])
     .where('administrations.id', '=', id as AdministrationId).executeTakeFirst()
-  if (!original) throw notFound('Запис')
+  if (!original) throw notFound(t('ward.nouns.record'))
   const already = await db.selectFrom('administrations').select('id').where('corrects_id', '=', original.id).executeTakeFirst()
-  if (already) throw new AppError(409, 'already_corrected', 'Цей запис уже виправлено. Виправте останнє виправлення.')
+  if (already) throw new AppError(409, 'already_corrected', t('ward.correct.alreadyCorrected'))
   const own = original.given_by === user.id && now.getTime() - Date.parse(original.recorded_at) < DAY_MS
   if (!own && !user.permissions.includes('administrations.correct')) {
-    throw new AppError(403, 'forbidden', 'Свій запис можна виправити протягом доби. Інші записи виправляє старша медсестра.')
+    throw new AppError(403, 'forbidden', t('ward.correct.notYours'))
   }
-  if (input.quantity === original.quantity) throw new AppError(422, 'no_change', 'Кількість така сама, як у записі.', 'quantity')
-  if (!(await verifyPin(db, user.id as UserId, input.pin))) throw new AppError(401, 'invalid_pin', 'Неправильний PIN.', 'pin')
+  if (input.quantity === original.quantity) throw new AppError(422, 'no_change', t('ward.correct.noChange'), 'quantity')
+  if (!(await verifyPin(db, user.id as UserId, input.pin))) throw new AppError(401, 'invalid_pin', t('ward.writeOff.wrongPin'), 'pin')
 
   const reason = `${CORRECTION_REASON_LABEL[input.reason]}${input.note ? `: ${input.note}` : ''}`
   const newId_ = newId('administration')
@@ -167,6 +168,6 @@ export async function correctAdministration(
     }).execute()
   })
   await audit(db, { userId: user.id, action: 'correct', object: 'administration', objectId: original.id, data: { from: original.quantity, to: input.quantity, reason } })
-  const what = input.quantity === 0 ? 'запис скасовано' : `${quantityText(input.quantity, original.unit)} замість ${original.quantity}`
-  return { id: newId_, message: `Виправлено: ${original.name}, ${what}` }
+  const what = input.quantity === 0 ? t('ward.correct.cancelled') : t('ward.correct.instead', { quantity: quantityText(input.quantity, original.unit), original: original.quantity })
+  return { id: newId_, message: t('ward.correct.done', { drug: original.name, what }) }
 }

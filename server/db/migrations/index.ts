@@ -7,6 +7,8 @@ import * as m0005 from './0005_reports'
 import * as m0006 from './0006_ward_setup'
 import * as m0007 from './0007_api_keys'
 import * as m0008 from './0008_security'
+import * as m0009 from './0009_preferences'
+import * as m0010 from './0010_avatars'
 
 /** Migrations only ever add. Never edit one that has shipped; write the next. */
 export const migrations: Record<string, Migration> = {
@@ -18,4 +20,6 @@ export const migrations: Record<string, Migration> = {
   '0006_ward_setup': m0006,
   '0007_api_keys': m0007,
   '0008_security': m0008,
+  '0009_preferences': m0009,
+  '0010_avatars': m0010,
 }

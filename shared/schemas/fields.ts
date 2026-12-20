@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { msg } from '../zod'
 import { ROLES } from '../permissions'
 import { BED_LOOKS, COMPUTE_FNS, CONDITION_OPS, FIELD_OBJECTS, FIELD_TYPES, STATUS_TONES, type Condition } from '../fields/types'
 
@@ -9,7 +10,7 @@ const leaf = z.object({
   eq: scalar.optional(), neq: scalar.optional(), in: list, notIn: list,
   gt: scalar.optional(), gte: scalar.optional(), lt: scalar.optional(), lte: scalar.optional(),
   empty: z.literal(true).optional(), notEmpty: z.literal(true).optional(),
-}).refine((c) => CONDITION_OPS.filter((op) => c[op] !== undefined).length === 1, 'Умова має один оператор')
+}).refine((c) => CONDITION_OPS.filter((op) => c[op] !== undefined).length === 1, msg('fields.validation.oneOperator'))
 
 export const condition: z.ZodType<Condition> = z.lazy(() => z.union([
   z.object({ all: z.array(condition).min(1) }),
@@ -18,8 +19,8 @@ export const condition: z.ZodType<Condition> = z.lazy(() => z.union([
   leaf as unknown as z.ZodType<Condition>,
 ]))
 
-export const fieldKey = z.string().regex(/^[a-z][a-z0-9_]{1,39}$/, 'Ключ: латинські малі літери, цифри та _, від 2 символів')
-const label = z.string().trim().min(1, 'Вкажіть назву').max(80, 'Не довше 80 символів')
+export const fieldKey = z.string().regex(/^[a-z][a-z0-9_]{1,39}$/, msg('fields.validation.key'))
+const label = z.string().trim().min(1, msg('fields.validation.label')).max(80, msg('fields.validation.maxLength', { count: 80 }))
 
 /** Create a field. `key` and `type` never change afterwards. */
 export const createFieldInput = z.object({
@@ -32,13 +33,13 @@ export const createFieldInput = z.object({
   rules: z.object({
     min: z.number().optional(), max: z.number().optional(), integer: z.boolean().optional(),
     unit: z.string().trim().max(12).optional(), maxLength: z.number().int().positive().optional(), notFuture: z.boolean().optional(),
-    roles: z.array(z.enum(ROLES)).min(1, 'Оберіть хоча б одну роль').optional(),
+    roles: z.array(z.enum(ROLES)).min(1, msg('fields.validation.role')).optional(),
   }).default({}),
   required: z.boolean().default(false),
   requiredWhen: condition.nullable().default(null),
   visibleWhen: condition.nullable().default(null),
   compute: z.object({ fn: z.enum(COMPUTE_FNS), from: z.array(fieldKey).min(1).max(2) }).nullable().default(null),
-  section: z.string().trim().min(1, 'Вкажіть розділ').max(60),
+  section: z.string().trim().min(1, msg('fields.validation.section')).max(60),
   showInList: z.boolean().default(false),
   askOnAdmit: z.boolean().default(false),
   personal: z.boolean().default(false),

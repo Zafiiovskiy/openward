@@ -32,30 +32,30 @@ const expiry = computed<Expiry>({ get: () => (v.expiresInDays ? String(v.expires
 </script>
 
 <template>
-  <UiFormDialog v-model:open="open" title="Новий ключ доступу" description="Для скриптів і ШІ-агентів (MCP). Ключ діє від вашого імені й не може більше, ніж ви." size="lg" submit-label="Створити ключ" :pending="form.pending.value" :error="form.formError.value" @submit="form.submit">
-    <UiField v-slot="f" label="Назва" :error="form.errors.value['name']" help="Для кого чи чого він, наприклад «Claude Code, старша медсестра» або «Звітність DHIS2»">
+  <UiFormDialog v-model:open="open" :title="t('admin.keys.editor.title')" :description="t('admin.keys.editor.description')" size="lg" :submit-label="t('admin.keys.create')" :pending="form.pending.value" :error="form.formError.value" @submit="form.submit">
+    <UiField v-slot="f" :label="t('admin.keys.editor.name')" :error="form.errors.value['name']" :help="t('admin.keys.editor.nameHelp')">
       <UiInput :id="f.id" v-model="v.name" :invalid="f.invalid" :aria-describedby="f.describedBy" />
     </UiField>
     <fieldset class="flex flex-col gap-0.5">
-      <legend class="mb-1 text-sm font-medium">Налаштування й склад</legend>
+      <legend class="mb-1 text-sm font-medium">{{ t('admin.keys.editor.settings') }}</legend>
       <div class="grid gap-x-6 sm:grid-cols-2">
-        <UiCheckbox v-for="m in models(settingsPerms)" :key="m.p" v-model="m.model.value" :label="PERMISSION_LABEL[m.p]" />
+        <UiCheckbox v-for="m in models(settingsPerms)" :key="m.p" v-model="m.model.value" :label="t(PERMISSION_LABEL[m.p])" />
       </div>
     </fieldset>
     <div class="flex flex-col gap-2 rounded-xl border border-line px-4 py-3">
-      <UiCheckbox v-model="patientData" label="Може бачити дані пацієнтів" help="Усе, що прочитає ключ, може піти за межі лікарні: наприклад, до постачальника ШІ. Позначайте лише для систем у мережі лікарні." />
+      <UiCheckbox v-model="patientData" :label="t('admin.keys.editor.patientData')" :help="t('admin.keys.editor.patientDataHelp')" />
       <fieldset v-if="v.patientData" class="flex flex-col gap-0.5 pl-8">
-        <legend class="sr-only">Доступи до даних пацієнтів</legend>
+        <legend class="sr-only">{{ t('admin.keys.editor.patientPermissions') }}</legend>
         <div class="grid gap-x-6 sm:grid-cols-2">
-          <UiCheckbox v-for="m in models(patientPerms)" :key="m.p" v-model="m.model.value" :label="PERMISSION_LABEL[m.p]" />
+          <UiCheckbox v-for="m in models(patientPerms)" :key="m.p" v-model="m.model.value" :label="t(PERMISSION_LABEL[m.p])" />
         </div>
       </fieldset>
       <p v-if="form.errors.value['patientData']" class="text-sm font-medium text-danger">{{ form.errors.value['patientData'] }}</p>
     </div>
     <p v-if="form.errors.value['permissions']" class="text-sm font-medium text-danger">{{ form.errors.value['permissions'] }}</p>
-    <UiField v-slot="f" label="Діє">
-      <UiSegmented :id="f.id" v-model="expiry" label="Діє" :options="[{ value: '30', label: '30 днів' }, { value: '90', label: '90 днів' }, { value: '365', label: 'Рік' }, { value: 'never', label: 'Без терміну' }]" />
+    <UiField v-slot="f" :label="t('admin.keys.editor.expires')">
+      <UiSegmented :id="f.id" v-model="expiry" :label="t('admin.keys.editor.expires')" :options="[{ value: '30', label: t('admin.keys.editor.days30') }, { value: '90', label: t('admin.keys.editor.days90') }, { value: '365', label: t('admin.keys.editor.year') }, { value: 'never', label: t('admin.keys.editor.never') }]" />
     </UiField>
-    <p class="text-[13px] leading-[18px] text-muted">Підписи PIN (списання, отримання, виправлення), облікові записи й видалення назавжди ключам недоступні: це робить людина в застосунку.</p>
+    <p class="text-[13px] leading-[18px] text-muted">{{ t('admin.keys.editor.note') }}</p>
   </UiFormDialog>
 </template>

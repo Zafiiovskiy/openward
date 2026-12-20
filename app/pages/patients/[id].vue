@@ -3,7 +3,6 @@ import { formatValue, sections } from '#shared/fields/engine'
 import type { FieldDef } from '#shared/fields/types'
 import type { BoardBed } from '#shared/types/board'
 import type { PatientDetail } from '#shared/types/patients'
-import { pluralUk } from '#shared/utils/plural'
 import type { StayRef } from '~/composables/usePatientActions'
 
 definePageMeta({ can: 'patients.view' })
@@ -15,7 +14,7 @@ const { statusItems } = usePatientActions()
 const id = computed(() => String(route.params['id']))
 // Typed explicitly: on a path built at run time Nuxt serializes branded ids into objects.
 const { data: p, error, refresh } = await useFetch<PatientDetail>(() => `/api/patients/${id.value}`)
-useHead({ title: () => (p.value ? `${p.value.lastName} ${p.value.firstName}` : 'Пацієнт') })
+useHead({ title: () => (p.value ? `${p.value.lastName} ${p.value.firstName}` : t('ward.patient.title')) })
 
 const problem = ref('')
 const onWard = computed(() => Boolean(p.value?.stay && !p.value.stay.dischargedAt))
@@ -25,7 +24,7 @@ const shortFull = computed(() => (p.value ? `${p.value.lastName} ${p.value.first
 const listFields = (defs: FieldDef[], values: Record<string, unknown>) =>
   defs.filter((d) => d.showInList).map((d) => formatValue(d, values as never)).filter((v) => v !== '—')
 const metaLine = computed(() => (p.value
-  ? [`Історія ${p.value.historyNo}`, ...listFields(fieldDefs.of('patient'), p.value.fields), onWard.value && p.value.stay?.bed?.label].filter(Boolean).join(', ')
+  ? [t('ward.patient.historyNo', { number: p.value.historyNo }), ...listFields(fieldDefs.of('patient'), p.value.fields), onWard.value && p.value.stay?.bed?.label].filter(Boolean).join(', ')
   : ''))
 const stayDays = computed(() => {
   const stay = p.value?.stay
@@ -55,22 +54,28 @@ const nextStatuses = computed(() => (stayRef.value && p.value?.stay
   : []))
 
 /* ---- sections ---- */
+/** The built-in sections as fields store them (data: the templates' Ukrainian names), shown in the reader's language. */
+const MAIN_SECTION = 'Основні дані'
+const STAY_SECTION = 'Перебування'
+const isMain = (title: string) => title === MAIN_SECTION || title === t('ward.patient.sections.main')
+const isStay = (title: string) => title === STAY_SECTION || title === t('ward.patient.sections.stay')
+const sectionTitle = (title: string) => (isMain(title) ? t('ward.patient.sections.main') : isStay(title) ? t('ward.patient.sections.stay') : title)
 const patientSections = computed(() => {
   const list = sections(fieldDefs.of('patient'))
-  return list.some((s) => s.title === 'Основні дані') ? list : [{ title: 'Основні дані', defs: [] }, ...list]
+  return list.some((s) => isMain(s.title)) ? list : [{ title: MAIN_SECTION, defs: [] }, ...list]
 })
 const staySections = computed(() => {
   const list = sections(fieldDefs.of('admission'))
-  return list.some((s) => s.title === 'Перебування') ? list : [{ title: 'Перебування', defs: [] }, ...list]
+  return list.some((s) => isStay(s.title)) ? list : [{ title: STAY_SECTION, defs: [] }, ...list]
 })
 const stayItems = computed(() => {
   const s = p.value?.stay
   if (!s) return []
   return [
-    { label: 'Ліжко', value: s.bed?.label },
-    { label: 'Прийнято', value: formatDate(s.admittedAt), note: stayDays.value !== null ? `${stayDays.value} ${pluralUk(stayDays.value, ['день', 'дні', 'днів'])}` : undefined },
-    ...(s.dischargedAt ? [{ label: 'Завершено', value: formatDate(s.dischargedAt) }] : []),
-    { label: 'Статус', value: s.status?.label },
+    { label: t('ward.patient.bed'), value: s.bed?.label },
+    { label: t('ward.patient.admitted'), value: formatDate(s.admittedAt), note: stayDays.value !== null ? t('ward.patient.days', { count: stayDays.value }) : undefined },
+    ...(s.dischargedAt ? [{ label: t('ward.patient.discharged'), value: formatDate(s.dischargedAt) }] : []),
+    { label: t('ward.patient.status'), value: s.status?.label },
   ]
 })
 const hasCustom = computed(() => fieldDefs.of('patient').length + fieldDefs.of('admission').length > 0)
@@ -82,21 +87,21 @@ const saveStay = (body: { fields: Record<string, unknown> }) =>
 </script>
 
 <template>
-  <AppPage :title="fullName || 'Пацієнт'" :back="{ to: '/patients', label: 'Пацієнти' }">
+  <AppPage :title="fullName || t('ward.patient.title')" :back="{ to: '/patients', label: t('ward.patients.title') }">
     <template v-if="p" #subtitle>
       <span>{{ metaLine }}</span>
       <UiBadge v-if="p.stay?.status && !p.stay.status.initial" :tone="p.stay.status.tone">{{ p.stay.status.label }}</UiBadge>
     </template>
     <template v-if="p" #actions>
       <div v-if="onWard" class="flex flex-wrap gap-3">
-        <UiButton v-if="auth.can('patients.move')" class="h-12" @click="transferOpen = true">Перевести</UiButton>
-        <UiMenu v-if="auth.can('patients.move') && nextStatuses.length" text="Змінити статус" :label="`Змінити статус: ${shortFull}`" :items="nextStatuses" />
-        <UiButton v-if="auth.can('administrations.write')" variant="primary" class="h-12" @click="writeOffOpen = true">Списати препарат</UiButton>
+        <UiButton v-if="auth.can('patients.move')" class="h-12" @click="transferOpen = true">{{ t('ward.transferAction') }}</UiButton>
+        <UiMenu v-if="auth.can('patients.move') && nextStatuses.length" :text="t('ward.patient.changeStatus')" :label="t('ward.patient.changeStatusFor', { name: shortFull })" :items="nextStatuses" />
+        <UiButton v-if="auth.can('administrations.write')" variant="primary" class="h-12" @click="writeOffOpen = true">{{ t('ward.patient.writeOff') }}</UiButton>
       </div>
-      <UiButton v-else-if="auth.can('patients.move')" variant="primary" class="h-12" @click="admitOpen = true">Прийняти знову</UiButton>
+      <UiButton v-else-if="auth.can('patients.move')" variant="primary" class="h-12" @click="admitOpen = true">{{ t('ward.patient.readmit') }}</UiButton>
     </template>
 
-    <UiAlert v-if="error">{{ error.statusCode === 404 ? 'Такого пацієнта немає. Можливо, посилання застаріло.' : 'Не вдалося завантажити картку. Оновіть сторінку.' }}</UiAlert>
+    <UiAlert v-if="error">{{ t(error.statusCode === 404 ? 'ward.patient.notFound' : 'ward.patient.loadError') }}</UiAlert>
 
     <div v-else-if="p" class="flex flex-col gap-5">
       <UiAlert v-if="problem">{{ problem }}</UiAlert>
@@ -105,16 +110,16 @@ const saveStay = (body: { fields: Record<string, unknown> }) =>
           <FieldsSection
             v-for="s in patientSections"
             :key="`p-${s.title}`"
-            :title="s.title"
+            :title="sectionTitle(s.title)"
             :defs="s.defs"
             :values="p.fields"
-            :columns="s.title === 'Основні дані' ? [{ key: 'lastName', label: 'Прізвище', value: p.lastName }, { key: 'firstName', label: 'Ім’я', value: p.firstName }] : []"
-            :readonly="s.title === 'Основні дані' ? [{ label: 'Номер історії', value: p.historyNo }] : []"
+            :columns="isMain(s.title) ? [{ key: 'lastName', label: t('ward.patient.lastName'), value: p.lastName }, { key: 'firstName', label: t('ward.patient.firstName'), value: p.firstName }] : []"
+            :readonly="isMain(s.title) ? [{ label: t('ward.patient.historyNumber'), value: p.historyNo }] : []"
             :can-edit="auth.can('patients.edit')"
             :save="savePatient"
           >
-            <template v-if="s.title === 'Основні дані'" #note>
-              <p class="text-[13px] leading-[18px] text-muted">Номер історії не змінюється.</p>
+            <template v-if="isMain(s.title)" #note>
+              <p class="text-[13px] leading-[18px] text-muted">{{ t('ward.patient.historyNoFixed') }}</p>
             </template>
           </FieldsSection>
 
@@ -122,27 +127,27 @@ const saveStay = (body: { fields: Record<string, unknown> }) =>
             <FieldsSection
               v-for="s in staySections"
               :key="`a-${s.title}`"
-              :title="s.title === 'Перебування' && !onWard ? 'Останнє перебування' : s.title"
+              :title="isStay(s.title) && !onWard ? t('ward.patient.sections.lastStay') : sectionTitle(s.title)"
               :defs="s.defs"
               :values="p.stay.fields"
-              :readonly="s.title === 'Перебування' ? stayItems : []"
+              :readonly="isStay(s.title) ? stayItems : []"
               :can-edit="onWard && auth.can('patients.edit')"
               :save="saveStay"
             />
           </template>
 
           <section v-if="!hasCustom" class="rounded-2xl border border-dashed border-line-strong px-5 py-5 sm:px-6">
-            <h2 class="text-xl leading-7 font-semibold">Поля відділення</h2>
+            <h2 class="text-xl leading-7 font-semibold">{{ t('ward.patient.wardFields.title') }}</h2>
             <p class="mt-1 max-w-[60ch] text-muted">
-              Діагноз, вага, алергії та інші поля з’являться тут, коли їх налаштують.
-              <NuxtLink v-if="auth.can('fields.manage')" to="/settings/fields" class="font-medium text-bp">Налаштувати поля</NuxtLink>
+              {{ t('ward.patient.wardFields.text') }}
+              <NuxtLink v-if="auth.can('fields.manage')" to="/settings/fields" class="font-medium text-bp">{{ t('ward.patient.wardFields.link') }}</NuxtLink>
             </p>
           </section>
         </div>
 
-        <aside class="flex min-w-0 flex-col gap-5" aria-label="Історія пацієнта">
+        <aside class="flex min-w-0 flex-col gap-5" :aria-label="t('ward.patient.aside')">
           <section class="rounded-2xl border border-line px-5 py-4">
-            <h2 class="text-lg font-semibold">Історія перебування</h2>
+            <h2 class="text-lg font-semibold">{{ t('ward.patient.events') }}</h2>
             <ol class="mt-3 flex flex-col gap-3">
               <li v-for="(e, i) in [...p.events].reverse()" :key="i" class="flex gap-3">
                 <span aria-hidden="true" class="mt-2 size-2 shrink-0 rounded-full" :class="i === 0 ? 'bg-bp' : 'bg-line-strong'" />
@@ -155,8 +160,8 @@ const saveStay = (body: { fields: Record<string, unknown> }) =>
           </section>
 
           <section class="rounded-2xl border border-line px-5 py-4">
-            <h2 class="text-lg font-semibold">Списано</h2>
-            <p v-if="!p.doses.length" class="mt-2 text-muted">Ще нічого не списано.</p>
+            <h2 class="text-lg font-semibold">{{ t('ward.patient.doses') }}</h2>
+            <p v-if="!p.doses.length" class="mt-2 text-muted">{{ t('ward.patient.noDoses') }}</p>
             <ul v-else class="mt-2 flex flex-col divide-y divide-line">
               <li v-for="d in p.doses" :key="d.id" class="flex items-start gap-3 py-2.5">
                 <span class="flex min-w-0 flex-1 flex-col">
@@ -166,12 +171,12 @@ const saveStay = (body: { fields: Record<string, unknown> }) =>
                 <span class="shrink-0 font-semibold tabular-nums">{{ d.quantity }}</span>
               </li>
             </ul>
-            <p v-if="p.doseCount > p.doses.length" class="mt-1 text-[13px] text-muted">Останні {{ p.doses.length }} з {{ p.doseCount }}</p>
+            <p v-if="p.doseCount > p.doses.length" class="mt-1 text-[13px] text-muted">{{ t('ward.patient.dosesShown', { shown: p.doses.length, total: p.doseCount }) }}</p>
           </section>
 
           <section class="rounded-2xl border border-line px-5 py-4">
-            <h2 class="text-lg font-semibold">Історія змін</h2>
-            <p v-if="!p.changes.length" class="mt-2 text-muted">Змін ще не було.</p>
+            <h2 class="text-lg font-semibold">{{ t('ward.patient.changes') }}</h2>
+            <p v-if="!p.changes.length" class="mt-2 text-muted">{{ t('ward.patient.noChanges') }}</p>
             <ul v-else class="mt-2 flex flex-col gap-3">
               <li v-for="(c, i) in p.changes" :key="i" class="flex min-w-0 flex-col">
                 <span class="break-words">{{ c.text }}</span>

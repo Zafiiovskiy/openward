@@ -1,27 +1,28 @@
 import { z } from 'zod'
 import { PERMISSIONS, ROLE_ONLY, ROLES } from '../permissions'
+import { msg } from '../zod'
 
 /** Shared by the forms and the API, so both reject the same input with the same words. */
 export const loginName = z.string().trim().toLowerCase()
-  .min(3, 'Логін має бути щонайменше з 3 символів')
-  .max(40, 'Логін задовгий')
-  .regex(/^[a-z0-9._-]+$/, 'Лише латинські літери, цифри, крапка, дефіс і підкреслення')
-export const password = z.string().min(8, 'Пароль має бути щонайменше з 8 символів').max(200)
+  .min(3, msg('app.validation.loginTooShort'))
+  .max(40, msg('app.validation.loginTooLong'))
+  .regex(/^[a-z0-9._-]+$/, msg('app.validation.loginChars'))
+export const password = z.string().min(8, msg('app.validation.passwordTooShort')).max(200)
 /**
  * A PIN has 4 or 6 digits: the ward chooses which in Settings › Безпека. Each person's PIN keeps
  * its own length until they change it, so the code input shows a cell per digit of theirs.
  */
 export const PIN_LENGTHS = [4, 6] as const
 export type PinLength = (typeof PIN_LENGTHS)[number]
-export const pin = z.string().regex(/^(\d{4}|\d{6})$/, 'PIN має бути з 4 або 6 цифр')
-export const personName = z.string().trim().min(2, 'Вкажіть прізвище та ім’я').max(120)
+export const pin = z.string().regex(/^(\d{4}|\d{6})$/, msg('app.validation.pinFormat'))
+export const personName = z.string().trim().min(2, msg('app.validation.nameRequired')).max(120)
 export const role = z.enum(ROLES)
 export const permission = z.enum(PERMISSIONS)
 
-export const loginInput = z.object({ login: loginName, password: z.string().min(1, 'Введіть пароль') })
+export const loginInput = z.object({ login: loginName, password: z.string().min(1, msg('app.validation.passwordRequired')) })
 /** First run: the administrator, and the template the clinic starts from (fields and statuses). */
-export const setupInput = z.object({ name: personName, login: loginName, password, template: z.string().min(1, 'Оберіть шаблон').default('base') })
-export const switchInput = z.object({ userId: z.string(), pin: z.string().min(1, 'Введіть PIN') })
+export const setupInput = z.object({ name: personName, login: loginName, password, template: z.string().min(1, msg('app.validation.templateRequired')).default('base') })
+export const switchInput = z.object({ userId: z.string(), pin: z.string().min(1, msg('app.validation.pinRequired')) })
 export const firstLoginInput = z.object({ password, pin })
 export const changePinInput = z.object({ pin })
 
@@ -35,13 +36,13 @@ export const STAFF_ROLES = ['nurse', 'head_nurse', 'doctor'] as const
 export const addStaffInput = z.object({
   people: z.array(z.object({
     name: personName,
-    role: z.enum(STAFF_ROLES, { message: 'Роль: nurse, head_nurse або doctor' }),
+    role: z.enum(STAFF_ROLES, msg('app.validation.staffRole')),
     login: loginName.optional(),
-  })).min(1, 'Додайте хоча б одну людину').max(200),
+  })).min(1, msg('app.validation.staffRequired')).max(200),
 })
 export const updateAccountInput = z.object({
   role: role.optional(),
-  extraPermissions: z.array(permission).refine((list) => !list.some((p) => ROLE_ONLY.includes(p)), 'Цей доступ має лише адміністратор').optional(),
+  extraPermissions: z.array(permission).refine((list) => !list.some((p) => ROLE_ONLY.includes(p)), msg('app.validation.adminOnly')).optional(),
   active: z.boolean().optional(),
 })
 

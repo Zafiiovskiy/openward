@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { t } from '#shared/i18n'
 import type { Permission } from '#shared/permissions'
 import type { CurrentUser } from '#shared/types/auth'
 import { formatValue } from '#shared/fields/engine'
@@ -9,6 +10,7 @@ import { runReportInput, saveReportInput } from '#shared/schemas/reports'
 import { auditQuery } from '#shared/schemas/audit'
 import { addStaffInput } from '#shared/schemas/auth'
 import { securityInput } from '#shared/schemas/settings'
+import { localizationInput, preferencesInput } from '#shared/schemas/preferences'
 import { drugInput, openingInput } from '#shared/schemas/stock'
 import { addBedsInput, createRoomInput, layoutInput, orderInput, updateRoomInput, wardInput } from '#shared/schemas/ward'
 import type { Db } from '../db/client'
@@ -22,6 +24,7 @@ import { admit, changeStatus, findByHistory, freeBeds, getPatient, listPatients,
 import { listReports, reportCatalog, runReport, saveReport } from '../services/reports'
 import { createStatus, listStatuses, reorderStatuses, setStatusArchived, statusUsage, updateStatus } from '../services/statuses'
 import { securityOverview, setSecurity } from '../services/settings'
+import { getLocalization, localeInfo, setLocalization, setPreferences } from '../services/preferences'
 import { createDrug, getDrug, listStock, setOpeningStock, updateDrug } from '../services/stock'
 import { applyTemplate, templateDetail, TEMPLATES } from '../services/templates'
 import { addBeds, createRoom, getWard, renameWard, wardInfo, reorderRooms, saveLayout, setBedArchived, setBedInUse, setRoomArchived, suggestLayout, updateRoom } from '../services/ward'
@@ -99,9 +102,13 @@ export const TOOLS: Tool[] = [
 
   /* ---- people and security ---- */
   tool({ name: 'list_staff', title: 'Staff', can: 'settings.manage', readOnly: true, input: none, description: 'Everyone with an account: name, login, role, and whether they can sign in yet (hasPassword, hasPin).', run: ({ db }) => listStaff(db) }),
-  tool({ name: 'add_staff', title: 'Add staff', can: 'settings.manage', input: addStaffInput, description: 'Add nurses, head nurses and doctors (roles nurse, head_nurse, doctor) by name; logins are made from names unless given. They get no password: tell the user an administrator gives each one a temporary password in Settings › Облікові записи. Names already on staff are skipped, so it is safe to repeat.', run: ({ db, user }, a) => addStaff(db, user, a) }),
+  tool({ name: 'add_staff', title: 'Add staff', can: 'settings.manage', input: addStaffInput, description: 'Add nurses, head nurses and doctors (roles nurse, head_nurse, doctor) by name; logins are made from names unless given. They get no password: tell the user an administrator gives each one a temporary password in Settings › Accounts. Names already on staff are skipped, so it is safe to repeat.', run: ({ db, user }, a) => addStaff(db, user, a) }),
   tool({ name: 'get_security', title: 'Security settings', can: 'settings.manage', readOnly: true, input: none, description: 'Minutes before an idle station locks (0: never) and PIN length (4 or 6), and how many people still have a PIN of the other length.', run: ({ db }) => securityOverview(db) }),
   tool({ name: 'set_security', title: 'Change security settings', can: 'settings.manage', input: securityInput, description: 'Set lockAfterMinutes (0–240, 0: never) and pinLength (4 or 6). A new length applies to new PINs; people are asked to choose a new one and keep the old meanwhile.', run: ({ db, user }, a) => setSecurity(db, user, a) }),
+  tool({ name: 'get_localization', title: 'Default language', can: 'settings.manage', readOnly: true, input: none, description: 'The ward\'s default interface language (uk or en), used by everyone who has not chosen their own and on the sign-in page.', run: ({ db }) => getLocalization(db) }),
+  tool({ name: 'set_localization', title: 'Change the default language', can: 'settings.manage', input: localizationInput, description: 'Set defaultLocale to uk or en. People who chose their own language keep it.', run: ({ db, user }, a) => setLocalization(db, user, a) }),
+  tool({ name: 'get_preferences', title: 'Your language', readOnly: true, input: none, description: 'The language the key\'s person reads: their own choice (preference, null when they follow the ward), the ward\'s default, and the current one. Messages from tools are in the current language.', run: ({ db, user }) => localeInfo(db, user.id) }),
+  tool({ name: 'set_preferences', title: 'Change your language', input: preferencesInput, description: 'Set locale to uk or en for the key\'s person, or null to follow the ward\'s default.', run: ({ db, user }, a) => setPreferences(db, user, a) }),
   tool({
     name: 'list_audit', title: 'Who did what', can: 'settings.manage', readOnly: true, input: auditQuery,
     description: 'One day (date YYYY-MM-DD) of the action log, newest first: who, what in words, which record, via which key. Filter by userId or kind (patients, stock, settings, people). Names patients, so the key needs patient data.',
@@ -120,7 +127,7 @@ export const TOOLS: Tool[] = [
     description: 'Change a field’s label, help, options, rules, conditions, section or flags. Send only what changes; the rest stays as it is. Options sent replace the list: ones left out are archived.',
     run: async ({ db, user }, { id: fieldId, ...patch }) => {
       const current = (await listFieldDefs(db)).find((f) => f.id === fieldId)
-      if (!current) throw notFound('Поле')
+      if (!current) throw notFound(t('fields.nouns.field'))
       const base = { ...current, options: current.options.filter((o) => !o.archived).map(({ value, label }) => ({ value, label })) }
       return updateField(db, user, String(fieldId), merged(updateFieldInput, base, patch))
     },
@@ -135,7 +142,7 @@ export const TOOLS: Tool[] = [
     description: 'Change a stay status: label, tone, bed look, whether it ends the stay, whether stays start in it, and next (the statuses allowed after it, by key). Send only what changes. To make a new status reachable, add its key to other statuses’ next.',
     run: async ({ db, user }, { id: statusId, ...patch }) => {
       const current = (await listStatuses(db)).find((s) => s.id === statusId)
-      if (!current) throw notFound('Статус')
+      if (!current) throw notFound(t('fields.nouns.status'))
       return updateStatus(db, user, String(statusId), merged(updateStatusInput, { ...current }, patch))
     },
   }),

@@ -9,12 +9,14 @@ export function useAuth() {
   const needsSetup = useState('auth-needs-setup', () => false)
   /** The ward's lock time and the length new PINs have. */
   const security = useState<Security>('auth-security', () => DEFAULT_SECURITY)
+  const i18n = useI18n()
 
   async function refresh() {
     const result = await $fetch('/api/auth/me')
     user.value = result.user
     needsSetup.value = result.needsSetup
     security.value = result.security
+    i18n.apply(result.locale)
     loaded.value = true
   }
 

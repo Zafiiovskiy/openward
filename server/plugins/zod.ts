@@ -1,3 +1,3 @@
-import { useUkrainianMessages } from '#shared/zod'
+import { useLocalizedMessages } from '#shared/zod'
 
-export default defineNitroPlugin(() => useUkrainianMessages())
+export default defineNitroPlugin(() => useLocalizedMessages())

@@ -13,7 +13,7 @@ const describedBy = computed(() => [error && `${id}-error`, warning && `${id}-wa
   <div class="flex min-w-0 flex-col gap-1.5">
     <label :for="id" class="flex items-baseline gap-2 text-sm leading-[18px] font-medium">
       {{ label }}
-      <span v-if="optional" class="font-normal text-muted">за бажанням</span>
+      <span v-if="optional" class="font-normal text-muted">{{ t('app.ui.field.optional') }}</span>
     </label>
     <slot :id="id" :invalid="Boolean(error)" :described-by="describedBy" />
     <p v-if="help" :id="`${id}-help`" class="text-[13px] leading-[18px] text-muted">{{ help }}</p>

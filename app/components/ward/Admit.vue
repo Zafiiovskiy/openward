@@ -51,7 +51,7 @@ watch(open, async (isOpen) => {
   if (historyNo) await lookup()
 })
 
-const bedOptions = computed(() => [{ value: '', label: 'Оберіть ліжко' }, ...beds.value.map((b) => ({ value: b.id as string, label: b.label }))])
+const bedOptions = computed(() => [{ value: '', label: t('ward.admit.chooseBed') }, ...beds.value.map((b) => ({ value: b.id as string, label: b.label }))])
 const patientFields = computed({ get: () => values.fields as Record<string, unknown>, set: (v) => { values.fields = v } })
 const stayFields = computed({ get: () => values.stayFields as Record<string, unknown>, set: (v) => { values.stayFields = v } })
 
@@ -62,7 +62,7 @@ async function lookup() {
   known.value = patient
   if (!patient) return
   if (patient.bed) {
-    errors.value = { ...errors.value, historyNo: `${patient.lastName} ${patient.firstName} уже лежить: ${patient.bed.label}.` }
+    errors.value = { ...errors.value, historyNo: t('ward.admit.alreadyIn', { name: `${patient.lastName} ${patient.firstName}`, bed: patient.bed.label }) }
     return
   }
   Object.assign(values, { lastName: patient.lastName, firstName: patient.firstName, fields: { ...patient.fields } })
@@ -72,9 +72,9 @@ async function lookup() {
 <template>
   <UiFormDialog
     v-model:open="open"
-    :title="known && !known.bed ? 'Прийняти повторно' : 'Прийняти пацієнта'"
+    :title="t(known && !known.bed ? 'ward.admit.readmitTitle' : 'ward.admit.title')"
     size="md"
-    submit-label="Прийняти"
+    :submit-label="t('ward.admit.submit')"
     :pending="pending"
     :error="formError"
     @submit="submit"
@@ -82,25 +82,25 @@ async function lookup() {
     <div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
       <UiField
         v-slot="f"
-        label="Номер історії"
+        :label="t('ward.admit.historyNo')"
         :error="errors['historyNo']"
-        :help="known && !known.bed ? 'Пацієнт уже лікувався тут: дані взято з картки. Перевірте їх.' : undefined"
+        :help="known && !known.bed ? t('ward.admit.knownHelp') : undefined"
       >
         <UiInput :id="f.id" v-model="values.historyNo" inputmode="numeric" autocomplete="off" :invalid="f.invalid" :aria-describedby="f.describedBy" @change="lookup" />
       </UiField>
-      <UiField v-slot="f" label="Ліжко" :error="errors['bedId']">
+      <UiField v-slot="f" :label="t('ward.admit.bed')" :error="errors['bedId']">
         <UiSelect :id="f.id" v-model="values.bedId" :options="bedOptions" :aria-invalid="f.invalid || undefined" :aria-describedby="f.describedBy" />
       </UiField>
-      <UiField v-slot="f" label="Прізвище" :error="errors['lastName']">
+      <UiField v-slot="f" :label="t('ward.admit.lastName')" :error="errors['lastName']">
         <UiInput :id="f.id" v-model="values.lastName" autocomplete="off" :invalid="f.invalid" :aria-describedby="f.describedBy" />
       </UiField>
-      <UiField v-slot="f" label="Ім’я" :error="errors['firstName']">
+      <UiField v-slot="f" :label="t('ward.admit.firstName')" :error="errors['firstName']">
         <UiInput :id="f.id" v-model="values.firstName" autocomplete="off" :invalid="f.invalid" :aria-describedby="f.describedBy" />
       </UiField>
     </div>
     <FieldsForm v-model="patientFields" :defs="patientDefs" :errors="errors" path="fields" />
     <template v-if="stayDefs.length">
-      <h3 class="border-t border-line pt-4 text-[15px] font-semibold">Перебування</h3>
+      <h3 class="border-t border-line pt-4 text-[15px] font-semibold">{{ t('ward.admit.stay') }}</h3>
       <FieldsForm v-model="stayFields" :defs="stayDefs" :errors="errors" path="stayFields" />
     </template>
   </UiFormDialog>

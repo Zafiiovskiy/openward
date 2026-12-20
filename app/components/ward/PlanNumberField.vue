@@ -10,7 +10,7 @@ const error = ref('')
 watch(() => value, (v) => { text.value = String(v) })
 function commit() {
   const n = Number(text.value.replace(',', '.').replace(/\s/g, ''))
-  if (!text.value.trim() || !Number.isFinite(n)) { error.value = 'Вкажіть число сантиметрів'; return }
+  if (!text.value.trim() || !Number.isFinite(n)) { error.value = t('plan.validation.number'); return }
   if (Math.round(n) === value) { error.value = ''; text.value = String(value); return }
   const problem = apply(Math.round(n))
   error.value = problem ?? ''

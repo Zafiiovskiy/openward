@@ -1,4 +1,5 @@
 import { newId, type StatusId } from '#shared/ids'
+import { t } from '#shared/i18n'
 import type { Actor } from './audit'
 import type { BedLook, StatusBrief, StatusTone, StayStatus, Usage } from '#shared/fields/types'
 import type { z } from 'zod'
@@ -28,14 +29,14 @@ export async function statusMap(db: Db): Promise<Map<string, StayStatus>> {
 
 export async function initialStatus(db: Db): Promise<StayStatus> {
   const s = (await listStatuses(db)).find((x) => x.initial && !x.archived)
-  if (!s) throw new AppError(409, 'no_initial_status', 'Не налаштовано початковий статус перебування. Попросіть адміністратора відкрити Налаштування › Статуси.')
+  if (!s) throw new AppError(409, 'no_initial_status', t('fields.statuses.errors.noInitial'))
   return s
 }
 
 /** The first status that ends a stay: what "Виписати" moves to when no other is named. */
 export async function dischargeStatus(db: Db): Promise<StayStatus> {
   const s = (await listStatuses(db)).find((x) => x.endsStay && !x.archived)
-  if (!s) throw new AppError(409, 'no_end_status', 'Не налаштовано статус, що завершує перебування.')
+  if (!s) throw new AppError(409, 'no_end_status', t('fields.statuses.errors.noEnd'))
   return s
 }
 
@@ -45,13 +46,13 @@ type UpdateInput = z.output<typeof updateStatusInput>
 async function checkNext(db: Db, next: string[], self: string) {
   const keys = new Set((await listStatuses(db)).filter((s) => !s.archived).map((s) => s.key))
   const unknown = next.filter((k) => k !== self && !keys.has(k))
-  if (unknown.length) throw new AppError(422, 'unknown_status', `Невідомі статуси: ${unknown.join(', ')}.`, 'next')
+  if (unknown.length) throw new AppError(422, 'unknown_status', t('fields.statuses.errors.unknown', { list: unknown.join(', ') }), 'next')
   return next.filter((k) => k !== self)
 }
 
 export async function createStatus(db: Db, user: Actor, input: Input): Promise<StayStatus> {
   const all = await listStatuses(db)
-  if (all.some((s) => s.key === input.key)) throw new AppError(409, 'key_taken', 'Статус з таким ключем уже є.', 'key')
+  if (all.some((s) => s.key === input.key)) throw new AppError(409, 'key_taken', t('fields.statuses.errors.keyTaken'), 'key')
   const next = await checkNext(db, input.next, input.key)
   const id = newId('status')
   await db.transaction().execute(async (trx) => {
@@ -67,12 +68,12 @@ export async function createStatus(db: Db, user: Actor, input: Input): Promise<S
 
 export async function updateStatus(db: Db, user: Actor, id: string, input: UpdateInput): Promise<StayStatus> {
   const row = await db.selectFrom('statuses').selectAll().where('id', '=', id as StatusId).executeTakeFirst()
-  if (!row) throw notFound('Статус')
+  if (!row) throw notFound(t('fields.nouns.status'))
   const current = toStatus(row)
-  if (current.initial && !input.initial) throw new AppError(422, 'initial_required', 'Один статус має бути початковим. Зробіть початковим інший статус.', 'initial')
+  if (current.initial && !input.initial) throw new AppError(422, 'initial_required', t('fields.statuses.errors.initialRequired'), 'initial')
   if (input.endsStay !== current.endsStay) {
     const open = await db.selectFrom('admissions').select('id').where('status_id', '=', current.id).where('discharged_at', 'is', null).executeTakeFirst()
-    if (open) throw new AppError(409, 'status_in_use', 'Цей статус зараз мають пацієнти на лікуванні. Спершу змініть їхній статус.', 'endsStay')
+    if (open) throw new AppError(409, 'status_in_use', t('fields.statuses.errors.inUse'), 'endsStay')
   }
   const next = await checkNext(db, input.next, current.key)
   await db.transaction().execute(async (trx) => {
@@ -88,12 +89,12 @@ export async function updateStatus(db: Db, user: Actor, id: string, input: Updat
 
 export async function setStatusArchived(db: Db, user: Actor, id: string, archived: boolean) {
   const row = await db.selectFrom('statuses').selectAll().where('id', '=', id as StatusId).executeTakeFirst()
-  if (!row) throw notFound('Статус')
+  if (!row) throw notFound(t('fields.nouns.status'))
   const s = toStatus(row)
   if (archived) {
-    if (s.initial) throw new AppError(409, 'status_initial', 'Початковий статус не можна архівувати. Спершу зробіть початковим інший.')
+    if (s.initial) throw new AppError(409, 'status_initial', t('fields.statuses.errors.initialArchive'))
     const open = await db.selectFrom('admissions').select('id').where('status_id', '=', s.id).where('discharged_at', 'is', null).executeTakeFirst()
-    if (open) throw new AppError(409, 'status_in_use', 'Цей статус зараз мають пацієнти на лікуванні. Спершу змініть їхній статус.')
+    if (open) throw new AppError(409, 'status_in_use', t('fields.statuses.errors.inUse'))
   }
   await db.updateTable('statuses').set({ archived_at: archived ? new Date().toISOString() : null }).where('id', '=', s.id).execute()
   await audit(db, { userId: user.id, action: archived ? 'archive' : 'restore', object: 'status', objectId: s.id, data: { key: s.key } })
@@ -102,13 +103,13 @@ export async function setStatusArchived(db: Db, user: Actor, id: string, archive
 /** Stays that had this status (ever, and now), and statuses that lead to it. */
 export async function statusUsage(db: Db, id: string): Promise<Usage> {
   const row = await db.selectFrom('statuses').selectAll().where('id', '=', id as StatusId).executeTakeFirst()
-  if (!row) throw notFound('Статус')
+  if (!row) throw notFound(t('fields.nouns.status'))
   const s = toStatus(row)
   const [total, open] = await Promise.all([
     db.selectFrom('admissions').select((eb) => eb.fn.countAll<number>().as('n')).where('status_id', '=', s.id).executeTakeFirstOrThrow(),
     db.selectFrom('admissions').select((eb) => eb.fn.countAll<number>().as('n')).where('status_id', '=', s.id).where('discharged_at', 'is', null).executeTakeFirstOrThrow(),
   ])
-  const leadHere = (await listStatuses(db)).filter((x) => !x.archived && x.next.includes(s.key)).map((x) => `${x.label}: наступний крок`)
+  const leadHere = (await listStatuses(db)).filter((x) => !x.archived && x.next.includes(s.key)).map((x) => t('fields.usage.next', { label: x.label }))
   return { records: Number(total.n), open: Number(open.n), dependents: leadHere }
 }
 
@@ -118,11 +119,11 @@ export async function statusUsage(db: Db, id: string): Promise<Usage> {
  */
 export async function deleteStatus(db: Db, user: Actor, id: string) {
   const row = await db.selectFrom('statuses').selectAll().where('id', '=', id as StatusId).executeTakeFirst()
-  if (!row) throw notFound('Статус')
+  if (!row) throw notFound(t('fields.nouns.status'))
   const s = toStatus(row)
-  if (!s.archived) throw new AppError(409, 'not_archived', 'Спершу архівуйте статус. Видалити можна лише статус з архіву.')
+  if (!s.archived) throw new AppError(409, 'not_archived', t('fields.statuses.errors.notArchived'))
   const usage = await statusUsage(db, id)
-  if (usage.records > 0) throw new AppError(409, 'status_in_use', `Цей статус мали ${usage.records} перебувань. Щоб їхня історія не зламалася, він залишиться в архіві.`)
+  if (usage.records > 0) throw new AppError(409, 'status_in_use', t('fields.statuses.errors.hadStays', { count: usage.records }))
   const pointing = (await listStatuses(db)).filter((x) => x.next.includes(s.key))
   await db.transaction().execute(async (trx) => {
     for (const other of pointing) {
@@ -131,7 +132,7 @@ export async function deleteStatus(db: Db, user: Actor, id: string) {
     await trx.deleteFrom('statuses').where('id', '=', s.id).execute()
   })
   await audit(db, { userId: user.id, action: 'delete', object: 'status', objectId: s.id, data: { key: s.key, label: s.label } })
-  return { message: `Статус видалено: ${s.label}` }
+  return { message: t('fields.statuses.messages.deleted', { label: s.label }) }
 }
 
 /** Set the order statuses appear in (menus, Settings › Статуси) by their ids; archived ones keep their place after. */
@@ -140,5 +141,5 @@ export async function reorderStatuses(db: Db, user: Actor, ids: string[]) {
     for (const [i, id] of ids.entries()) await trx.updateTable('statuses').set({ sort: (i + 1) * 10 }).where('id', '=', id as StatusId).where('object', '=', 'admission').execute()
   })
   await audit(db, { userId: user.id, action: 'reorder', object: 'status', objectId: 'admission' })
-  return { message: 'Порядок збережено' }
+  return { message: t('fields.messages.orderSaved') }
 }

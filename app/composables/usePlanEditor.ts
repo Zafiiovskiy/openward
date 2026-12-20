@@ -1,5 +1,6 @@
 import { GRID, MIN_ROOM, footprint, type BedPlace, type BedsOf, type Edge, type Opening, type PlanLayout, type RoomShape, type Rotation, type WardSetup } from '#shared/types/ward'
 import { arrangeRoom, fitOpening, fitRoomToBeds, floorOf, headOf, layoutIssues, moveBed, moveRoom, placeBed, placeOpening, placeRoom, resizeRoom, turnBed, turnRoom, wallAt, type Guide, type Rect, type ResizeStop } from '#shared/utils/plan'
+import type { MessageKey } from '#shared/i18n'
 import type { PlanPart } from '~/components/ward/PlanCanvas.vue'
 
 /**
@@ -24,12 +25,10 @@ export interface PlanDrag {
 }
 export interface PlanNote { text: string; tone: 'info' | 'stop' }
 
-const WALL_STOP: Record<Exclude<ResizeStop, null>, string> = {
-  beds: 'Стіна дійшла до ліжка. Щоб зменшити палату, спершу пересуньте ліжко.',
-  small: `Палата не буває меншою за ${MIN_ROOM} см.`,
-  floor: 'Далі край поверху: сусідні палати нема куди зсунути.',
-}
-export const WALL_LABEL: Record<Edge, string> = { n: 'Верхня', e: 'Права', s: 'Нижня', w: 'Ліва' }
+/** Why a wall stopped where it did, in words. */
+const wallStop = (stop: Exclude<ResizeStop, null>) => (stop === 'beds' ? t('plan.editor.notes.wallAtBed') : stop === 'small' ? t('plan.editor.notes.roomTooSmall', { min: MIN_ROOM }) : t('plan.editor.notes.floorEdgeRooms'))
+/** Each wall's name for the panel's choices ("Верхня"), as message keys. */
+export const WALL_LABEL: Record<Edge, MessageKey> = { n: 'plan.walls.label.n', e: 'plan.walls.label.e', s: 'plan.walls.label.s', w: 'plan.walls.label.w' }
 
 export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<HTMLElement | undefined>) {
   const rooms = computed(() => (ward.value?.rooms ?? []).filter((r) => !r.archived))
@@ -252,14 +251,14 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
           layout.value = withFloor({ ...origin, rooms: { ...origin.rooms, [id]: { ...shape, x: at.x, y: at.y } } })
           const walls = at.guides.filter((g) => g.wall)
           note.value = at.blockedBy.length
-            ? stopNote(`Тут уже стоїть ${names(at.blockedBy)}. Палати не накладаються, тому ${room.name} стає впритул.`)
-            : walls.length ? { tone: 'info', text: `${room.name} прилипла до стіни сусідньої палати: стіна стала спільною.` } : null
+            ? stopNote(t('plan.editor.notes.roomBlocked', { others: names(at.blockedBy), room: room.name }))
+            : walls.length ? { tone: 'info', text: t('plan.editor.notes.roomSnapped', { room: room.name }) } : null
           show(at.guides, at.blockedBy)
         } else if (what.kind === 'bed' && bed) {
           const at = moveBed(shape, others, bed, { x: bed.x + cm.x, y: bed.y + cm.y }, Math.min(30, reach()))
           if (!at) return
           layout.value = { ...origin, beds: { ...origin.beds, [id]: { ...bed, x: at.x, y: at.y } } }
-          note.value = at.stop === 'wall' ? stopNote(`Ліжко лишається в межах своєї палати (${room.name}).`) : at.stop === 'bed' ? stopNote('Ліжка не накладаються, тому ліжко стає поруч.') : null
+          note.value = at.stop === 'wall' ? stopNote(t('plan.editor.notes.bedInRoom', { room: room.name })) : at.stop === 'bed' ? stopNote(t('plan.editor.notes.bedsNoOverlap')) : null
           show(at.guides.map((g) => ({ ...g, at: g.at + (g.axis === 'x' ? shape.x : shape.y), from: g.from + (g.axis === 'x' ? shape.y : shape.x), to: g.to + (g.axis === 'x' ? shape.y : shape.x) })))
         } else if (what.kind === 'wall') {
           let next = origin
@@ -276,7 +275,7 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
             stop = stop ?? result.stop
           }
           layout.value = withFloor(next)
-          note.value = stop ? stopNote(WALL_STOP[stop]) : null
+          note.value = stop ? stopNote(wallStop(stop)) : null
           const now = next.rooms[id]!
           show(guidesNear(now, id, next))
         } else if (what.kind === 'opening') {
@@ -287,7 +286,7 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
           const opening = shape.openings[index]!
           const wall = wallAt(shape, { x: p.x - shape.x, y: p.y - shape.y })
           const placedAt = placeOpening(shape, index, wall.edge, wall.along - opening.width / 2)
-          if (!placedAt) { note.value = stopNote(`На цій стіні немає місця: тут уже є ${opening.kind === 'door' ? 'вікно чи інші двері' : 'двері чи інше вікно'}.`); return }
+          if (!placedAt) { note.value = stopNote(t(opening.kind === 'door' ? 'plan.editor.notes.noRoomForDoor' : 'plan.editor.notes.noRoomForWindow')); return }
           layout.value = { ...origin, rooms: { ...origin.rooms, [id]: { ...shape, openings: shape.openings.map((o, i) => (i === index ? placedAt : o)) } } }
           note.value = null
           show([])
@@ -327,7 +326,7 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
     let quarters = 0
     let landing: PlanLayout | null = null
     const ghost: Rect = f ? { x: shape.x + f.x, y: shape.y + f.y, w: f.w, h: f.h } : { x: shape.x, y: shape.y, w: shape.w, h: shape.h }
-    const hint: PlanNote = { tone: 'info', text: kind === 'room' ? 'Поверніть далі ніж на 45°, щоб палата стала на чверть оберту.' : 'Поверніть далі ніж на 45°, щоб ліжко стало на чверть оберту.' }
+    const hint: PlanNote = { tone: 'info', text: t(kind === 'room' ? 'plan.editor.notes.turnRoomHint' : 'plan.editor.notes.turnBedHint') }
     note.value = hint
     drag.value = { kind: 'rotate', id, ghost, guides: [], blocked: [], edges: [], spin: { angle: 0, ...middle }, target: null }
     /** Where it lands for a number of quarter turns, and what to say about it. */
@@ -340,15 +339,15 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
         return {
           layout: result.layout, rect: { x: r.x, y: r.y, w: r.w, h: r.h },
           note: result.moved
-            ? stopNote(`Відпустіть, щоб повернути на ${degrees}°. На тому місці стоять інші палати, тому ${room.name} стане поруч.`)
-            : { tone: 'info', text: `Відпустіть, щоб повернути палату на ${degrees}° разом з ліжками, дверима й вікнами.` },
+            ? stopNote(t('plan.editor.notes.releaseRoomMoved', { degrees, room: room.name }))
+            : { tone: 'info', text: t('plan.editor.notes.releaseRoom', { degrees }) },
         }
       }
       const next = turnBed(origin, bedsOf.value, room.id, id, headOf(((bed!.rotation + degrees) % 360) as Rotation))
-      if (!next) return { layout: null, rect: null, note: stopNote('Ліжко тут не розвернеться: заважають інші ліжка. Відпустіть, і воно лишиться як було.') }
+      if (!next) return { layout: null, rect: null, note: stopNote(t('plan.editor.notes.bedCannotTurnRelease')) }
       const s2 = next.rooms[room.id]!
       const fp = footprint(next.beds[id]!)
-      return { layout: next, rect: { x: s2.x + fp.x, y: s2.y + fp.y, w: fp.w, h: fp.h }, note: { tone: 'info', text: `Відпустіть, щоб повернути ліжко на ${degrees}°.` } }
+      return { layout: next, rect: { x: s2.x + fp.x, y: s2.y + fp.y, w: fp.w, h: fp.h }, note: { tone: 'info', text: t('plan.editor.notes.releaseBed', { degrees }) } }
     }
     track(e, {
       move: (_dx, _dy, ev) => {
@@ -377,7 +376,7 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
         layout.value = { ...landing, floorPlan: fl }
         if (snapshot() !== before) remember(before)
         const moved = kind === 'room' && land(quarters).note.tone === 'stop'
-        if (moved) note.value = stopNote(`На місці повороту стоять інші палати, тому ${room.name} стала поруч.`)
+        if (moved) note.value = stopNote(t('plan.editor.notes.turnedBeside', { room: room.name }))
       },
       cancel: () => { drag.value = null; layout.value = origin; note.value = null },
     })
@@ -403,7 +402,7 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
         if (at.x === to.x && at.y === to.y) return commit({ ...layout.value, rooms: { ...layout.value.rooms, [s.id]: { ...shape, ...to } } })
       }
       const way = moveRoom(layout.value.rooms, s.id, { x: shape.x + Math.sign(dx) * GRID, y: shape.y + Math.sign(dy) * GRID }, 0)
-      note.value = stopNote(way.blockedBy.length ? `Далі стоїть ${names(way.blockedBy)}: палати не накладаються.` : 'Далі край поверху.')
+      note.value = stopNote(way.blockedBy.length ? t('plan.editor.notes.roomNext', { others: names(way.blockedBy) }) : t('plan.editor.notes.floorEdge'))
     } else if (s.kind === 'bed') {
       const room = roomOfBed(s.id)
       const bed = layout.value.beds[s.id]
@@ -415,7 +414,7 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
         const at = moveBed(shape, others, bed, to, 0)
         if (at && at.x === to.x && at.y === to.y) return commit({ ...layout.value, beds: { ...layout.value.beds, [s.id]: { ...bed, ...to } } })
       }
-      note.value = stopNote('Далі стіна або інше ліжко.')
+      note.value = stopNote(t('plan.editor.notes.bedNext'))
     } else {
       const shape = layout.value.rooms[s.id]
       const o = shape?.openings[s.index]
@@ -445,14 +444,14 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
     const room = roomOfBed(bedId)
     if (!room) return
     const next = turnBed(layout.value, bedsOf.value, room.id, bedId, head)
-    if (!next) { note.value = stopNote('Ліжко тут не розвернеться: заважають інші ліжка. Спершу розсуньте їх.'); return }
+    if (!next) { note.value = stopNote(t('plan.editor.notes.bedCannotTurn')); return }
     const grew = next.rooms[room.id]!.w !== layout.value.rooms[room.id]!.w || next.rooms[room.id]!.h !== layout.value.rooms[room.id]!.h
-    commit(next, grew ? { tone: 'info', text: `${room.name} стала більшою, щоб ліжко вмістилося.` } : null)
+    commit(next, grew ? { tone: 'info', text: t('plan.editor.notes.roomGrewForBed', { room: room.name }) } : null)
   }
   /** Turn a room a quarter turn (clockwise; -1 anticlockwise) with everything in it. */
   function turnWholeRoom(roomId: string, quarters = 1) {
     const result = turnRoom(layout.value, bedsOf.value, roomId, quarters)
-    commit(result.layout, result.moved ? stopNote(`На місці повороту стоять інші палати, тому ${nameOf(roomId)} стала поруч.`) : null)
+    commit(result.layout, result.moved ? stopNote(t('plan.editor.notes.turnedBeside', { room: nameOf(roomId) })) : null)
   }
   function unplaceBed(bedId: string) { commit({ ...layout.value, beds: { ...layout.value.beds, [bedId]: null } }); selected.value = null }
   /** Put a bed on the plan; a full room grows for it. */
@@ -460,7 +459,7 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
     const was = layout.value.rooms[roomId]
     const next = placeBed(layout.value, bedsOf.value, roomId, bedId)
     const now = next.rooms[roomId]
-    commit(next, was && now && (was.w !== now.w || was.h !== now.h) ? { tone: 'info', text: `${nameOf(roomId)} стала більшою на одне ліжко, сусідні палати зсунулися.` } : null)
+    commit(next, was && now && (was.w !== now.w || was.h !== now.h) ? { tone: 'info', text: t('plan.editor.notes.roomGrewOneBed', { room: nameOf(roomId) }) } : null)
     selected.value = { kind: 'bed', id: bedId }
   }
   /** Put a room on the plan beside the last placed one, beds inside. */
@@ -482,17 +481,17 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
     const shape = layout.value.rooms[roomId]
     if (!shape) return null
     const result = resizeRoom(layout.value, bedsOf.value, roomId, side === 'w' ? 'e' : 's', (side === 'w' ? shape.x : shape.y) + value)
-    if (result.stop) return result.stop === 'beds' ? `Заважає ліжко: не менше ${result.layout.rooms[roomId]![side]} см` : WALL_STOP[result.stop]
+    if (result.stop) return result.stop === 'beds' ? t('plan.editor.notes.bedInTheWay', { min: result.layout.rooms[roomId]![side] }) : wallStop(result.stop)
     commit(result.layout)
     return null
   }
   function setRoomPlace(roomId: string, axis: 'x' | 'y', value: number): string | null {
     const shape = layout.value.rooms[roomId]
     if (!shape) return null
-    if (value < 0) return 'Не менше 0'
+    if (value < 0) return t('plan.validation.min', { min: 0 })
     const to = { x: shape.x, y: shape.y, [axis]: value }
     const at = moveRoom(layout.value.rooms, roomId, to, 0)
-    if (at.blockedBy.length) return `Там стоїть ${names(at.blockedBy)}`
+    if (at.blockedBy.length) return t('plan.editor.notes.roomThere', { others: names(at.blockedBy) })
     commit({ ...layout.value, rooms: { ...layout.value.rooms, [roomId]: { ...shape, ...to } } })
     return null
   }
@@ -504,7 +503,7 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
     const others = (bedsOf.value[room.id] ?? []).filter((b) => b !== bedId).map((b) => layout.value.beds[b]).filter((p): p is BedPlace => !!p)
     const to = { x: bed.x, y: bed.y, [axis]: value }
     const at = moveBed(shape, others, bed, to, 0)
-    if (!at || at.x !== to.x || at.y !== to.y) return at?.stop === 'bed' ? 'Там стоїть інше ліжко' : `Ліжко вийде за стіну: від ${GRID} до ${(axis === 'x' ? shape.w - footprint(bed).w : shape.h - footprint(bed).h) - GRID} см`
+    if (!at || at.x !== to.x || at.y !== to.y) return at?.stop === 'bed' ? t('plan.editor.notes.bedThere') : t('plan.editor.notes.bedThroughWall', { min: GRID, max: (axis === 'x' ? shape.w - footprint(bed).w : shape.h - footprint(bed).h) - GRID })
     commit({ ...layout.value, beds: { ...layout.value.beds, [bedId]: { ...bed, ...to } } })
     return null
   }
@@ -526,7 +525,7 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
       selected.value = { kind: 'opening', id: roomId, index }
       return
     }
-    note.value = stopNote('На стінах цієї палати більше немає місця.')
+    note.value = stopNote(t('plan.editor.notes.wallsFull'))
   }
   function removeOpening(roomId: string, index: number) {
     const shape = layout.value.rooms[roomId]
@@ -541,13 +540,13 @@ export function usePlanEditor(ward: Ref<WardSetup | null | undefined>, box: Ref<
     if (!shape || !o) return null
     const wanted = { ...o, ...patch }
     const length = wanted.edge === 'n' || wanted.edge === 's' ? shape.w : shape.h
-    if (wanted.width < 40) return 'Не менше 40 см'
-    if (wanted.width > length - 2 * GRID) return `Стіна коротша: не більше ${length - 2 * GRID} см`
+    if (wanted.width < 40) return t('plan.validation.minCm', { min: 40 })
+    if (wanted.width > length - 2 * GRID) return t('plan.editor.notes.wallShorter', { max: length - 2 * GRID })
     const draft: RoomShape = { ...shape, openings: shape.openings.map((x, i) => (i === index ? fitOpening(shape, wanted) : x)) }
     // On another wall it keeps its distance from the corner where it can.
     const at = placeOpening(draft, index, wanted.edge, wanted.offset)
-    if (!at) { const text = 'На цій стіні немає місця.'; note.value = stopNote(text); return text }
-    if (patch.offset !== undefined && patch.edge === undefined && at.offset !== Math.round(patch.offset / GRID) * GRID && at.offset === o.offset) { note.value = stopNote('Далі кут або інший отвір.'); return 'Далі кут або інший отвір' }
+    if (!at) { const text = t('plan.editor.notes.noRoomOnWall'); note.value = stopNote(text); return text }
+    if (patch.offset !== undefined && patch.edge === undefined && at.offset !== Math.round(patch.offset / GRID) * GRID && at.offset === o.offset) { note.value = stopNote(t('plan.editor.notes.cornerNote')); return t('plan.editor.notes.corner') }
     commit(withOpenings(roomId, shape, shape.openings.map((x, i) => (i === index ? at : x))))
     return null
   }

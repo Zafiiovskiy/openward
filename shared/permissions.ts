@@ -1,3 +1,5 @@
+import type { MessageKey } from './i18n'
+
 /**
  * Roles and what they allow. A person has one role plus optional extra permissions
  * (Settings › Облікові записи). Checked on the server for every request and used by
@@ -25,36 +27,39 @@ export type Permission = (typeof PERMISSIONS)[number]
 export const ROLES = ['nurse', 'head_nurse', 'doctor', 'admin'] as const
 export type Role = (typeof ROLES)[number]
 
-export const ROLE_LABEL: Record<Role, string> = {
-  nurse: 'Медсестра',
-  head_nurse: 'Старша медсестра',
-  doctor: 'Лікар',
-  admin: 'Адміністратор',
+/** Each role's name, as a message key: show it with `t(ROLE_LABEL[role])`. */
+export const ROLE_LABEL: Record<Role, MessageKey> = {
+  nurse: 'admin.roles.nurse',
+  head_nurse: 'admin.roles.head_nurse',
+  doctor: 'admin.roles.doctor',
+  admin: 'admin.roles.admin',
 }
 
-export const ROLE_SUMMARY: Record<Role, string> = {
-  nurse: 'Ліжка, прийняття й виписка, списання, склад',
-  head_nurse: 'Усе медсестри, плюс виправлення, звіти, склад',
-  doctor: 'Пацієнти та їхні поля, перегляд журналу',
-  admin: 'Усе, включно з налаштуваннями та обліковими записами',
+/** What each role may do, in a line: `t(ROLE_SUMMARY[role])`. */
+export const ROLE_SUMMARY: Record<Role, MessageKey> = {
+  nurse: 'admin.roleSummary.nurse',
+  head_nurse: 'admin.roleSummary.head_nurse',
+  doctor: 'admin.roleSummary.doctor',
+  admin: 'admin.roleSummary.admin',
 }
 
-export const PERMISSION_LABEL: Record<Permission, string> = {
-  'beds.view': 'ліжка',
-  'patients.view': 'перегляд пацієнтів',
-  'patients.edit': 'редагування пацієнтів',
-  'patients.move': 'прийняття, переведення, виписка',
-  'administrations.write': 'списання',
-  'administrations.correct': 'виправлення будь-чиїх записів і залишків',
-  'journal.view': 'журнал списань',
-  'stock.view': 'склад',
-  'stock.receive': 'отримання на склад',
-  'drugs.manage': 'додавання і зміна препаратів',
-  'reports.run': 'звіти',
-  'fields.manage': 'налаштування полів і статусів',
-  'config.delete': 'видалення полів і статусів назавжди',
-  'accounts.manage': 'облікові записи',
-  'settings.manage': 'налаштування',
+/** Each permission in words (lower case, listed after commas): `t(PERMISSION_LABEL[permission])`. */
+export const PERMISSION_LABEL: Record<Permission, MessageKey> = {
+  'beds.view': 'admin.permissions.beds.view',
+  'patients.view': 'admin.permissions.patients.view',
+  'patients.edit': 'admin.permissions.patients.edit',
+  'patients.move': 'admin.permissions.patients.move',
+  'administrations.write': 'admin.permissions.administrations.write',
+  'administrations.correct': 'admin.permissions.administrations.correct',
+  'journal.view': 'admin.permissions.journal.view',
+  'stock.view': 'admin.permissions.stock.view',
+  'stock.receive': 'admin.permissions.stock.receive',
+  'drugs.manage': 'admin.permissions.drugs.manage',
+  'reports.run': 'admin.permissions.reports.run',
+  'fields.manage': 'admin.permissions.fields.manage',
+  'config.delete': 'admin.permissions.config.delete',
+  'accounts.manage': 'admin.permissions.accounts.manage',
+  'settings.manage': 'admin.permissions.settings.manage',
 }
 
 const NURSE: Permission[] = ['beds.view', 'patients.view', 'patients.move', 'administrations.write', 'journal.view', 'stock.view', 'stock.receive']

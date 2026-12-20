@@ -12,7 +12,7 @@ export interface AuditRow {
   object: string
   objectId: string
   action: string
-  /** The action in words: "Прийняття", "Списання", "Вхід за PIN". */
+  /** The action in words, in the reader's language: "Прийняття", "Списання", "Вхід за PIN". */
   text: string
   /** The record's name, when it still exists: a patient, a drug, a room, a field. */
   target: string | null

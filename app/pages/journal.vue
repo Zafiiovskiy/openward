@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { JournalRow } from '#shared/types/administrations'
 import { localDate } from '#shared/utils/dates'
-import { pluralUk } from '#shared/utils/plural'
+import { unitText } from '#shared/utils/plural'
 
 definePageMeta({ can: 'journal.view' })
-useHead({ title: 'Журнал списань' })
+useHead({ title: () => t('ward.journal.title') })
 
 /** The write-off journal, one day at a time, in the paper journal's columns. */
 const date = ref(localDate())
@@ -53,47 +53,49 @@ const time = (iso: string) => {
   const d = new Date(iso)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
-const lateNote = (r: JournalRow) => (Math.abs(Date.parse(r.recordedAt) - Date.parse(r.givenAt)) > 60_000 ? `запис ${time(r.recordedAt)}` : '')
+const lateNote = (r: JournalRow) => (Math.abs(Date.parse(r.recordedAt) - Date.parse(r.givenAt)) > 60_000 ? t('ward.journal.recordedAt', { time: time(r.recordedAt) }) : '')
+/** "2 амп.": a journal line's quantity in its unit. */
+const amount = (quantity: number, unit: string) => `${quantity} ${unitText(unit)}`
 
-const columns = defineColumns<JournalRow>([
-  { key: 'time', label: 'Час', width: '96px' },
-  { key: 'patient', label: 'Пацієнт' },
-  { key: 'history', label: 'Історія', width: '96px', value: (r) => r.historyNo },
-  { key: 'drug', label: 'Препарат' },
-  { key: 'quantity', label: 'Кількість', width: '110px', align: 'right', value: (r) => `${r.quantity} ${r.unit}`, class: 'font-semibold' },
-  { key: 'signed', label: 'Підпис', width: '190px' },
-  { key: 'action', label: 'Дії', width: '130px', srOnly: true, align: 'right' },
-])
+const columns = computed(() => defineColumns<JournalRow>([
+  { key: 'time', label: t('ward.journal.columns.time'), width: '96px' },
+  { key: 'patient', label: t('ward.journal.columns.patient') },
+  { key: 'history', label: t('ward.journal.columns.history'), width: '96px', value: (r) => r.historyNo },
+  { key: 'drug', label: t('ward.journal.columns.drug') },
+  { key: 'quantity', label: t('ward.journal.columns.quantity'), width: '110px', align: 'right', value: (r) => amount(r.quantity, r.unit), class: 'font-semibold' },
+  { key: 'signed', label: t('ward.journal.columns.signed'), width: '190px' },
+  { key: 'action', label: t('ward.journal.columns.actions'), width: '130px', srOnly: true, align: 'right' },
+]))
 </script>
 
 <template>
-  <AppPage title="Журнал списань" :print-header="false">
+  <AppPage :title="t('ward.journal.title')" :print-header="false">
     <template #actions>
       <UiSegmented
         v-model="tab"
-        label="Які записи"
-        :options="[{ value: 'all', label: 'Усі', count: counts.all }, { value: 'corrections', label: 'Виправлення', count: counts.corrections }]"
+        :label="t('ward.journal.which')"
+        :options="[{ value: 'all', label: t('ward.journal.tabs.all'), count: counts.all }, { value: 'corrections', label: t('ward.journal.tabs.corrections'), count: counts.corrections }]"
       />
-      <UiSearchInput v-model="search" label="Пошук у журналі" placeholder="Пацієнт, історія або препарат" class="w-full sm:w-80" />
-      <UiButton class="h-12" @click="print">Друкувати журнал</UiButton>
+      <UiSearchInput v-model="search" :label="t('ward.journal.search')" :placeholder="t('ward.journal.searchPlaceholder')" class="w-full sm:w-80" />
+      <UiButton class="h-12" @click="print">{{ t('ward.journal.print') }}</UiButton>
     </template>
 
     <JournalPrint :rows="ordered" :date="date" />
     <div class="flex flex-col gap-4 print:hidden">
       <UiDayStepper v-model="date">
-          <span class="ml-auto text-[15px] text-muted">{{ filtered.length }} {{ pluralUk(filtered.length, ['запис', 'записи', 'записів']) }}</span>
+          <span class="ml-auto text-[15px] text-muted">{{ t('ward.journal.count', { count: filtered.length }) }}</span>
       </UiDayStepper>
 
-      <UiAlert v-if="error">Не вдалося завантажити журнал. Оновіть сторінку.</UiAlert>
+      <UiAlert v-if="error">{{ t('ward.journal.loadError') }}</UiAlert>
       <UiDataTable
         v-else
-        caption="Журнал списань"
+        :caption="t('ward.journal.title')"
         :columns="columns"
         :rows="filtered"
         :row-key="(r) => r.id"
         :row-class="(r) => (r.correctsId ? 'bg-bp-soft' : r.correctedAt ? 'text-muted' : undefined)"
         min-width="980px"
-        :empty-text="search ? 'Нічого не знайдено' : tab === 'corrections' ? 'За цей день виправлень немає' : 'За цей день записів немає'"
+        :empty-text="t(search ? 'ward.journal.emptySearch' : tab === 'corrections' ? 'ward.journal.emptyCorrections' : 'ward.journal.emptyDay')"
       >
         <template #cell-time="{ row }">
           <span class="flex flex-col"><span>{{ time(row.givenAt) }}</span><span class="text-[13px] leading-[18px] text-muted">{{ lateNote(row) }}</span></span>
@@ -101,27 +103,27 @@ const columns = defineColumns<JournalRow>([
         <template #cell-patient="{ row }">
           <span class="flex min-w-0 flex-col">
             <span class="truncate font-semibold" :title="row.patientName">{{ row.patientName }}</span>
-            <span class="text-[13px] leading-[18px] text-muted">ліжко {{ row.bed }}</span>
+            <span class="text-[13px] leading-[18px] text-muted">{{ t('ward.journal.bed', { bed: row.bed }) }}</span>
           </span>
         </template>
         <template #cell-drug="{ row }">
           <span class="flex min-w-0 flex-col">
             <span class="flex min-w-0 items-center gap-2">
-              <UiBadge v-if="row.correctsId" tone="ballpoint">виправлення</UiBadge>
+              <UiBadge v-if="row.correctsId" tone="ballpoint">{{ t('ward.journal.correctionBadge') }}</UiBadge>
               <span class="truncate" :class="row.correctedAt && 'line-through'" :title="row.drug">{{ row.drug }}</span>
             </span>
             <span v-if="row.original" class="line-clamp-2 text-[13px] leading-[18px]" :title="row.reason ?? ''">
-              Запис {{ time(row.original.recordedAt) }}: {{ row.quantity }} {{ row.unit }} замість {{ row.original.quantity }}. {{ row.reason }}
+              {{ t('ward.journal.correctionNote', { time: time(row.original.recordedAt), quantity: amount(row.quantity, row.unit), original: row.original.quantity }) }} {{ row.reason }}
             </span>
-            <span v-else-if="row.correctedAt" class="text-[13px] leading-[18px]">Виправлено о {{ time(row.correctedAt) }}</span>
+            <span v-else-if="row.correctedAt" class="text-[13px] leading-[18px]">{{ t('ward.journal.correctedAt', { time: time(row.correctedAt) }) }}</span>
             <span v-else class="truncate text-[13px] leading-[18px] text-muted" :title="row.drugDetail">{{ row.drugDetail }}</span>
           </span>
         </template>
         <template #cell-quantity="{ row }">
-          <span class="font-semibold whitespace-nowrap" :class="row.correctedAt && 'line-through'">{{ row.quantity }} {{ row.unit }}</span>
+          <span class="font-semibold whitespace-nowrap" :class="row.correctedAt && 'line-through'">{{ amount(row.quantity, row.unit) }}</span>
         </template>
         <template #cell-action="{ row }">
-          <UiButton v-if="canCorrect(row)" size="sm" variant="quiet" :aria-label="`Виправити запис ${time(row.givenAt)}, ${row.patientName}, ${row.drug}`" @click="correct(row)">Виправити</UiButton>
+          <UiButton v-if="canCorrect(row)" size="sm" variant="quiet" :aria-label="t('ward.journal.correctAria', { time: time(row.givenAt), patient: row.patientName, drug: row.drug })" @click="correct(row)">{{ t('ward.journal.correct') }}</UiButton>
         </template>
         <template #cell-signed="{ row }">
           <span class="block truncate text-bp italic" :title="row.signedBy">{{ displayName(row.signedBy) }}</span>

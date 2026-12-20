@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { adjustDetails } from '#shared/schemas/stock'
+import { unitText } from '#shared/utils/plural'
 
 /** Виправити залишок: after counting the shelf, set the real number and say why; signed. */
 const open = defineModel<boolean>('open', { required: true })
@@ -16,30 +17,31 @@ watch(open, (isOpen) => { if (isOpen) f.reset(blank()) })
 const v = f.values as ReturnType<typeof blank>
 const actual = computed({ get: () => v.actual, set: (n: number) => { v.actual = n } })
 const diff = computed(() => v.actual - (drug?.stock ?? 0))
-const diffText = computed(() => (diff.value === 0 ? 'Без змін' : `${diff.value > 0 ? '+' : '−'}${Math.abs(diff.value)} ${drug?.unit ?? ''} до обліку`))
+const unit = computed(() => (drug ? unitText(drug.unit) : ''))
+const diffText = computed(() => (diff.value === 0 ? t('stock.adjust.noChange') : t('stock.adjust.difference', { difference: `${diff.value > 0 ? '+' : '−'}${Math.abs(diff.value)}`, unit: unit.value })))
 </script>
 
 <template>
   <UiSignDialog
     v-model:open="open"
     v-model:step="f.step.value"
-    title="Виправити залишок"
-    :description="drug ? `${drug.name}: за обліком ${drug.stock} ${drug.unit}` : undefined"
+    :title="t('stock.adjust.title')"
+    :description="drug ? t('stock.adjust.description', { drug: drug.name, stock: drug.stock, unit }) : undefined"
     size="sm"
-    submit-label="Виправити залишок"
+    :submit-label="t('stock.adjust.title')"
     :submit-disabled="diff === 0"
     :signer="auth.user.value?.name ?? ''"
-    :sign-detail="`${drug?.name ?? ''}: ${drug?.stock} → ${v.actual} ${drug?.unit ?? ''}`"
+    :sign-detail="`${drug?.name ?? ''}: ${drug?.stock} → ${v.actual} ${unit}`"
     :form-error="f.formError.value"
     :pin-error="f.pinError.value"
     :pending="f.pending.value"
     @next="f.next"
     @sign="f.sign"
   >
-    <UiField v-slot="fl" label="Є на полиці насправді" :error="f.errors.value['actual']" :help="diffText">
-      <UiStepper :id="fl.id" v-model="actual" label="Є на полиці" :min="0" :max="100000" />
+    <UiField v-slot="fl" :label="t('stock.adjust.actual')" :error="f.errors.value['actual']" :help="diffText">
+      <UiStepper :id="fl.id" v-model="actual" :label="t('stock.adjust.actualShort')" :min="0" :max="100000" />
     </UiField>
-    <UiField v-slot="fl" label="Причина" :error="f.errors.value['reason']" help="Наприклад, перерахунок у кінці місяця, розбита ампула">
+    <UiField v-slot="fl" :label="t('stock.adjust.reason')" :error="f.errors.value['reason']" :help="t('stock.adjust.reasonHelp')">
       <UiInput :id="fl.id" v-model="v.reason" :invalid="fl.invalid" :aria-describedby="fl.describedBy" />
     </UiField>
   </UiSignDialog>

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { BoardBed, BoardRoom } from '#shared/types/board'
+import { bedStateText } from '~/utils/beds'
 import type { BedRef } from '#shared/types/patients'
 import { bedCode, bedLabel } from '#shared/utils/beds'
 import type { StayRef } from '~/composables/usePatientActions'
 import type { MenuItem } from '~/utils/menu'
 
-useHead({ title: 'Ліжка' })
+useHead({ title: () => t('ward.beds.title') })
 
 type View = 'rooms' | 'plan' | 'list'
 interface BedRow { room: BoardRoom; bed: BoardBed }
@@ -49,7 +50,7 @@ function select(bed: BoardBed, room: BoardRoom) {
 
 /** A closed bed (repair, cleaning) opens again from the board, after asking. */
 async function reopen(bed: BoardBed, room: BoardRoom) {
-  if (!(await confirm({ title: 'Відкрити ліжко?', text: `${bedLabel(room.name, bed.number)} знову прийматиме пацієнтів.`, confirmLabel: 'Відкрити ліжко' }))) return
+  if (!(await confirm({ title: t('ward.beds.reopen.title'), text: t('ward.beds.reopen.text', { bed: bedLabel(room.name, bed.number) }), confirmLabel: t('ward.beds.reopen.confirm') }))) return
   await setInUse(bed, true)
 }
 async function setInUse(bed: BoardBed, inUse: boolean) {
@@ -59,7 +60,7 @@ async function setInUse(bed: BoardBed, inUse: boolean) {
     toast.success(result.message)
     await refresh()
   } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? GENERIC_ERROR
+    problem.value = apiErrors(error)[0]?.message ?? genericError()
   }
 }
 
@@ -81,9 +82,9 @@ const rows = computed<BedRow[]>(() => rooms.value.flatMap((room) => room.beds.fi
 const rowActions = (bed: BoardBed, room: BoardRoom): MenuItem[] => {
   const stay = stayOf(bed, room)
   return [
-    ...(bed.patient && auth.can('patients.view') ? [{ label: 'Картка пацієнта', select: () => navigateTo(`/patients/${bed.patient!.id}`) }] : []),
+    ...(bed.patient && auth.can('patients.view') ? [{ label: t('ward.beds.patientCard'), select: () => navigateTo(`/patients/${bed.patient!.id}`) }] : []),
     ...(stay && auth.can('patients.move') ? [
-      { label: 'Перевести', select: () => startTransfer(bed, room) },
+      { label: t('ward.transferAction'), select: () => startTransfer(bed, room) },
       ...statusItems(stay, nextFor(bed.status?.key), async (result) => {
         problem.value = result.error ?? ''
         if (result.done) await refresh()
@@ -92,27 +93,27 @@ const rowActions = (bed: BoardBed, room: BoardRoom): MenuItem[] => {
   ]
 }
 
-const columns = defineColumns<BedRow>([
-  { key: 'bed', label: 'Ліжко', width: '96px', value: ({ room, bed }) => bedCode(room.name, bed.number), class: 'text-muted' },
-  { key: 'patient', label: 'Пацієнт', value: ({ bed }) => bed.patient?.fullName ?? (bed.state === 'free' ? 'Вільне' : 'Закрите'), class: 'font-semibold' },
-  { key: 'history', label: 'Історія', width: '110px', value: ({ bed }) => bed.patient?.historyNo },
-  { key: 'state', label: 'Стан', width: '200px' },
-  { key: 'action', label: 'Дії', width: '200px', srOnly: true, align: 'right' },
-])
+const columns = computed(() => defineColumns<BedRow>([
+  { key: 'bed', label: t('ward.beds.columns.bed'), width: '96px', value: ({ room, bed }) => bedCode(room.name, bed.number), class: 'text-muted' },
+  { key: 'patient', label: t('ward.beds.columns.patient'), value: ({ bed }) => bed.patient?.fullName ?? t(bed.state === 'free' ? 'ward.bed.free' : 'ward.bed.closed'), class: 'font-semibold' },
+  { key: 'history', label: t('ward.beds.columns.history'), width: '110px', value: ({ bed }) => bed.patient?.historyNo },
+  { key: 'state', label: t('ward.beds.columns.state'), width: '200px' },
+  { key: 'action', label: t('ward.beds.columns.actions'), width: '200px', srOnly: true, align: 'right' },
+]))
 </script>
 
 <template>
-  <AppPage title="Ліжка">
+  <AppPage :title="t('ward.beds.title')">
     <template #actions>
       <UiSegmented
         v-model="view"
-        label="Вигляд"
-        :options="[{ value: 'rooms', label: 'Палати' }, { value: 'plan', label: 'План' }, { value: 'list', label: 'Список' }]"
+        :label="t('ward.beds.view')"
+        :options="[{ value: 'rooms', label: t('ward.beds.views.rooms') }, { value: 'plan', label: t('ward.beds.views.plan') }, { value: 'list', label: t('ward.beds.views.list') }]"
       />
-      <UiSearchInput v-model="search" label="Пошук пацієнта" placeholder="Прізвище або номер історії" class="w-full sm:w-72" />
+      <UiSearchInput v-model="search" :label="t('ward.beds.search')" :placeholder="t('ward.beds.searchPlaceholder')" class="w-full sm:w-72" />
     </template>
 
-    <UiAlert v-if="error">Не вдалося завантажити ліжка. Перевірте, чи працює сервер, і оновіть сторінку.</UiAlert>
+    <UiAlert v-if="error">{{ t('ward.beds.loadError') }}</UiAlert>
     <UiAlert v-if="problem" class="mb-5">{{ problem }}</UiAlert>
 
     <div v-if="!error && view === 'rooms'" class="flex flex-wrap items-start gap-x-5 gap-y-6">
@@ -124,13 +125,13 @@ const columns = defineColumns<BedRow>([
         :can-open-closed="auth.can('patients.move')"
         @select="(bed) => select(bed, room)"
       />
-      <UiEmptyState v-if="!rooms.length" title="Нікого не знайдено" text="Перевірте прізвище або номер історії." />
+      <UiEmptyState v-if="!rooms.length" :title="t('ward.beds.nobody')" :text="t('ward.beds.nobodyText')" />
     </div>
 
     <WardPlan v-else-if="!error && view === 'plan' && board" :board="board" :selected-bed-id="selectedBedId" :matches="matches" @select="select" />
     <UiDataTable
       v-else-if="!error"
-      caption="Ліжка відділення"
+      :caption="t('ward.beds.caption')"
       :columns="columns"
       :rows="rows"
       :row-key="({ bed }) => bed.id"
@@ -140,15 +141,15 @@ const columns = defineColumns<BedRow>([
     >
       <template #cell-state="{ row }">
         <UiBadge v-if="row.bed.status" :tone="row.bed.status.tone">{{ row.bed.status.label }}</UiBadge>
-        <UiBadge v-else :tone="BED_STATE_TONE[row.bed.state]">{{ BED_STATE_LABEL[row.bed.state] }}</UiBadge>
+        <UiBadge v-else :tone="BED_STATE_TONE[row.bed.state]">{{ bedStateText(row.bed.state) }}</UiBadge>
       </template>
       <template #cell-action="{ row }">
         <span class="flex items-center justify-end gap-1">
-          <UiButton v-if="row.bed.patient && auth.can('administrations.write')" size="sm" :aria-label="`Списати препарат: ${row.bed.patient.fullName}`" @click="select(row.bed, row.room)">Списати</UiButton>
-          <UiButton v-else-if="row.bed.state === 'free' && auth.can('patients.move')" size="sm" :aria-label="`Прийняти пацієнта: ${bedLabel(row.room.name, row.bed.number)}`" @click="select(row.bed, row.room)">Прийняти</UiButton>
-          <UiButton v-else-if="row.bed.state === 'closed' && auth.can('patients.move')" size="sm" variant="quiet" :aria-label="`Відкрити ліжко: ${bedLabel(row.room.name, row.bed.number)}`" @click="reopen(row.bed, row.room)">Відкрити</UiButton>
-          <UiMenu v-if="row.bed.state === 'free' && auth.can('patients.move')" :label="`Інші дії: ${bedLabel(row.room.name, row.bed.number)}`" :items="[{ label: 'Закрити ліжко', select: () => setInUse(row.bed, false) }]" />
-          <UiMenu v-if="row.bed.patient && rowActions(row.bed, row.room).length" :label="`Інші дії: ${row.bed.patient.fullName}`" :items="rowActions(row.bed, row.room)" />
+          <UiButton v-if="row.bed.patient && auth.can('administrations.write')" size="sm" :aria-label="t('ward.beds.writeOffAria', { name: row.bed.patient.fullName })" @click="select(row.bed, row.room)">{{ t('ward.beds.writeOff') }}</UiButton>
+          <UiButton v-else-if="row.bed.state === 'free' && auth.can('patients.move')" size="sm" :aria-label="t('ward.beds.admitAria', { bed: bedLabel(row.room.name, row.bed.number) })" @click="select(row.bed, row.room)">{{ t('ward.beds.admit') }}</UiButton>
+          <UiButton v-else-if="row.bed.state === 'closed' && auth.can('patients.move')" size="sm" variant="quiet" :aria-label="t('ward.beds.openAria', { bed: bedLabel(row.room.name, row.bed.number) })" @click="reopen(row.bed, row.room)">{{ t('ward.beds.open') }}</UiButton>
+          <UiMenu v-if="row.bed.state === 'free' && auth.can('patients.move')" :label="t('ward.moreActions', { name: bedLabel(row.room.name, row.bed.number) })" :items="[{ label: t('ward.beds.close'), select: () => setInUse(row.bed, false) }]" />
+          <UiMenu v-if="row.bed.patient && rowActions(row.bed, row.room).length" :label="t('ward.moreActions', { name: row.bed.patient.fullName })" :items="rowActions(row.bed, row.room)" />
         </span>
       </template>
     </UiDataTable>

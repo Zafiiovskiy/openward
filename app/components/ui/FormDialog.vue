@@ -7,7 +7,7 @@ import type { DialogSize } from '~/utils/dialog'
  * primary action, which submits the form (Enter works too).
  */
 const open = defineModel<boolean>('open', { required: true })
-const { cancelLabel = 'Скасувати', pending = false, size = 'md' } = defineProps<{
+const { cancelLabel, pending = false, size = 'md' } = defineProps<{
   title: string
   description?: string
   size?: DialogSize
@@ -29,7 +29,7 @@ const formId = useId()
     </form>
     <template #footer>
       <slot name="footer-start" />
-      <UiButton size="sm" class="h-11" @click="open = false">{{ cancelLabel }}</UiButton>
+      <UiButton size="sm" class="h-11" @click="open = false">{{ cancelLabel ?? t('common.cancel') }}</UiButton>
       <UiButton type="submit" :form="formId" variant="primary" size="sm" class="h-11" :disabled="pending">{{ submitLabel }}</UiButton>
     </template>
   </UiDialog>

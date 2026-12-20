@@ -3,10 +3,9 @@ import { AUDIT_KIND_LABEL, AUDIT_KINDS, type AuditKind } from '#shared/schemas/a
 import type { AuditRow } from '#shared/types/audit'
 import type { AccountRow } from '#shared/types/auth'
 import { localDate } from '#shared/utils/dates'
-import { pluralUk } from '#shared/utils/plural'
 
 definePageMeta({ can: 'settings.manage' })
-useHead({ title: 'Журнал дій' })
+useHead({ title: () => t('admin.audit.title') })
 
 /**
  * Settings › Журнал дій: everything people (and agents, through keys) did, one day at a time,
@@ -20,49 +19,50 @@ const person = ref('')
 const query = computed(() => ({ date: date.value, ...(kind.value !== 'all' ? { kind: kind.value } : {}), ...(person.value ? { userId: person.value } : {}) }))
 const { data: rows, error } = await useFetch<AuditRow[]>('/api/audit', { query, default: () => [] })
 const { data: people } = await useFetch<AccountRow[]>('/api/accounts', { default: () => [], immediate: auth.can('accounts.manage') })
-const personOptions = computed(() => [{ value: '', label: 'Усі люди' }, ...people.value.map((p) => ({ value: p.id, label: p.name }))])
+const personOptions = computed(() => [{ value: '', label: t('admin.audit.allPeople') }, ...people.value.map((p) => ({ value: p.id, label: p.name }))])
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const time = (iso: string) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}` }
 
-const columns = defineColumns<AuditRow>([
-  { key: 'time', label: 'Час', width: '100px', value: (r) => time(r.at), class: 'tabular-nums' },
-  { key: 'who', label: 'Хто' },
-  { key: 'what', label: 'Що зроблено' },
-  { key: 'target', label: 'Запис' },
-])
+const columns = computed(() => defineColumns<AuditRow>([
+  { key: 'time', label: t('admin.audit.columns.time'), width: '100px', value: (r) => time(r.at), class: 'tabular-nums' },
+  { key: 'who', label: t('admin.audit.columns.who') },
+  { key: 'what', label: t('admin.audit.columns.what') },
+  { key: 'target', label: t('admin.audit.columns.target') },
+]))
+const kindOptions = computed(() => [{ value: 'all' as const, label: t('common.all') }, ...AUDIT_KINDS.map((k) => ({ value: k, label: t(AUDIT_KIND_LABEL[k]) }))])
 </script>
 
 <template>
-  <AppPage title="Журнал дій">
+  <AppPage :title="t('admin.audit.title')">
     <template #actions>
       <UiSegmented
         v-model="kind"
-        label="Які дії"
-        :options="[{ value: 'all', label: 'Усі' }, ...AUDIT_KINDS.map((k) => ({ value: k, label: AUDIT_KIND_LABEL[k] }))]"
+        :label="t('admin.audit.which')"
+        :options="kindOptions"
       />
     </template>
     <div class="flex flex-col gap-4">
-      <p class="max-w-[70ch] text-muted">Кожна дія в OpenWard записується з часом і тим, хто її зробив, навіть якщо через ключ доступу. Цей журнал не можна змінити.</p>
+      <p class="max-w-[70ch] text-muted">{{ t('admin.audit.intro') }}</p>
       <div class="flex flex-wrap items-center gap-3">
         <UiDayStepper v-model="date" />
-        <UiSelect v-if="auth.can('accounts.manage')" v-model="person" :options="personOptions" aria-label="Чиї дії" class="w-full sm:w-72" />
-        <span class="ml-auto text-[15px] text-muted">{{ rows.length }} {{ pluralUk(rows.length, ['дія', 'дії', 'дій']) }}</span>
+        <UiSelect v-if="auth.can('accounts.manage')" v-model="person" :options="personOptions" :aria-label="t('admin.audit.whose')" class="w-full sm:w-72" />
+        <span class="ml-auto text-[15px] text-muted">{{ t('admin.audit.count', { count: rows.length }) }}</span>
       </div>
-      <UiAlert v-if="error">Не вдалося завантажити журнал дій. Оновіть сторінку.</UiAlert>
+      <UiAlert v-if="error">{{ t('admin.audit.loadError') }}</UiAlert>
       <UiDataTable
         v-else
-        caption="Журнал дій"
+        :caption="t('admin.audit.title')"
         :columns="columns"
         :rows="rows"
         :row-key="(r) => String(r.id)"
         min-width="760px"
-        empty-text="За цей день дій немає"
+        :empty-text="t('admin.audit.empty')"
       >
         <template #cell-who="{ row }">
           <span class="flex min-w-0 flex-col">
             <span class="truncate font-medium" :title="row.who ?? ''">{{ row.who ? displayName(row.who) : '—' }}</span>
-            <span v-if="row.viaKey" class="truncate text-[13px] leading-[18px] text-muted" :title="`Через ключ доступу «${row.viaKey}»`">через ключ «{{ row.viaKey }}»</span>
+            <span v-if="row.viaKey" class="truncate text-[13px] leading-[18px] text-muted" :title="t('admin.audit.viaKeyTitle', { name: row.viaKey })">{{ t('admin.audit.viaKey', { name: row.viaKey }) }}</span>
           </span>
         </template>
         <template #cell-what="{ row }">

@@ -1,4 +1,6 @@
-/** Ukrainian plural form for a count: 1 ампулу, 2 ампули, 5 ампул. */
+import { t } from '../i18n'
+
+/** Ukrainian plural form for a count: 1 ампулу, 2 ампули, 5 ампул. Prefer `t` with a `plural` message. */
 export function pluralUk(count: number, forms: readonly [one: string, few: string, many: string]): string {
   const n = Math.abs(count) % 100
   const last = n % 10
@@ -8,21 +10,29 @@ export function pluralUk(count: number, forms: readonly [one: string, few: strin
   return forms[2]
 }
 
-/** Word forms for the units drugs are counted in, as written after "Списати N …". */
-const UNIT_FORMS: Record<string, readonly [string, string, string]> = {
-  'амп.': ['ампулу', 'ампули', 'ампул'],
-  'фл.': ['флакон', 'флакони', 'флаконів'],
-  'табл.': ['таблетку', 'таблетки', 'таблеток'],
-  'капс.': ['капсулу', 'капсули', 'капсул'],
-  'шпр.': ['шприц', 'шприци', 'шприців'],
-  'пак.': ['пакет', 'пакети', 'пакетів'],
+/** The units drugs are counted in, as stored (the Ukrainian abbreviation), and their messages. */
+const UNIT_KEYS = {
+  'амп.': 'ampoule',
+  'фл.': 'vial',
+  'табл.': 'tablet',
+  'капс.': 'capsule',
+  'шпр.': 'syringe',
+  'пак.': 'bag',
+} as const
+type UnitKey = (typeof UNIT_KEYS)[keyof typeof UNIT_KEYS]
+const unitKey = (unit: string): UnitKey | undefined => UNIT_KEYS[unit as keyof typeof UNIT_KEYS]
+
+/** Units a drug can be counted in (stored values). */
+export const UNITS = Object.keys(UNIT_KEYS)
+
+/** A stored unit in the reader's language: "амп." or "amp."; unknown units ("мл") stay as written. */
+export function unitText(unit: string): string {
+  const key = unitKey(unit)
+  return key ? t(`common.units.${key}.short`) : unit
 }
 
-/** Units a drug can be counted in. */
-export const UNITS = Object.keys(UNIT_FORMS)
-
-/** "2 ампули" for unit "амп."; units without known forms stay abbreviated: "2 мл". */
+/** "2 ампули" (or "2 ampoules") for unit "амп."; units without known forms stay abbreviated: "2 мл". */
 export function quantityText(count: number, unit: string): string {
-  const forms = UNIT_FORMS[unit]
-  return `${count} ${forms ? pluralUk(count, forms) : unit}`
+  const key = unitKey(unit)
+  return key ? t(`common.units.${key}.count`, { count }) : `${count} ${unit}`
 }

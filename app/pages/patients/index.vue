@@ -5,7 +5,7 @@ import { formatValue } from '#shared/fields/engine'
 import type { Column } from '~/utils/table'
 
 definePageMeta({ can: 'patients.view' })
-useHead({ title: 'Пацієнти' })
+useHead({ title: () => t('ward.patients.title') })
 
 const auth = useAuth()
 const route = useRoute()
@@ -31,18 +31,19 @@ const fieldColumns = computed<Column<PatientListRow>[]>(() => [
   ...fieldDefs.of('admission').filter((d) => d.showInList).map((d) => ({ key: `a.${d.key}`, label: d.label, value: (r: PatientListRow) => formatValue(d, r.stayFields), class: 'truncate' })),
 ])
 
-const all: Record<string, Column<PatientListRow>> = {
-  patient: { key: 'patient', label: 'Пацієнт', value: (r) => r.name, class: 'font-semibold whitespace-nowrap' },
-  history: { key: 'history', label: 'Історія', width: '96px', value: (r) => r.historyNo },
-  bed: { key: 'bed', label: 'Ліжко', width: '84px', value: (r) => r.bed?.code ?? '—' },
-  admitted: { key: 'admitted', label: 'Прийнято', width: '116px', value: (r) => (r.admittedAt ? formatDate(r.admittedAt) : '—') },
-  days: { key: 'days', label: 'Днів', width: '64px', align: 'right', value: (r) => days(r.admittedAt) },
-  discharged: { key: 'discharged', label: 'Завершено', width: '116px', value: (r) => (r.dischargedAt ? formatDate(r.dischargedAt) : '—') },
-  status: { key: 'status', label: 'Статус', width: '200px' },
-  dose: { key: 'dose', label: 'Остання списана доза', width: '230px' },
-}
+const all = (): Record<string, Column<PatientListRow>> => ({
+  patient: { key: 'patient', label: t('ward.patients.columns.patient'), value: (r) => r.name, class: 'font-semibold whitespace-nowrap' },
+  history: { key: 'history', label: t('ward.patients.columns.history'), width: '96px', value: (r) => r.historyNo },
+  bed: { key: 'bed', label: t('ward.patients.columns.bed'), width: '84px', value: (r) => r.bed?.code ?? '—' },
+  admitted: { key: 'admitted', label: t('ward.patients.columns.admitted'), width: '116px', value: (r) => (r.admittedAt ? formatDate(r.admittedAt) : '—') },
+  days: { key: 'days', label: t('ward.patients.columns.days'), width: '64px', align: 'right', value: (r) => days(r.admittedAt) },
+  discharged: { key: 'discharged', label: t('ward.patients.columns.discharged'), width: '116px', value: (r) => (r.dischargedAt ? formatDate(r.dischargedAt) : '—') },
+  status: { key: 'status', label: t('ward.patients.columns.status'), width: '200px' },
+  dose: { key: 'dose', label: t('ward.patients.columns.dose'), width: '230px' },
+})
 const columns = computed(() => {
-  const pick = (keys: string[]) => keys.map((k) => all[k]!)
+  const byKey = all()
+  const pick = (keys: string[]) => keys.map((k) => byKey[k]!)
   if (status.value === 'in') return [...pick(['patient', 'history', 'bed']), ...fieldColumns.value, ...pick(['admitted', 'days', 'status', 'dose'])]
   if (status.value === 'out') return [...pick(['patient', 'history']), ...fieldColumns.value, ...pick(['admitted', 'discharged', 'status'])]
   return [...pick(['patient', 'history', 'bed']), ...fieldColumns.value, ...pick(['admitted', 'status'])]
@@ -50,27 +51,27 @@ const columns = computed(() => {
 </script>
 
 <template>
-  <AppPage title="Пацієнти">
+  <AppPage :title="t('ward.patients.title')">
     <template #actions>
       <UiSegmented
         v-model="status"
-        label="Які пацієнти"
-        :options="[{ value: 'in', label: 'На лікуванні' }, { value: 'out', label: 'Виписані' }, { value: 'all', label: 'Усі' }]"
+        :label="t('ward.patients.which')"
+        :options="[{ value: 'in', label: t('ward.patients.filters.in') }, { value: 'out', label: t('ward.patients.filters.out') }, { value: 'all', label: t('ward.patients.filters.all') }]"
       />
-      <UiSearchInput v-model="search" label="Пошук пацієнта" placeholder="Прізвище або номер історії" class="w-full sm:w-72" />
-      <UiButton v-if="auth.can('patients.move')" variant="primary" class="h-12" @click="admitOpen = true">Прийняти пацієнта</UiButton>
+      <UiSearchInput v-model="search" :label="t('ward.beds.search')" :placeholder="t('ward.beds.searchPlaceholder')" class="w-full sm:w-72" />
+      <UiButton v-if="auth.can('patients.move')" variant="primary" class="h-12" @click="admitOpen = true">{{ t('ward.patients.admit') }}</UiButton>
     </template>
 
-    <UiAlert v-if="error">Не вдалося завантажити пацієнтів. Оновіть сторінку.</UiAlert>
+    <UiAlert v-if="error">{{ t('ward.patients.loadError') }}</UiAlert>
     <UiDataTable
       v-else
-      caption="Пацієнти"
+      :caption="t('ward.patients.title')"
       :columns="columns"
       :rows="filtered"
       :row-key="(r) => r.id"
       :row-to="(r) => `/patients/${r.id}`"
       :min-width="status === 'in' ? '1280px' : '960px'"
-      :empty-text="search ? 'Нікого не знайдено. Перевірте прізвище або номер історії.' : status === 'out' ? 'Виписаних пацієнтів ще немає' : 'На лікуванні нікого немає'"
+      :empty-text="t(search ? 'ward.patients.emptySearch' : status === 'out' ? 'ward.patients.emptyOut' : 'ward.patients.emptyIn')"
     >
       <template #cell-status="{ row }">
         <UiBadge v-if="row.status" :tone="row.status.tone">{{ row.status.label }}</UiBadge>

@@ -55,6 +55,10 @@ Only the tools a key's permissions allow are listed to it.
 | `add_staff` | settings.manage | змінює | Add nurses, head nurses and doctors (roles nurse, head_nurse, doctor) by name; logins are made from names unless given. They get no password: tell the user an administrator gives each one a temporary password in Settings › Облікові записи. Names already on staff are skipped, so it is safe to repeat. |
 | `get_security` | settings.manage | читає | Minutes before an idle station locks (0: never) and PIN length (4 or 6), and how many people still have a PIN of the other length. |
 | `set_security` | settings.manage | змінює | Set lockAfterMinutes (0–240, 0: never) and pinLength (4 or 6). A new length applies to new PINs; people are asked to choose a new one and keep the old meanwhile. |
+| `get_localization` | settings.manage | читає | The ward's default interface language (uk or en), used by everyone who has not chosen their own and on the sign-in page. |
+| `set_localization` | settings.manage | змінює | Set defaultLocale to uk or en. People who chose their own language keep it. |
+| `get_preferences` | будь-який ключ | читає | The language the key's person reads: their own choice (preference, null when they follow the ward), the ward's default, and the current one. Messages from tools are in the current language. |
+| `set_preferences` | будь-який ключ | змінює | Set locale to uk or en for the key's person, or null to follow the ward's default. |
 | `list_audit` | settings.manage | читає | One day (date YYYY-MM-DD) of the action log, newest first: who, what in words, which record, via which key. Filter by userId or kind (patients, stock, settings, people). Names patients, so the key needs patient data. |
 | `list_fields` | будь-який ключ | читає | The clinic’s custom fields (patient, admission, drug): types, options, rules, conditions, sections. |
 | `get_field_usage` | fields.manage | читає | How many records hold a value for a field, and which fields depend on it. |

@@ -1,15 +1,20 @@
+import { intlLocale } from '#shared/i18n'
 import type { ReportDefinition } from '#shared/schemas/reports'
 import type { Cell, CellKind } from '#shared/types/reports'
 import { formatDay, localDate } from '#shared/utils/dates'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
-/** A report cell as text: dates in Ukrainian order, decimals with a comma. */
+/**
+ * A report cell as text in the reader's way: 19.12.2026 and 0,9 in Ukrainian, 19/12/2026 and 0.9
+ * in English. Numbers are never grouped, as in the Excel file.
+ */
 export function formatCell(value: Cell, kind: CellKind): string {
   if (value === null || value === undefined || value === '') return '—'
-  if (kind === 'datetime' && typeof value === 'string') { const d = new Date(value); return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}` }
+  const sep = intlLocale() === 'en-GB' ? '/' : '.'
+  if (kind === 'datetime' && typeof value === 'string') { const d = new Date(value); return `${pad(d.getDate())}${sep}${pad(d.getMonth() + 1)}${sep}${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}` }
   if (kind === 'date' && typeof value === 'string') return formatDay(value)
-  if (typeof value === 'number') return String(value).replace('.', ',')
+  if (typeof value === 'number') return new Intl.NumberFormat(intlLocale(), { useGrouping: false, maximumFractionDigits: 10 }).format(value)
   return String(value)
 }
 

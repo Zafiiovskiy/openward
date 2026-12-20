@@ -1,4 +1,6 @@
 import { BED_H, BED_W, GRID, MIN_ROOM, WALL_GAP, footprint, type BedPlace, type BedsOf, type Edge, type FloorPlan, type LayoutWarning, type Opening, type PlanLayout, type RoomShape, type Rotation } from '../types/ward'
+import { t } from '../i18n'
+import { bedLabel } from './beds'
 import { edgeLength, overlaps } from './layout'
 
 /**
@@ -307,11 +309,11 @@ export function arrangeBeds(shape: Pick<RoomShape, 'w' | 'h'>, count: number, wa
   const depth = horizontal ? shape.h : shape.w
   const gap = clamp(Math.floor((length - count * BED_W) / (count + 1) / GRID) * GRID, WALL_GAP, 150)
   return Array.from({ length: count }, (_, i) => {
-    const t = lead + gap + i * (BED_W + gap)
-    if (wall === 'n') return { x: t, y: 100, rotation: 0 as Rotation }
-    if (wall === 's') return { x: t, y: snap(depth - 30 - BED_H), rotation: 180 as Rotation }
-    if (wall === 'w') return { x: 30, y: t, rotation: 270 as Rotation }
-    return { x: snap(depth - 30 - BED_H), y: t, rotation: 90 as Rotation }
+    const pos = lead + gap + i * (BED_W + gap)
+    if (wall === 'n') return { x: pos, y: 100, rotation: 0 as Rotation }
+    if (wall === 's') return { x: pos, y: snap(depth - 30 - BED_H), rotation: 180 as Rotation }
+    if (wall === 'w') return { x: 30, y: pos, rotation: 270 as Rotation }
+    return { x: snap(depth - 30 - BED_H), y: pos, rotation: 90 as Rotation }
   })
 }
 
@@ -459,25 +461,25 @@ export function layoutIssues(rooms: RoomForCheck[], floor: FloorPlan): { errors:
   const placed = rooms.filter((r): r is RoomForCheck & { shape: RoomShape } => !!r.shape)
   for (const room of placed) {
     const { shape } = room
-    if (shape.x + shape.w > floor.width || shape.y + shape.h > floor.height) errors.push({ field: `rooms.${room.id}`, code: 'outside_floor', message: `${room.name} виходить за межі поверху.` })
-    for (const o of shape.openings) if (o.offset + o.width > edgeLength(shape, o.edge)) errors.push({ field: `rooms.${room.id}`, code: 'opening_too_long', message: `${room.name}: ${o.kind === 'door' ? 'двері' : 'вікно'} довші за стіну.` })
+    if (shape.x + shape.w > floor.width || shape.y + shape.h > floor.height) errors.push({ field: `rooms.${room.id}`, code: 'outside_floor', message: t('plan.rules.outsideFloor', { room: room.name }) })
+    for (const o of shape.openings) if (o.offset + o.width > edgeLength(shape, o.edge)) errors.push({ field: `rooms.${room.id}`, code: 'opening_too_long', message: t(o.kind === 'door' ? 'plan.rules.doorTooLong' : 'plan.rules.windowTooLong', { room: room.name }) })
     const beds = room.beds.filter((b): b is typeof b & { place: BedPlace } => !!b.place)
     for (const b of beds) {
       const f = footprint(b.place)
-      if (f.x < 0 || f.y < 0 || f.x + f.w > shape.w || f.y + f.h > shape.h) errors.push({ field: `beds.${b.id}`, code: 'outside_room', message: `${room.name}, ліжко ${b.number} виходить за стіни.` })
+      if (f.x < 0 || f.y < 0 || f.x + f.w > shape.w || f.y + f.h > shape.h) errors.push({ field: `beds.${b.id}`, code: 'outside_room', message: t('plan.rules.bedOutsideRoom', { bed: bedLabel(room.name, b.number) }) })
     }
     for (let i = 0; i < beds.length; i++) for (let j = i + 1; j < beds.length; j++) {
-      if (overlaps(footprint(beds[i]!.place), footprint(beds[j]!.place))) errors.push({ field: `beds.${beds[j]!.id}`, code: 'beds_overlap', message: `${room.name}: ліжка ${beds[i]!.number} і ${beds[j]!.number} накладаються.` })
+      if (overlaps(footprint(beds[i]!.place), footprint(beds[j]!.place))) errors.push({ field: `beds.${beds[j]!.id}`, code: 'beds_overlap', message: t('plan.rules.bedsOverlap', { room: room.name, a: beds[i]!.number, b: beds[j]!.number }) })
     }
     const doors = shape.openings.filter((o) => o.kind === 'door')
-    if (!doors.length) warnings.push({ message: `${room.name} без дверей.` })
+    if (!doors.length) warnings.push({ message: t('plan.rules.noDoor', { room: room.name }) })
     for (const d of doors) {
       const inWay = beds.filter((b) => overlaps(footprint(b.place), doorSwing(shape, d)))
-      if (inWay.length) warnings.push({ message: `${room.name}: ліжко ${inWay.map((b) => b.number).join(', ')} стоїть у дверях.` })
+      if (inWay.length) warnings.push({ message: t('plan.rules.bedInDoorway', { room: room.name, beds: inWay.map((b) => b.number).join(', '), count: inWay.length }) })
     }
   }
   for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
-    if (overlaps(placed[i]!.shape, placed[j]!.shape)) errors.push({ field: `rooms.${placed[j]!.id}`, code: 'rooms_overlap', message: `${placed[i]!.name} і ${placed[j]!.name} накладаються.` })
+    if (overlaps(placed[i]!.shape, placed[j]!.shape)) errors.push({ field: `rooms.${placed[j]!.id}`, code: 'rooms_overlap', message: t('plan.rules.roomsOverlap', { a: placed[i]!.name, b: placed[j]!.name }) })
   }
   return { errors, warnings }
 }

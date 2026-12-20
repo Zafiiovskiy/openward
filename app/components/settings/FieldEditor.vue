@@ -44,9 +44,9 @@ function toBody(v: Values) {
 const PATHS: Record<string, string> = { options: 'optionsText', 'rules.min': 'min', 'rules.max': 'max', compute: 'computeFrom', requiredWhen: 'requiredWhen', visibleWhen: 'visibleWhen' }
 const schema = z.object({}).passthrough().superRefine((raw, ctx) => {
   const v = raw as unknown as Values
-  if ((v.type === 'select' || v.type === 'multiselect') && !v.optionsText.trim()) ctx.addIssue({ code: 'custom', path: ['optionsText'], message: 'Додайте хоча б один варіант' })
-  if (v.requiredMode === 'when' && !v.requiredWhen) ctx.addIssue({ code: 'custom', path: ['requiredWhen'], message: 'Оберіть умову' })
-  if (v.visibleMode === 'when' && !v.visibleWhen) ctx.addIssue({ code: 'custom', path: ['visibleWhen'], message: 'Оберіть умову' })
+  if ((v.type === 'select' || v.type === 'multiselect') && !v.optionsText.trim()) ctx.addIssue({ code: 'custom', path: ['optionsText'], message: t('fields.validation.optionRequired') })
+  if (v.requiredMode === 'when' && !v.requiredWhen) ctx.addIssue({ code: 'custom', path: ['requiredWhen'], message: t('fields.validation.conditionRequired') })
+  if (v.visibleMode === 'when' && !v.visibleWhen) ctx.addIssue({ code: 'custom', path: ['visibleWhen'], message: t('fields.validation.conditionRequired') })
   const result = createFieldInput.safeParse(toBody(v))
   if (!result.success) for (const i of result.error.issues) ctx.addIssue({ code: 'custom', path: [PATHS[i.path.join('.')] ?? String(i.path[0])], message: i.message })
 })
@@ -76,7 +76,7 @@ watch(open, (isOpen) => {
         notFuture: Boolean(field.rules.notFuture), computeFn: field.compute?.fn ?? 'age_years', computeFrom: [...(field.compute?.from ?? []), '', ''].slice(0, 2),
         showInList: field.showInList, askOnAdmit: field.askOnAdmit, personal: field.personal, roles: [...(field.rules.roles ?? [])],
       }
-    : { section: siblings.find((s) => !s.archived)?.section ?? (object === 'admission' ? 'Перебування' : 'Основні дані') })
+    : { section: siblings.find((s) => !s.archived)?.section ?? t(object === 'admission' ? 'fields.templates.sections.stay' : 'fields.templates.sections.main') })
   errors.value = {}
   formError.value = ''
 })
@@ -84,15 +84,17 @@ watch(() => v.label, (label) => { if (!keyTouched) v.key = keyFromLabel(label) }
 
 const others = computed(() => siblings.filter((s) => !s.archived && s.id !== field?.id && s.type !== 'computed'))
 const sectionsList = computed(() => [...new Set(siblings.map((s) => s.section))])
-const typeOptions = FIELD_TYPES.map((t) => ({ value: t, label: FIELD_TYPE_LABEL[t] }))
-const modeOptions = (always: string) => [{ value: 'no', label: 'Ні' }, { value: 'always', label: always }, { value: 'when', label: 'За умови' }]
+const typeOptions = computed(() => FIELD_TYPES.map((type) => ({ value: type, label: t(FIELD_TYPE_LABEL[type]) })))
+const computeOptions = computed(() => COMPUTE_FNS.map((fn) => ({ value: fn, label: t(COMPUTE_LABEL[fn]) })))
+const requiredModes = computed(() => [{ value: 'no', label: t('common.no') }, { value: 'always', label: t('fields.editor.always') }, { value: 'when', label: t('fields.editor.onCondition') }])
+const visibleModes = computed(() => [{ value: 'always', label: t('fields.editor.always') }, { value: 'when', label: t('fields.editor.onCondition') }])
 const bool = (key: 'integer' | 'notFuture' | 'showInList' | 'askOnAdmit' | 'personal') => computed({ get: () => v[key], set: (x: boolean) => { v[key] = x } })
 const toggleRole = (role: Role, on: boolean) => { v.roles = on ? [...new Set([...v.roles, role])] : v.roles.filter((r) => r !== role) }
 const flags = { integer: bool('integer'), notFuture: bool('notFuture'), showInList: bool('showInList'), askOnAdmit: bool('askOnAdmit'), personal: bool('personal') }
 const cond = (key: 'requiredWhen' | 'visibleWhen') => computed({ get: () => v[key], set: (c: Condition | null) => { v[key] = c } })
 const requiredWhen = cond('requiredWhen')
 const visibleWhen = cond('visibleWhen')
-const fromOptions = computed(() => [{ value: '', label: 'Оберіть поле' }, ...others.value
+const fromOptions = computed(() => [{ value: '', label: t('fields.editor.chooseField') }, ...others.value
   .filter((s) => (v.computeFn === 'bsa_m2' ? s.type === 'number' : s.type === 'date')).map((s) => ({ value: s.key, label: s.label }))])
 const fromModel = (i: number) => computed({ get: () => v.computeFrom[i] ?? '', set: (x: string) => { v.computeFrom = v.computeFrom.map((y, j) => (j === i ? x : y)) } })
 const from0 = fromModel(0)
@@ -103,79 +105,79 @@ const listId = useId()
 <template>
   <UiFormDialog
     v-model:open="open"
-    :title="field ? `Поле: ${field.label}` : 'Нове поле'"
-    :description="FIELD_OBJECT_LABEL[object]"
+    :title="field ? t('fields.editor.titleEdit', { label: field.label }) : t('fields.editor.titleNew')"
+    :description="t(FIELD_OBJECT_LABEL[object])"
     size="lg"
-    :submit-label="field ? 'Зберегти' : 'Додати поле'"
+    :submit-label="field ? t('common.save') : t('fields.page.add')"
     :pending="pending"
     :error="formError"
     @submit="submit"
   >
     <div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
-      <UiField v-slot="f" label="Назва" :error="errors['label']">
+      <UiField v-slot="f" :label="t('common.name')" :error="errors['label']">
         <UiInput :id="f.id" v-model="v.label" :invalid="f.invalid" :aria-describedby="f.describedBy" />
       </UiField>
-      <UiField v-slot="f" label="Ключ" :error="errors['key']" :help="field ? 'Ключ не змінюється.' : 'Для API та звітів. Після створення не змінюється.'">
+      <UiField v-slot="f" :label="t('fields.editor.key')" :error="errors['key']" :help="t(field ? 'fields.editor.keyFixed' : 'fields.editor.keyNew')">
         <UiInput :id="f.id" v-model="v.key" :readonly="Boolean(field)" autocapitalize="none" :invalid="f.invalid" :aria-describedby="f.describedBy" @input="keyTouched = true" />
       </UiField>
-      <UiField v-slot="f" label="Тип" :error="errors['type']" :help="field ? 'Тип не змінюється. Щоб змінити, створіть нове поле й архівуйте це.' : undefined">
+      <UiField v-slot="f" :label="t('common.type')" :error="errors['type']" :help="field ? t('fields.editor.typeFixed') : undefined">
         <UiSelect :id="f.id" v-model="v.type" :options="typeOptions" :disabled="Boolean(field)" :aria-describedby="f.describedBy" />
       </UiField>
-      <UiField v-slot="f" label="Розділ" :error="errors['section']" help="Блок на сторінці пацієнта, наприклад «Лікування»">
+      <UiField v-slot="f" :label="t('fields.editor.section')" :error="errors['section']" :help="t('fields.editor.sectionHelp')">
         <UiInput :id="f.id" v-model="v.section" :list="listId" :invalid="f.invalid" :aria-describedby="f.describedBy" />
         <datalist :id="listId"><option v-for="s in sectionsList" :key="s" :value="s" /></datalist>
       </UiField>
     </div>
 
-    <UiField v-if="v.type === 'select' || v.type === 'multiselect'" v-slot="f" label="Варіанти" :error="errors['optionsText']" help="Кожен з нового рядка. Прибраний варіант архівується, а збережені значення залишаються.">
+    <UiField v-if="v.type === 'select' || v.type === 'multiselect'" v-slot="f" :label="t('fields.editor.options')" :error="errors['optionsText']" :help="t('fields.editor.optionsHelp')">
       <UiTextarea :id="f.id" v-model="v.optionsText" :rows="5" :invalid="f.invalid" :aria-describedby="f.describedBy" />
     </UiField>
 
     <fieldset v-if="v.type === 'staff'" class="flex min-w-0 flex-col gap-1">
-      <legend class="mb-1 text-sm font-semibold">Кого пропонувати</legend>
-      <UiCheckbox v-for="r in ROLES" :key="r" :model-value="v.roles.includes(r)" :label="ROLE_LABEL[r]" @update:model-value="(on: boolean) => toggleRole(r, on)" />
-      <p class="text-[13px] leading-[18px] text-muted">Нікого не позначено — пропонуються всі. Хто пішов або змінив роль, лишається у збережених записах.</p>
+      <legend class="mb-1 text-sm font-semibold">{{ t('fields.editor.whoToOffer') }}</legend>
+      <UiCheckbox v-for="r in ROLES" :key="r" :model-value="v.roles.includes(r)" :label="t(ROLE_LABEL[r])" @update:model-value="(on: boolean) => toggleRole(r, on)" />
+      <p class="text-[13px] leading-[18px] text-muted">{{ t('fields.editor.whoToOfferHelp') }}</p>
     </fieldset>
 
     <div v-if="v.type === 'number'" class="grid gap-x-4 gap-y-5 sm:grid-cols-3">
-      <UiField v-slot="f" label="Одиниця" optional :error="errors['unit']"><UiInput :id="f.id" v-model="v.unit" placeholder="кг" :aria-describedby="f.describedBy" /></UiField>
-      <UiField v-slot="f" label="Не менше" optional :error="errors['min']"><UiInput :id="f.id" v-model="v.min" inputmode="decimal" :invalid="f.invalid" :aria-describedby="f.describedBy" /></UiField>
-      <UiField v-slot="f" label="Не більше" optional :error="errors['max']"><UiInput :id="f.id" v-model="v.max" inputmode="decimal" :invalid="f.invalid" :aria-describedby="f.describedBy" /></UiField>
-      <UiCheckbox v-model="flags.integer.value" label="Тільки цілі числа" class="sm:col-span-3" />
+      <UiField v-slot="f" :label="t('fields.editor.unit')" optional :error="errors['unit']"><UiInput :id="f.id" v-model="v.unit" :placeholder="t('fields.editor.unitPlaceholder')" :aria-describedby="f.describedBy" /></UiField>
+      <UiField v-slot="f" :label="t('fields.editor.min')" optional :error="errors['min']"><UiInput :id="f.id" v-model="v.min" inputmode="decimal" :invalid="f.invalid" :aria-describedby="f.describedBy" /></UiField>
+      <UiField v-slot="f" :label="t('fields.editor.max')" optional :error="errors['max']"><UiInput :id="f.id" v-model="v.max" inputmode="decimal" :invalid="f.invalid" :aria-describedby="f.describedBy" /></UiField>
+      <UiCheckbox v-model="flags.integer.value" :label="t('fields.editor.integer')" class="sm:col-span-3" />
     </div>
-    <UiCheckbox v-if="v.type === 'date'" v-model="flags.notFuture.value" label="Не пізніше сьогодні" />
+    <UiCheckbox v-if="v.type === 'date'" v-model="flags.notFuture.value" :label="t('fields.editor.notFuture')" />
 
     <div v-if="v.type === 'computed'" class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
-      <UiField v-slot="f" label="Як обчислювати" class="sm:col-span-2">
-        <UiSelect :id="f.id" v-model="v.computeFn" :options="COMPUTE_FNS.map((fn) => ({ value: fn, label: COMPUTE_LABEL[fn] }))" :aria-describedby="f.describedBy" />
+      <UiField v-slot="f" :label="t('fields.editor.computeHow')" class="sm:col-span-2">
+        <UiSelect :id="f.id" v-model="v.computeFn" :options="computeOptions" :aria-describedby="f.describedBy" />
       </UiField>
-      <UiField v-slot="f" :label="v.computeFn === 'bsa_m2' ? 'Вага, кг' : 'Дата'" :error="errors['computeFrom']">
+      <UiField v-slot="f" :label="t(v.computeFn === 'bsa_m2' ? 'fields.editor.weightKg' : 'common.date')" :error="errors['computeFrom']">
         <UiSelect :id="f.id" v-model="from0" :options="fromOptions" :aria-describedby="f.describedBy" />
       </UiField>
-      <UiField v-if="v.computeFn === 'bsa_m2'" v-slot="f" label="Зріст, см">
+      <UiField v-if="v.computeFn === 'bsa_m2'" v-slot="f" :label="t('fields.editor.heightCm')">
         <UiSelect :id="f.id" v-model="from1" :options="fromOptions" :aria-describedby="f.describedBy" />
       </UiField>
     </div>
 
-    <UiField v-slot="f" label="Підказка" optional :error="errors['help']">
+    <UiField v-slot="f" :label="t('fields.editor.help')" optional :error="errors['help']">
       <UiInput :id="f.id" v-model="v.help" :aria-describedby="f.describedBy" />
     </UiField>
 
     <template v-if="v.type !== 'computed'">
-      <UiField v-slot="f" label="Обов’язкове" :error="errors['requiredWhen']">
-        <UiSegmented :id="f.id" v-model="v.requiredMode" label="Обов’язкове" :options="modeOptions('Завжди')" />
+      <UiField v-slot="f" :label="t('common.required')" :error="errors['requiredWhen']">
+        <UiSegmented :id="f.id" v-model="v.requiredMode" :label="t('common.required')" :options="requiredModes" />
       </UiField>
-      <SettingsConditionEditor v-if="v.requiredMode === 'when'" v-model="requiredWhen" :defs="others" label="Обов’язкове, коли" />
+      <SettingsConditionEditor v-if="v.requiredMode === 'when'" v-model="requiredWhen" :defs="others" :label="t('fields.editor.requiredWhen')" />
     </template>
-    <UiField v-slot="f" label="Показувати" :error="errors['visibleWhen']">
-      <UiSegmented :id="f.id" v-model="v.visibleMode" label="Показувати" :options="[{ value: 'always', label: 'Завжди' }, { value: 'when', label: 'За умови' }]" />
+    <UiField v-slot="f" :label="t('fields.editor.visible')" :error="errors['visibleWhen']">
+      <UiSegmented :id="f.id" v-model="v.visibleMode" :label="t('fields.editor.visible')" :options="visibleModes" />
     </UiField>
-    <SettingsConditionEditor v-if="v.visibleMode === 'when'" v-model="visibleWhen" :defs="others" label="Показувати, коли" />
+    <SettingsConditionEditor v-if="v.visibleMode === 'when'" v-model="visibleWhen" :defs="others" :label="t('fields.editor.visibleWhen')" />
 
     <div class="flex flex-col border-t border-line pt-3">
-      <UiCheckbox v-if="object !== 'drug'" v-model="flags.askOnAdmit.value" label="Питати під час прийняття" help="Обов’язкові поля питаються завжди." />
-      <UiCheckbox v-model="flags.showInList.value" :label="object === 'drug' ? 'Показувати під назвою препарату' : 'Показувати в списку пацієнтів'" />
-      <UiCheckbox v-if="object !== 'drug'" v-model="flags.personal.value" label="Особисті дані" help="Не передаються ключам для ШІ-інструментів і не пишуться в журнали подій." />
+      <UiCheckbox v-if="object !== 'drug'" v-model="flags.askOnAdmit.value" :label="t('fields.editor.askOnAdmit')" :help="t('fields.editor.askOnAdmitHelp')" />
+      <UiCheckbox v-model="flags.showInList.value" :label="t(object === 'drug' ? 'fields.editor.showUnderDrug' : 'fields.editor.showInList')" />
+      <UiCheckbox v-if="object !== 'drug'" v-model="flags.personal.value" :label="t('fields.editor.personal')" :help="t('fields.editor.personalHelp')" />
     </div>
   </UiFormDialog>
 </template>

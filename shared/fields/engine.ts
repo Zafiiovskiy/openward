@@ -1,7 +1,7 @@
 import { ageYears, formatDay, localDate } from '../utils/dates'
-import { pluralUk } from '../utils/plural'
+import { currentLocale, t } from '../i18n'
 import type { Condition, ConditionLeaf, ConditionOp, FieldDef, FieldError, FieldValue, FieldValues } from './types'
-import { CONDITION_OPS } from './types'
+import { CONDITION_OPS, isChoice } from './types'
 
 /**
  * The one engine for custom fields, used by the browser (forms, pages) and the server
@@ -36,26 +36,27 @@ export function evaluate(cond: Condition, values: FieldValues): boolean {
   }
 }
 
-const OP_WORDS: Record<ConditionOp, string> = {
-  eq: '=', neq: '≠', in: '—', notIn: 'не', gt: '>', gte: '≥', lt: '<', lte: '≤', empty: 'не заповнено', notEmpty: 'заповнено',
-}
+/** Comparisons read the same in every language. */
+const OP_SIGN: Partial<Record<ConditionOp, string>> = { neq: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤' }
+const joined = (words: string[], key: 'fields.conditions.and' | 'fields.conditions.or' | 'fields.conditions.andNot') => words.join(` ${t(key)} `)
 
 /** "Діагноз: ГЛЛ або ГМЛ", in the words of the fields' own labels and options. */
 export function describeCondition(cond: Condition, defs: FieldDef[]): string {
-  if ('all' in cond) return cond.all.map((c) => describeCondition(c, defs)).join(' і ')
-  if ('any' in cond) return cond.any.map((c) => describeCondition(c, defs)).join(' або ')
-  if ('not' in cond) return `не (${describeCondition(cond.not, defs)})`
+  if ('all' in cond) return joined(cond.all.map((c) => describeCondition(c, defs)), 'fields.conditions.and')
+  if ('any' in cond) return joined(cond.any.map((c) => describeCondition(c, defs)), 'fields.conditions.or')
+  if ('not' in cond) return t('fields.conditions.not', { condition: describeCondition(cond.not, defs) })
   const def = defs.find((d) => d.key === cond.field)
   const label = def?.label ?? cond.field
   const op = leafOp(cond)
   if (!op) return label
-  const word = (x: unknown) => (def?.options.find((o) => o.value === x)?.label ?? (typeof x === 'boolean' ? (x ? 'так' : 'ні') : String(x)))
+  const word = (x: unknown) => (def?.options.find((o) => o.value === x)?.label ?? (typeof x === 'boolean' ? t(x ? 'fields.values.yes' : 'fields.values.no') : String(x)))
   const target = cond[op]
-  if (op === 'empty' || op === 'notEmpty') return `${label} ${OP_WORDS[op]}`
-  if (op === 'in') return `${label}: ${(target as unknown[]).map(word).join(' або ')}`
-  if (op === 'notIn') return `${label}: не ${(target as unknown[]).map(word).join(' і не ')}`
-  if (op === 'eq') return `${label}: ${word(target)}`
-  return `${label} ${OP_WORDS[op]} ${word(target)}`
+  if (op === 'empty') return t('fields.conditions.notFilled', { label })
+  if (op === 'notEmpty') return t('fields.conditions.filled', { label })
+  if (op === 'in') return t('fields.conditions.is', { label, value: joined((target as unknown[]).map(word), 'fields.conditions.or') })
+  if (op === 'notIn') return t('fields.conditions.isNot', { label, values: joined((target as unknown[]).map(word), 'fields.conditions.andNot') })
+  if (op === 'eq') return t('fields.conditions.is', { label, value: word(target) })
+  return t('fields.conditions.compare', { label, op: OP_SIGN[op] ?? op, value: word(target) })
 }
 
 export const isVisible = (def: FieldDef, values: FieldValues) => !def.visibleWhen || evaluate(def.visibleWhen, values)
@@ -73,21 +74,23 @@ export function computeValue(def: FieldDef, values: FieldValues, today = localDa
   }
 }
 
-const decimal = (n: number) => String(n).replace('.', ',')
+/** A number as the reader writes it: 27,4 in Ukrainian, 27.4 in English. */
+export const decimal = (n: number) => (currentLocale() === 'en' ? String(n) : String(n).replace('.', ','))
+const withUnit = (n: number, unit?: string) => `${decimal(n)}${unit ? ` ${unit}` : ''}`
 
 /** A value as a person reads it: "15 років", "27,4 кг", "ГЛЛ", "так". */
 export function formatValue(def: FieldDef, values: FieldValues, today = localDate()): string {
   const v = def.type === 'computed' ? computeValue(def, values, today) : values[def.key] ?? null
   if (isEmpty(v)) return '—'
   if (def.type === 'computed' && typeof v === 'number') {
-    if (def.compute?.fn === 'age_years') return `${v} ${pluralUk(v, ['рік', 'роки', 'років'])}`
-    if (def.compute?.fn === 'days_since') return `${v} ${pluralUk(v, ['день', 'дні', 'днів'])}`
-    return `${decimal(v)} м²`
+    if (def.compute?.fn === 'age_years') return t('fields.values.years', { count: v })
+    if (def.compute?.fn === 'days_since') return t('fields.values.days', { count: v })
+    return t('fields.values.squareMetres', { value: decimal(v) })
   }
   switch (def.type) {
-    case 'boolean': return v ? 'так' : 'ні'
+    case 'boolean': return t(v ? 'fields.values.yes' : 'fields.values.no')
     case 'date': return formatDay(String(v))
-    case 'number': return `${decimal(Number(v))}${def.rules.unit ? ` ${def.rules.unit}` : ''}`
+    case 'number': return withUnit(Number(v), def.rules.unit)
     case 'select': case 'staff': return def.options.find((o) => o.value === v)?.label ?? String(v)
     case 'multiselect': return (v as string[]).map((x) => def.options.find((o) => o.value === x)?.label ?? x).join(', ')
     default: return String(v)
@@ -100,15 +103,15 @@ function normalize(def: FieldDef, raw: unknown): { value: FieldValue; bad?: stri
   if (raw === undefined || raw === null || raw === '') return { value: null }
   if (Array.isArray(raw) && raw.length === 0) return { value: def.type === 'multiselect' ? [] : null }
   switch (def.type) {
-    case 'text': case 'longtext': return typeof raw === 'string' ? { value: raw.trim() || null } : { value: null, bad: 'Має бути текст' }
+    case 'text': case 'longtext': return typeof raw === 'string' ? { value: raw.trim() || null } : { value: null, bad: t('fields.validation.text') }
     case 'number': {
       const n = typeof raw === 'number' ? raw : Number(String(raw).replace(',', '.').trim())
-      return Number.isFinite(n) ? { value: n } : { value: null, bad: 'Має бути число' }
+      return Number.isFinite(n) ? { value: n } : { value: null, bad: t('fields.validation.number') }
     }
-    case 'boolean': return typeof raw === 'boolean' ? { value: raw } : { value: false, bad: 'Має бути так або ні' }
-    case 'date': return typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw) && !Number.isNaN(Date.parse(raw)) ? { value: raw } : { value: null, bad: 'Вкажіть дату' }
-    case 'select': case 'staff': return typeof raw === 'string' ? { value: raw } : { value: null, bad: 'Оберіть зі списку' }
-    case 'multiselect': return Array.isArray(raw) && raw.every((x) => typeof x === 'string') ? { value: [...new Set(raw as string[])] } : { value: [], bad: 'Оберіть зі списку' }
+    case 'boolean': return typeof raw === 'boolean' ? { value: raw } : { value: false, bad: t('fields.validation.boolean') }
+    case 'date': return typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw) && !Number.isNaN(Date.parse(raw)) ? { value: raw } : { value: null, bad: t('fields.validation.date') }
+    case 'select': case 'staff': return typeof raw === 'string' ? { value: raw } : { value: null, bad: t('fields.validation.option') }
+    case 'multiselect': return Array.isArray(raw) && raw.every((x) => typeof x === 'string') ? { value: [...new Set(raw as string[])] } : { value: [], bad: t('fields.validation.option') }
     case 'computed': return { value: null }
   }
 }
@@ -149,24 +152,24 @@ export function validateFields(defs: FieldDef[], input: Record<string, unknown>,
     const v = values[def.key] ?? null
     if (isRequired(def, values) && isEmpty(v)) {
       const because = !def.required && def.requiredWhen ? describeCondition(def.requiredWhen, defs) : undefined
-      report({ field, code: because ? 'required_when' : 'required', message: def.type === 'select' || def.type === 'multiselect' || def.type === 'staff' ? `Оберіть: ${def.label.toLowerCase()}` : `Вкажіть: ${def.label.toLowerCase()}`, because })
+      report({ field, code: because ? 'required_when' : 'required', message: t(isChoice(def.type) ? 'fields.validation.choose' : 'fields.validation.enter', { label: def.label.toLowerCase() }), because })
       continue
     }
     if (isEmpty(v)) continue
     const r = def.rules
     if (typeof v === 'number') {
-      if (r.integer && !Number.isInteger(v)) report({ field, code: 'integer', message: 'Має бути ціле число' })
-      else if (r.min !== undefined && v < r.min) report({ field, code: 'min', message: `Не менше ${decimal(r.min)}${r.unit ? ` ${r.unit}` : ''}` })
-      else if (r.max !== undefined && v > r.max) report({ field, code: 'max', message: `Не більше ${decimal(r.max)}${r.unit ? ` ${r.unit}` : ''}` })
+      if (r.integer && !Number.isInteger(v)) report({ field, code: 'integer', message: t('fields.validation.integer') })
+      else if (r.min !== undefined && v < r.min) report({ field, code: 'min', message: t('fields.validation.min', { value: withUnit(r.min, r.unit) }) })
+      else if (r.max !== undefined && v > r.max) report({ field, code: 'max', message: t('fields.validation.max', { value: withUnit(r.max, r.unit) }) })
     }
     if (typeof v === 'string' && (def.type === 'text' || def.type === 'longtext')) {
       const max = r.maxLength ?? (def.type === 'text' ? 200 : 4000)
-      if (v.length > max) report({ field, code: 'max_length', message: `Не довше ${max} символів` })
+      if (v.length > max) report({ field, code: 'max_length', message: t('fields.validation.maxLength', { count: max }) })
     }
-    if (def.type === 'date' && typeof v === 'string' && r.notFuture && v > today) report({ field, code: 'future', message: 'Дата не може бути в майбутньому' })
+    if (def.type === 'date' && typeof v === 'string' && r.notFuture && v > today) report({ field, code: 'future', message: t('fields.validation.future') })
     const allowed = (x: string) => def.options.some((o) => o.value === x && (!o.archived || [opts.previous?.[def.key]].flat().includes(x)))
-    if ((def.type === 'select' || def.type === 'staff') && typeof v === 'string' && !allowed(v)) report({ field, code: 'option', message: 'Оберіть зі списку' })
-    if (def.type === 'multiselect' && Array.isArray(v) && !v.every(allowed)) report({ field, code: 'option', message: 'Оберіть зі списку' })
+    if ((def.type === 'select' || def.type === 'staff') && typeof v === 'string' && !allowed(v)) report({ field, code: 'option', message: t('fields.validation.option') })
+    if (def.type === 'multiselect' && Array.isArray(v) && !v.every(allowed)) report({ field, code: 'option', message: t('fields.validation.option') })
   }
   return { values, errors }
 }

@@ -1,14 +1,17 @@
+import { currentLocale } from '../i18n'
+
 /** Local calendar date as YYYY-MM-DD (never toISOString, which is UTC). */
 export function localDate(date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
-/** "14.03.2017" from "2017-03-14"; a dash for nothing. */
+/** "14.03.2017" from "2017-03-14" ("14/03/2017" in English); a dash for nothing. */
 export function formatDay(day: string | null | undefined): string {
   if (!day) return '—'
   const [y, m, d] = day.split('-')
-  return `${d}.${m}.${y}`
+  const sep = currentLocale() === 'en' ? '/' : '.'
+  return `${d}${sep}${m}${sep}${y}`
 }
 
 /** Whole years between a birth date and today. */

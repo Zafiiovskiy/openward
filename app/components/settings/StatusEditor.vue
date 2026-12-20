@@ -37,6 +37,8 @@ watch(() => v.label, (label) => { if (!keyTouched) v.key = keyFromLabel(label) }
 
 const flag = (key: 'endsStay' | 'initial') => computed({ get: () => v[key], set: (x: boolean) => { v[key] = x } })
 const endsStay = flag('endsStay')
+const toneOptions = computed(() => STATUS_TONES.map((tone) => ({ value: tone, label: t(STATUS_TONE_LABEL[tone]) })))
+const lookOptions = computed(() => BED_LOOKS.map((look) => ({ value: look, label: t(BED_LOOK_LABEL[look]) })))
 const initial = flag('initial')
 const others = computed(() => all.filter((s) => !s.archived && s.key !== v.key).map((s) => ({
   ...s,
@@ -47,33 +49,33 @@ const others = computed(() => all.filter((s) => !s.archived && s.key !== v.key).
 <template>
   <UiFormDialog
     v-model:open="open"
-    :title="status ? `Статус: ${status.label}` : 'Новий статус'"
+    :title="status ? t('fields.statuses.editor.titleEdit', { label: status.label }) : t('fields.statuses.editor.titleNew')"
     size="md"
-    :submit-label="status ? 'Зберегти' : 'Додати статус'"
+    :submit-label="status ? t('common.save') : t('fields.statuses.add')"
     :pending="pending"
     :error="formError"
     @submit="submit"
   >
     <div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
-      <UiField v-slot="f" label="Назва" :error="errors['label']">
+      <UiField v-slot="f" :label="t('common.name')" :error="errors['label']">
         <UiInput :id="f.id" v-model="v.label" :invalid="f.invalid" :aria-describedby="f.describedBy" />
       </UiField>
-      <UiField v-slot="f" label="Ключ" :error="errors['key']" help="Після створення не змінюється.">
+      <UiField v-slot="f" :label="t('fields.editor.key')" :error="errors['key']" :help="t('fields.statuses.editor.keyHelp')">
         <UiInput :id="f.id" v-model="v.key" :readonly="Boolean(status)" :invalid="f.invalid" :aria-describedby="f.describedBy" @input="keyTouched = true" />
       </UiField>
-      <UiField v-slot="f" label="Колір слів" :error="errors['tone']">
-        <UiSelect :id="f.id" v-model="v.tone" :options="STATUS_TONES.map((t) => ({ value: t, label: STATUS_TONE_LABEL[t] }))" :aria-describedby="f.describedBy" />
+      <UiField v-slot="f" :label="t('fields.statuses.editor.tone')" :error="errors['tone']">
+        <UiSelect :id="f.id" v-model="v.tone" :options="toneOptions" :aria-describedby="f.describedBy" />
       </UiField>
-      <UiField v-if="!v.endsStay" v-slot="f" label="Ліжко на дошці" :error="errors['look']">
-        <UiSelect :id="f.id" v-model="v.look" :options="BED_LOOKS.map((l) => ({ value: l, label: BED_LOOK_LABEL[l] }))" :aria-describedby="f.describedBy" />
+      <UiField v-if="!v.endsStay" v-slot="f" :label="t('fields.statuses.columns.look')" :error="errors['look']">
+        <UiSelect :id="f.id" v-model="v.look" :options="lookOptions" :aria-describedby="f.describedBy" />
       </UiField>
     </div>
     <div class="flex flex-col">
-      <UiCheckbox v-model="endsStay" label="Завершує перебування" help="Як «Виписано»: ліжко звільняється, пацієнт переходить у виписані." />
-      <UiCheckbox v-if="!v.endsStay" v-model="initial" label="Початковий статус" help="З нього починається кожне нове перебування. Такий статус один." />
+      <UiCheckbox v-model="endsStay" :label="t('fields.statuses.editor.endsStayLabel')" :help="t('fields.statuses.editor.endsStayHelp')" />
+      <UiCheckbox v-if="!v.endsStay" v-model="initial" :label="t('fields.statuses.editor.initialLabel')" :help="t('fields.statuses.editor.initialHelp')" />
     </div>
     <fieldset v-if="!v.endsStay" class="flex flex-col gap-0.5">
-      <legend class="mb-1 text-sm leading-[18px] font-medium">Далі можна перейти до</legend>
+      <legend class="mb-1 text-sm leading-[18px] font-medium">{{ t('fields.statuses.editor.next') }}</legend>
       <UiCheckbox v-for="s in others" :key="s.key" v-model="s.model.value" :label="s.label" />
       <p v-if="errors['next']" class="text-sm leading-5 font-medium text-danger">{{ errors['next'] }}</p>
     </fieldset>

@@ -2,7 +2,7 @@
 import { loginInput } from '#shared/schemas/auth'
 
 definePageMeta({ layout: 'bare', public: true })
-useHead({ title: 'Вхід' })
+useHead({ title: () => t('app.login.title') })
 
 const route = useRoute()
 const auth = useAuth()
@@ -16,15 +16,15 @@ const { values, errors, formError, pending, submit } = useForm(loginInput, { log
 
 <template>
   <form class="flex flex-col gap-5" novalidate @submit.prevent="submit">
-    <h1 class="text-[26px] leading-8 font-semibold">Вхід</h1>
+    <h1 class="text-[26px] leading-8 font-semibold">{{ t('app.login.title') }}</h1>
     <UiAlert v-if="formError">{{ formError }}</UiAlert>
-    <UiField v-slot="field" label="Логін" :error="errors['login']">
+    <UiField v-slot="field" :label="t('app.account.login')" :error="errors['login']">
       <UiInput :id="field.id" v-model="values.login" autocomplete="username" autocapitalize="none" :invalid="field.invalid" :aria-describedby="field.describedBy" />
     </UiField>
-    <UiField v-slot="field" label="Пароль" :error="errors['password']">
+    <UiField v-slot="field" :label="t('app.account.password')" :error="errors['password']">
       <UiInput :id="field.id" v-model="values.password" type="password" autocomplete="current-password" :invalid="field.invalid" :aria-describedby="field.describedBy" />
     </UiField>
-    <UiButton type="submit" variant="primary" :disabled="pending">Увійти</UiButton>
-    <p class="text-sm text-muted">Забули пароль? Попросіть адміністратора відділення скинути його.</p>
+    <UiButton type="submit" variant="primary" :disabled="pending">{{ t('app.login.submit') }}</UiButton>
+    <p class="text-sm text-muted">{{ t('app.login.forgot') }}</p>
   </form>
 </template>

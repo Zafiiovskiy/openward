@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { drugInput } from '#shared/schemas/stock'
-import { UNITS } from '#shared/utils/plural'
+import { UNITS, unitText } from '#shared/utils/plural'
 
 /** Add or change a drug: name, unit, minimum, and the clinic's drug fields. */
 const open = defineModel<boolean>('open', { required: true })
@@ -33,22 +33,22 @@ const fields = computed({ get: () => v.fields, set: (x: Record<string, unknown>)
 <template>
   <UiFormDialog
     v-model:open="open"
-    :title="drug ? `Препарат: ${drug.name}` : 'Новий препарат'"
+    :title="drug ? t('stock.editor.editTitle', { name: drug.name }) : t('stock.editor.newTitle')"
     size="md"
-    :submit-label="drug ? 'Зберегти' : 'Додати препарат'"
+    :submit-label="drug ? t('common.save') : t('stock.editor.add')"
     :pending="form.pending.value"
     :error="form.formError.value"
     @submit="form.submit"
   >
     <div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
-      <UiField v-slot="fl" label="Назва" :error="form.errors.value['name']" class="sm:col-span-2">
+      <UiField v-slot="fl" :label="t('stock.editor.name')" :error="form.errors.value['name']" class="sm:col-span-2">
         <UiInput :id="fl.id" v-model="v.name" :invalid="fl.invalid" :aria-describedby="fl.describedBy" />
       </UiField>
-      <UiField v-slot="fl" label="Одиниця обліку" :error="form.errors.value['unit']">
-        <UiSelect :id="fl.id" v-model="v.unit" :options="UNITS.map((u) => ({ value: u, label: u }))" :aria-describedby="fl.describedBy" />
+      <UiField v-slot="fl" :label="t('stock.editor.unit')" :error="form.errors.value['unit']">
+        <UiSelect :id="fl.id" v-model="v.unit" :options="UNITS.map((u) => ({ value: u, label: unitText(u) }))" :aria-describedby="fl.describedBy" />
       </UiField>
-      <UiField v-slot="fl" label="Мінімальний залишок" :error="form.errors.value['minStock']" help="Нижче нього препарат позначається «закінчується»">
-        <UiStepper :id="fl.id" v-model="minStock" label="Мінімальний залишок" :min="0" :max="100000" />
+      <UiField v-slot="fl" :label="t('stock.editor.minStock')" :error="form.errors.value['minStock']" :help="t('stock.editor.minStockHelp')">
+        <UiStepper :id="fl.id" v-model="minStock" :label="t('stock.editor.minStock')" :min="0" :max="100000" />
       </UiField>
     </div>
     <FieldsForm v-model="fields" :defs="defs" :errors="form.errors.value" />

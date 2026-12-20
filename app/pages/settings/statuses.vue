@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { BED_LOOK_LABEL } from '#shared/fields/types'
 import type { Usage, StayStatus } from '#shared/fields/types'
-import { pluralUk } from '#shared/utils/plural'
 import type { MenuItem } from '~/utils/menu'
 
 definePageMeta({ can: 'fields.manage' })
-useHead({ title: 'Статуси перебування' })
+useHead({ title: () => t('fields.statuses.title') })
 
 /** Settings › Статуси: the steps a stay goes through, like a booking's statuses. */
 const toast = useToast()
@@ -24,7 +23,7 @@ function edit(s: StayStatus | null) {
   editorOpen.value = true
 }
 
-const stays = (n: number) => `${n} ${pluralUk(n, ['перебування', 'перебування', 'перебувань'])}`
+const stays = (n: number) => t('fields.statuses.stays', { count: n })
 const usageOf = (s: StayStatus) => $fetch<Usage>(`/api/statuses/${s.id}/usage`)
 
 async function setArchived(s: StayStatus, archived: boolean) {
@@ -32,15 +31,19 @@ async function setArchived(s: StayStatus, archived: boolean) {
   if (archived) {
     const usage = await usageOf(s)
     if (usage.open) {
-      problem.value = `«${s.label}» зараз мають ${stays(usage.open)}. Спершу змініть їхній статус, потім архівуйте.`
+      problem.value = t('fields.statuses.archive.openNow', { label: s.label, stays: stays(usage.open) })
       return
     }
-    const had = usage.records ? ` Його мали ${stays(usage.records)}: вони його збережуть.` : ''
-    const leads = usage.dependents.length ? ` До нього ведуть: ${usage.dependents.map((d) => d.split(':')[0]).join(', ')}.` : ''
+    const text = [
+      t('fields.statuses.archive.text', { label: s.label }),
+      usage.records && t('fields.statuses.archive.had', { stays: stays(usage.records) }),
+      usage.dependents.length && t('fields.statuses.archive.leads', { list: usage.dependents.map((d) => d.split(':')[0]).join(', ') }),
+      t('fields.statuses.archive.canRestore'),
+    ].filter(Boolean).join(' ')
     if (!(await confirm({
-      title: 'Архівувати статус?',
-      text: `«${s.label}» більше не можна буде обрати.${had}${leads} Статус можна повернути.`,
-      confirmLabel: 'Архівувати',
+      title: t('fields.statuses.archive.title'),
+      text,
+      confirmLabel: t('common.archive'),
       danger: true,
     }))) return
   }
@@ -48,7 +51,7 @@ async function setArchived(s: StayStatus, archived: boolean) {
     const result = await $fetch<{ message: string }>(`/api/statuses/${s.id}/archive`, { method: 'POST', body: { archived } })
     toast.success(result.message)
   } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? GENERIC_ERROR
+    problem.value = apiErrors(error)[0]?.message ?? genericError()
   } finally {
     await statuses.refresh()
   }
@@ -59,20 +62,20 @@ async function remove(s: StayStatus) {
   problem.value = ''
   const usage = await usageOf(s)
   if (usage.records) {
-    problem.value = `«${s.label}» мали ${stays(usage.records)}, тож він залишиться в архіві, щоб їхня історія не зламалася.`
+    problem.value = t('fields.statuses.remove.kept', { label: s.label, stays: stays(usage.records) })
     return
   }
   if (!(await confirm({
-    title: 'Видалити статус назавжди?',
-    text: `Жодне перебування не мало статусу «${s.label}». Його буде видалено з налаштувань і з кроків інших статусів.`,
-    confirmLabel: 'Видалити назавжди',
+    title: t('fields.statuses.remove.title'),
+    text: t('fields.statuses.remove.text', { label: s.label }),
+    confirmLabel: t('common.deleteForever'),
     danger: true,
   }))) return
   try {
     const result = await $fetch<{ message: string }>(`/api/statuses/${s.id}`, { method: 'DELETE' })
     toast.success(result.message)
   } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? GENERIC_ERROR
+    problem.value = apiErrors(error)[0]?.message ?? genericError()
   } finally {
     await statuses.refresh()
   }
@@ -90,7 +93,7 @@ async function move(s: StayStatus, by: -1 | 1) {
     const result = await $fetch<{ message: string }>('/api/statuses/order', { method: 'POST', body: { ids } })
     toast.success(result.message)
   } catch (error) {
-    problem.value = apiErrors(error)[0]?.message ?? GENERIC_ERROR
+    problem.value = apiErrors(error)[0]?.message ?? genericError()
   } finally {
     await statuses.refresh()
   }
@@ -98,39 +101,44 @@ async function move(s: StayStatus, by: -1 | 1) {
 
 const actions = (s: StayStatus): MenuItem[] => s.archived
   ? [
-      { label: 'Повернути', select: () => setArchived(s, false) },
-      ...(auth.can('config.delete') ? [{ label: 'Видалити назавжди', danger: true, select: () => remove(s) }] : []),
+      { label: t('common.restore'), select: () => setArchived(s, false) },
+      ...(auth.can('config.delete') ? [{ label: t('common.deleteForever'), danger: true, select: () => remove(s) }] : []),
     ]
   : [
-      { label: 'Змінити', select: () => edit(s) },
-      { label: 'Вище', select: () => move(s, -1) },
-      { label: 'Нижче', select: () => move(s, 1) },
-      { label: 'Архівувати', danger: true, select: () => setArchived(s, true) },
+      { label: t('common.change'), select: () => edit(s) },
+      { label: t('common.up'), select: () => move(s, -1) },
+      { label: t('common.down'), select: () => move(s, 1) },
+      { label: t('common.archive'), danger: true, select: () => setArchived(s, true) },
     ]
 
-const columns = defineColumns<StayStatus>([
-  { key: 'label', label: 'Статус', width: '260px' },
-  { key: 'look', label: 'Ліжко на дошці', width: '220px', value: (s) => (s.endsStay ? 'звільняється' : BED_LOOK_LABEL[s.look]) },
-  { key: 'next', label: 'Далі', value: (s) => (s.next.length ? s.next.map(labelOf).join(', ') : '—'), class: 'truncate' },
-  { key: 'kind', label: 'Позначки', width: '200px', value: (s) => [s.initial && 'початковий', s.endsStay && 'завершує перебування', s.archived && 'в архіві'].filter(Boolean).join(', ') || '—' },
-  { key: 'menu', label: 'Дії', width: '64px', srOnly: true, align: 'right' },
-])
+const marks = (s: StayStatus) => [
+  s.initial && t('fields.statuses.initial'),
+  s.endsStay && t('fields.statuses.endsStay'),
+  s.archived && t('fields.statuses.archived'),
+].filter(Boolean).join(', ') || '—'
+const columns = computed(() => defineColumns<StayStatus>([
+  { key: 'label', label: t('common.status'), width: '260px' },
+  { key: 'look', label: t('fields.statuses.columns.look'), width: '220px', value: (s) => (s.endsStay ? t('fields.statuses.freed') : t(BED_LOOK_LABEL[s.look])) },
+  { key: 'next', label: t('fields.statuses.columns.next'), value: (s) => (s.next.length ? s.next.map(labelOf).join(', ') : '—'), class: 'truncate' },
+  { key: 'kind', label: t('fields.statuses.columns.marks'), width: '200px', value: marks },
+  { key: 'menu', label: t('common.actions'), width: '64px', srOnly: true, align: 'right' },
+]))
 </script>
 
 <template>
-  <AppPage title="Статуси перебування">
+  <AppPage :title="t('fields.statuses.title')">
     <template #actions>
-      <UiButton variant="primary" class="h-12" @click="edit(null)">Додати статус</UiButton>
+      <UiButton variant="primary" class="h-12" @click="edit(null)">{{ t('fields.statuses.add') }}</UiButton>
     </template>
     <div class="flex flex-col gap-4">
-      <p class="max-w-[70ch] text-muted">Кроки, якими йде перебування пацієнта: з якого статусу до якого можна перейти, як виглядає ліжко на дошці і які статуси завершують перебування.</p>
+      <p class="max-w-[70ch] text-muted">{{ t('fields.statuses.intro') }}</p>
       <UiAlert v-if="problem">{{ problem }}</UiAlert>
-      <UiDataTable caption="Статуси перебування" :columns="columns" :rows="rows" :row-key="(s) => s.id" :row-class="(s) => (s.archived ? 'text-muted' : undefined)" min-width="860px">
+      <UiDataTable :caption="t('fields.statuses.title')" :columns="columns" :rows="rows" :row-key="(s) => s.id" :row-class="(s) => (s.archived ? 'text-muted' : undefined)" min-width="860px">
         <template #cell-label="{ row }">
           <UiBadge :tone="row.tone">{{ row.label }}</UiBadge>
         </template>
         <template #cell-menu="{ row }">
-          <UiMenu :label="`Дії зі статусом ${row.label}`" :items="actions(row)" />
+          <UiMenu :label="t('fields.statuses.rowActions', { label: row.label })" :items="actions(row)" />
         </template>
       </UiDataTable>
     </div>

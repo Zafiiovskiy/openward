@@ -30,15 +30,15 @@ watch(open, async (isOpen) => {
 <template>
   <UiFormDialog
     v-model:open="open"
-    title="Перевести на інше ліжко"
-    :description="stay ? `${stay.name}, зараз ${stay.bedLabel.toLowerCase()}` : undefined"
+    :title="t('ward.transfer.title')"
+    :description="stay ? t('ward.transfer.description', { name: stay.name, bed: stay.bedLabel.toLowerCase() }) : undefined"
     size="md"
-    submit-label="Перевести"
+    :submit-label="t('ward.transfer.submit')"
     :pending="pending"
     :error="formError"
     @submit="submit"
   >
-    <UiField v-slot="f" label="Вільні ліжка" :error="errors['bedId']">
+    <UiField v-slot="f" :label="t('ward.transfer.freeBeds')" :error="errors['bedId']">
       <UiCardGrid v-if="beds.length" :id="f.id" min="170px" role="radiogroup" :aria-describedby="f.describedBy">
         <UiOptionCard
           v-for="bed in beds"
@@ -46,12 +46,12 @@ watch(open, async (isOpen) => {
           role="radio"
           :aria-checked="bed.id === values.bedId"
           :title="bed.roomName"
-          :subtitle="`ліжко ${bed.number}`"
+          :subtitle="t('ward.bed.number', { number: bed.number })"
           :selected="bed.id === values.bedId"
           @click="values.bedId = bed.id"
         />
       </UiCardGrid>
-      <UiEmptyState v-else title="Вільних ліжок немає" text="Спершу випишіть або переведіть когось, щоб звільнити ліжко." />
+      <UiEmptyState v-else :title="t('ward.transfer.noBeds')" :text="t('ward.transfer.noBedsText')" />
     </UiField>
   </UiFormDialog>
 </template>

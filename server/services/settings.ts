@@ -1,3 +1,4 @@
+import { t } from '#shared/i18n'
 import { DEFAULT_SECURITY, securityInput, type Security } from '#shared/schemas/settings'
 import type { CurrentUser } from '#shared/types/auth'
 import type { SecurityOverview } from '#shared/types/settings'
@@ -23,5 +24,5 @@ export async function setSecurity(db: Db, user: CurrentUser, input: Security) {
   const value = JSON.stringify(input)
   await db.insertInto('settings').values({ key: 'security', value }).onConflict((oc) => oc.column('key').doUpdateSet({ value })).execute()
   await audit(db, { userId: user.id, action: 'update', object: 'settings', objectId: 'security', data: { before, after: input } })
-  return { message: 'Налаштування безпеки збережено' }
+  return { message: t('admin.security.saved') }
 }

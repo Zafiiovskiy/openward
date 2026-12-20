@@ -2,7 +2,9 @@
 import { z } from 'zod'
 import type { BoardBed } from '#shared/types/board'
 import type { WriteOffDrug, WriteOffOptions } from '#shared/types/administrations'
-import { quantityText } from '#shared/utils/plural'
+import { quantityText, unitText } from '#shared/utils/plural'
+import { bedLabel } from '#shared/utils/beds'
+import { msg } from '#shared/zod'
 import type { MenuItem } from '~/utils/menu'
 
 /**
@@ -35,9 +37,9 @@ function givenAtFrom(time: string): Date {
 }
 
 const details = z.object({
-  drugId: z.string().min(1, 'Оберіть препарат'),
-  quantity: z.number().int().min(1, 'Не менше 1').max(100, 'Не більше 100'),
-  givenAt: z.string().regex(/^\d{2}:\d{2}$/, 'Вкажіть час введення'),
+  drugId: z.string().min(1, msg('ward.writeOff.chooseDrug')),
+  quantity: z.number().int().min(1, msg('ward.writeOff.min')).max(100, msg('ward.writeOff.max')),
+  givenAt: z.string().regex(/^\d{2}:\d{2}$/, msg('ward.writeOff.givenAtRequired')),
 })
 const blank = () => ({ drugId: '', quantity: 1, givenAt: clock() })
 const f = useSignedForm(details, blank(), async (data, pin) => {
@@ -61,7 +63,7 @@ watch(open, async (isOpen) => {
     options.value = await $fetch('/api/administrations/options', { query: { admissionId: bed.admissionId } })
     v.drugId = options.value.recent[0] ?? ''
   } catch (error) {
-    loadError.value = apiErrors(error)[0]?.message ?? GENERIC_ERROR
+    loadError.value = apiErrors(error)[0]?.message ?? genericError()
   }
 })
 
@@ -73,19 +75,19 @@ const shown = computed(() => {
   if (q) return options.value.drugs.filter((d) => `${d.name} ${d.detail}`.toLowerCase().includes(q)).slice(0, 12)
   return recent.value.length ? recent.value : options.value.drugs.slice(0, 6)
 })
-const listLabel = computed(() => (query.value.trim() ? 'Знайдено' : recent.value.length ? 'Нещодавно для цього пацієнта' : 'Препарати відділення'))
+const listLabel = computed(() => t(query.value.trim() ? 'ward.writeOff.found' : recent.value.length ? 'ward.writeOff.recent' : 'ward.writeOff.wardDrugs'))
 
 const quantity = computed({ get: () => v.quantity, set: (n: number) => { v.quantity = n } })
 const amount = computed(() => (drug.value ? quantityText(v.quantity, drug.value.unit) : String(v.quantity)))
-const stockWarning = computed(() => (drug.value && v.quantity > drug.value.stock
-  ? `На складі відділення лише ${drug.value.stock} ${drug.value.unit} Списання збережеться, а різницю покаже звіт за місяць.`
-  : undefined))
+/** "12 амп.": what is in stock, in the drug's unit. */
+const inStock = computed(() => (drug.value ? `${drug.value.stock} ${unitText(drug.value.unit)}` : ''))
+const stockWarning = computed(() => (drug.value && v.quantity > drug.value.stock ? t('ward.writeOff.stockWarning', { stock: inStock.value }) : undefined))
 const recordedNote = computed(() => {
   if (!/^\d{2}:\d{2}$/.test(v.givenAt)) return undefined
   const given = givenAtFrom(v.givenAt)
   const now = new Date()
-  const day = given.getDate() === now.getDate() ? '' : 'вчора о '
-  return `Введено ${day}${clock(given)}, запис о ${clock(now)}`
+  const times = { given: clock(given), now: clock(now) }
+  return given.getDate() === now.getDate() ? t('ward.writeOff.recordedNote', times) : t('ward.writeOff.recordedNoteYesterday', times)
 })
 </script>
 
@@ -93,15 +95,15 @@ const recordedNote = computed(() => {
   <UiSignDialog
     v-model:open="open"
     v-model:step="f.step.value"
-    :title="bed?.patient?.fullName ?? 'Списання'"
-    :description="`${roomName}, ліжко ${bed?.number}, історія ${bed?.patient?.historyNo}`"
-    sign-title="Підпишіть списання"
+    :title="bed?.patient?.fullName ?? t('ward.writeOff.title')"
+    :description="bed ? t('ward.writeOff.description', { bed: bedLabel(roomName, bed.number), historyNo: bed.patient?.historyNo ?? '' }) : undefined"
+    :sign-title="t('ward.writeOff.signTitle')"
     size="lg"
-    :submit-label="`Списати ${amount}`"
+    :submit-label="t('ward.writeOff.submit', { amount })"
     :submit-disabled="Boolean(loadError)"
     :signer="auth.user.value?.name ?? ''"
-    :sign-detail="`${amount}: ${drug?.name ?? ''}, ${bed?.patient?.shortName ?? ''}`"
-    sign-hint="Ваш PIN — це підпис у журналі. Збережеться після останньої цифри."
+    :sign-detail="t('ward.writeOff.signDetail', { amount, drug: drug?.name ?? '', name: bed?.patient?.shortName ?? '' })"
+    :sign-hint="t('ward.writeOff.signHint')"
     :form-error="f.formError.value || loadError"
     :pin-error="f.pinError.value"
     :pending="f.pending.value"
@@ -109,15 +111,15 @@ const recordedNote = computed(() => {
     @sign="f.sign"
   >
     <template v-if="otherActions.length" #header-actions>
-      <UiMenu :label="`Інші дії: ${bed?.patient?.fullName ?? ''}`" :items="otherActions" />
+      <UiMenu :label="t('ward.moreActions', { name: bed?.patient?.fullName ?? '' })" :items="otherActions" />
     </template>
     <div v-if="!loadError" class="flex flex-wrap gap-x-8 gap-y-5">
       <div class="flex min-w-0 flex-[999_1_360px] flex-col gap-2">
-        <UiField v-slot="field" label="Препарат" :error="f.errors.value['drugId']">
-          <UiSearchInput :id="field.id" v-model="query" label="Знайти препарат" placeholder="Знайти препарат" />
+        <UiField v-slot="field" :label="t('ward.writeOff.drug')" :error="f.errors.value['drugId']">
+          <UiSearchInput :id="field.id" v-model="query" :label="t('ward.writeOff.findDrug')" :placeholder="t('ward.writeOff.findDrug')" />
         </UiField>
         <span class="text-[13px] leading-[18px] text-muted">{{ listLabel }}</span>
-        <UiCardGrid min="150px" role="radiogroup" aria-label="Препарат">
+        <UiCardGrid min="150px" role="radiogroup" :aria-label="t('ward.writeOff.drug')">
           <UiOptionCard
             v-for="item in shown"
             :key="item.id"
@@ -129,13 +131,13 @@ const recordedNote = computed(() => {
             @click="v.drugId = item.id"
           />
         </UiCardGrid>
-        <p v-if="!shown.length" class="py-2 text-muted">Нічого не знайдено. Перевірте назву.</p>
+        <p v-if="!shown.length" class="py-2 text-muted">{{ t('ward.writeOff.nothingFound') }}</p>
       </div>
       <div class="flex min-w-0 flex-[1_1_240px] flex-col gap-5">
-        <UiField v-slot="field" label="Кількість" :error="f.errors.value['quantity']" :help="drug ? `На складі: ${drug.stock} ${drug.unit}` : undefined" :warning="stockWarning">
-          <UiStepper :id="field.id" v-model="quantity" label="Кількість" :max="100" />
+        <UiField v-slot="field" :label="t('ward.writeOff.quantity')" :error="f.errors.value['quantity']" :help="drug ? t('ward.writeOff.inStock', { stock: inStock }) : undefined" :warning="stockWarning">
+          <UiStepper :id="field.id" v-model="quantity" :label="t('ward.writeOff.quantity')" :max="100" />
         </UiField>
-        <UiField v-slot="field" label="Час введення" :error="f.errors.value['givenAt']" :help="recordedNote">
+        <UiField v-slot="field" :label="t('ward.writeOff.givenAt')" :error="f.errors.value['givenAt']" :help="recordedNote">
           <UiInput :id="field.id" v-model="v.givenAt" type="time" class="max-w-40 tabular-nums" :invalid="field.invalid" :aria-describedby="field.describedBy" />
         </UiField>
       </div>

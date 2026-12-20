@@ -73,7 +73,7 @@ const groups = computed(() => {
       </tbody>
       <tbody v-if="!rows.length">
         <tr>
-          <td :colspan="columns.length" class="px-4 py-8 text-center text-muted">{{ emptyText ?? 'Нічого не знайдено' }}</td>
+          <td :colspan="columns.length" class="px-4 py-8 text-center text-muted">{{ emptyText ?? t('app.ui.table.empty') }}</td>
         </tr>
       </tbody>
     </table>

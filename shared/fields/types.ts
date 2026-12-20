@@ -1,4 +1,5 @@
 import type { FieldDefId, StatusId } from '../ids'
+import type { MessageKey } from '../i18n'
 import type { Role } from '../permissions'
 
 /**
@@ -8,13 +9,14 @@ import type { Role } from '../permissions'
  */
 export const FIELD_OBJECTS = ['patient', 'admission', 'drug'] as const
 export type FieldObject = (typeof FIELD_OBJECTS)[number]
-export const FIELD_OBJECT_LABEL: Record<FieldObject, string> = { patient: 'Пацієнт', admission: 'Перебування', drug: 'Препарат' }
+/** Words for each object (message keys, translated where shown). */
+export const FIELD_OBJECT_LABEL: Record<FieldObject, MessageKey> = { patient: 'fields.objects.patient', admission: 'fields.objects.admission', drug: 'fields.objects.drug' }
 
 export const FIELD_TYPES = ['text', 'longtext', 'number', 'boolean', 'date', 'select', 'multiselect', 'staff', 'computed'] as const
 export type FieldType = (typeof FIELD_TYPES)[number]
-export const FIELD_TYPE_LABEL: Record<FieldType, string> = {
-  text: 'Текст', longtext: 'Довгий текст', number: 'Число', boolean: 'Так / ні', date: 'Дата',
-  select: 'Один зі списку', multiselect: 'Кілька зі списку', staff: 'Людина з персоналу', computed: 'Обчислюється',
+export const FIELD_TYPE_LABEL: Record<FieldType, MessageKey> = {
+  text: 'fields.types.text', longtext: 'fields.types.longtext', number: 'fields.types.number', boolean: 'fields.types.boolean', date: 'fields.types.date',
+  select: 'fields.types.select', multiselect: 'fields.types.multiselect', staff: 'fields.types.staff', computed: 'fields.types.computed',
 }
 
 /** What can be stored in a field. Dates are YYYY-MM-DD. */
@@ -45,10 +47,10 @@ export const isChoice = (type: FieldType) => type === 'select' || type === 'mult
 
 export const COMPUTE_FNS = ['age_years', 'bsa_m2', 'days_since'] as const
 export type ComputeFn = (typeof COMPUTE_FNS)[number]
-export const COMPUTE_LABEL: Record<ComputeFn, string> = {
-  age_years: 'Вік у роках (з дати)',
-  bsa_m2: 'Площа тіла, м² (з ваги в кг і зросту в см)',
-  days_since: 'Днів від дати',
+export const COMPUTE_LABEL: Record<ComputeFn, MessageKey> = {
+  age_years: 'fields.compute.age_years',
+  bsa_m2: 'fields.compute.bsa_m2',
+  days_since: 'fields.compute.days_since',
 }
 export interface Compute { fn: ComputeFn; from: string[] }
 
@@ -89,11 +91,11 @@ export interface FieldError { field: string; code: string; message: string; beca
 /** How a bed looks on the board while its stay has this status. */
 export const BED_LOOKS = ['occupied', 'isolation', 'leaving'] as const
 export type BedLook = (typeof BED_LOOKS)[number]
-export const BED_LOOK_LABEL: Record<BedLook, string> = { occupied: 'Звичайне', isolation: 'Ізоляція (жовта рамка)', leaving: 'Штрихування' }
+export const BED_LOOK_LABEL: Record<BedLook, MessageKey> = { occupied: 'fields.looks.occupied', isolation: 'fields.looks.isolation', leaving: 'fields.looks.leaving' }
 
 export const STATUS_TONES = ['neutral', 'ballpoint', 'marigold', 'danger'] as const
 export type StatusTone = (typeof STATUS_TONES)[number]
-export const STATUS_TONE_LABEL: Record<StatusTone, string> = { neutral: 'Сірий', ballpoint: 'Синій', marigold: 'Жовтий', danger: 'Червоний' }
+export const STATUS_TONE_LABEL: Record<StatusTone, MessageKey> = { neutral: 'fields.tones.neutral', ballpoint: 'fields.tones.ballpoint', marigold: 'fields.tones.marigold', danger: 'fields.tones.danger' }
 
 /** A stay's status with the statuses it may move to next, like a booking's. */
 export interface StayStatus {

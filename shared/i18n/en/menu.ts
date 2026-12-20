@@ -1,0 +1,40 @@
+import type { Translation } from '../types'
+import type { menu as uk } from '../uk/menu'
+
+export const menu: Translation<typeof uk> = {
+  main: 'Main menu',
+  home: 'OpenWard, go to the start page',
+  expand: 'Expand the menu',
+  collapse: 'Collapse the menu',
+  groups: { ward: 'Ward', drugs: 'Drugs', reports: 'Reports' },
+  items: { beds: 'Beds', patients: 'Patients', journal: 'Write-off journal', stock: 'Stock', reports: 'Reports' },
+  ward: 'Ward',
+  wardChange: 'Ward. Change',
+  night: 'Night shift',
+  backups: 'Backups',
+  backup: 'Backup',
+  settings: 'Settings',
+  settingsMenu: {
+    title: 'Settings',
+    search: 'Search settings',
+    searchPlaceholder: 'Find a setting',
+    nothing: 'Nothing found',
+    building: 'This section is still being built',
+    buildingText: 'The design is ready; it is coming in the next steps.',
+    groups: { organization: 'Organisation', ward: 'Ward', data: 'Data' },
+    items: {
+      accounts: 'Accounts',
+      roles: 'Roles and access',
+      ward: 'Ward',
+      localization: 'Language',
+      security: 'Security',
+      audit: 'Action log',
+      backups: 'Backups',
+      api: 'Access keys (API, MCP)',
+      rooms: 'Rooms and beds',
+      'floor-plan': 'Floor plan',
+      fields: 'Fields',
+      statuses: 'Stay statuses',
+    },
+  },
+}

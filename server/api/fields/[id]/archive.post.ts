@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { setFieldArchived } from '../../../services/fields'
+import { t } from '#shared/i18n'
 
 /** Archive a field (values are kept) or bring it back. */
 export default defineApi({
@@ -8,6 +9,6 @@ export default defineApi({
   body: z.object({ archived: z.boolean() }),
   handler: async ({ db, user, params, body }) => {
     await setFieldArchived(db, user, params.id, body.archived)
-    return { message: body.archived ? 'Поле архівовано' : 'Поле повернуто' }
+    return { message: t(body.archived ? 'fields.messages.archived' : 'fields.messages.restored') }
   },
 })

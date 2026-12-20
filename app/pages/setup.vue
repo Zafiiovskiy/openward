@@ -2,7 +2,7 @@
 import { setupInput } from '#shared/schemas/auth'
 
 definePageMeta({ layout: 'bare', public: true })
-useHead({ title: 'Перше налаштування' })
+useHead({ title: () => t('app.setup.title') })
 
 const auth = useAuth()
 const { data: templates } = await useFetch('/api/templates', { default: () => [] })
@@ -17,22 +17,22 @@ const template = computed({ get: () => values.template ?? 'base', set: (v: strin
 <template>
   <form class="flex flex-col gap-5" novalidate @submit.prevent="submit">
     <div>
-      <h1 class="text-[26px] leading-8 font-semibold">Перше налаштування</h1>
-      <p class="mt-1 text-muted">Створіть обліковий запис адміністратора. Далі ви зможете запросити медсестер і лікарів.</p>
+      <h1 class="text-[26px] leading-8 font-semibold">{{ t('app.setup.title') }}</h1>
+      <p class="mt-1 text-muted">{{ t('app.setup.intro') }}</p>
     </div>
     <UiAlert v-if="formError">{{ formError }}</UiAlert>
-    <UiField v-slot="field" label="Прізвище та ім’я" :error="errors['name']">
+    <UiField v-slot="field" :label="t('app.account.name')" :error="errors['name']">
       <UiInput :id="field.id" v-model="values.name" autocomplete="name" :invalid="field.invalid" :aria-describedby="field.describedBy" />
     </UiField>
-    <UiField v-slot="field" label="Логін" :error="errors['login']" help="Латинські літери, цифри, крапка. Наприклад, mazur.v">
+    <UiField v-slot="field" :label="t('app.account.login')" :error="errors['login']" :help="t('app.account.loginHelp', { example: 'mazur.v' })">
       <UiInput :id="field.id" v-model="values.login" autocomplete="username" autocapitalize="none" :invalid="field.invalid" :aria-describedby="field.describedBy" />
     </UiField>
-    <UiField v-slot="field" label="Пароль" :error="errors['password']" help="Щонайменше 8 символів">
+    <UiField v-slot="field" :label="t('app.account.password')" :error="errors['password']" :help="t('app.account.passwordHelp')">
       <UiInput :id="field.id" v-model="values.password" type="password" autocomplete="new-password" :invalid="field.invalid" :aria-describedby="field.describedBy" />
     </UiField>
-    <UiField v-slot="field" label="З чого почати" :error="errors['template']" help="Поля й статуси відділення. Усе можна змінити пізніше в Налаштуваннях.">
-      <UiChoiceCards :id="field.id" v-model="template" label="Шаблон відділення" min="220px" :options="templates.map((t) => ({ value: t.key, label: t.name, description: t.description }))" />
+    <UiField v-slot="field" :label="t('app.setup.template')" :error="errors['template']" :help="t('app.setup.templateHelp')">
+      <UiChoiceCards :id="field.id" v-model="template" :label="t('app.setup.templateLabel')" min="220px" :options="templates.map((option) => ({ value: option.key, label: option.name, description: option.description }))" />
     </UiField>
-    <UiButton type="submit" variant="primary" :disabled="pending">Створити адміністратора</UiButton>
+    <UiButton type="submit" variant="primary" :disabled="pending">{{ t('app.setup.submit') }}</UiButton>
   </form>
 </template>

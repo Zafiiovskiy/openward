@@ -1,11 +1,12 @@
 <script setup lang="ts">
 const route = useRoute()
 const item = computed(() => findSettingsItem(String(route.params['section'] ?? '')))
-useHead({ title: () => item.value?.label ?? 'Налаштування' })
+const title = computed(() => t(item.value?.label ?? 'menu.settingsMenu.title'))
+useHead({ title })
 </script>
 
 <template>
-  <AppPage :title="item?.label ?? 'Налаштування'">
-    <UiEmptyState title="Цей розділ ще будується" text="Дизайн готовий, реалізація йде наступними кроками." />
+  <AppPage :title="title">
+    <UiEmptyState :title="t('menu.settingsMenu.building')" :text="t('menu.settingsMenu.buildingText')" />
   </AppPage>
 </template>

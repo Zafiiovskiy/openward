@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { z } from 'zod'
+import { msg } from '#shared/zod'
 import { validateFields } from '#shared/fields/engine'
 import type { FieldDef, FieldValues } from '#shared/fields/types'
 import type { DetailItem } from '~/components/ui/Details.vue'
@@ -33,7 +34,7 @@ const initial = () => ({
   fields: Object.fromEntries([...keys.value].map((k) => [k, values[k] ?? null])) as Record<string, unknown>,
 })
 const schema = computed(() => z.object({
-  columns: z.object(Object.fromEntries(columns.map((c) => [c.key, z.string().trim().min(1, `Вкажіть: ${c.label.toLowerCase()}`).max(60, 'Не довше 60 символів')]))),
+  columns: z.object(Object.fromEntries(columns.map((c) => [c.key, z.string().trim().min(1, msg('fields.validation.enter', { label: c.label.toLowerCase() })).max(60, msg('fields.validation.maxLength', { count: 60 }))]))),
   fields: z.record(z.string(), z.unknown()).superRefine((input, ctx) => {
     const { errors } = validateFields(defs, { ...context, ...values, ...input }, { only: keys.value, previous: values })
     for (const e of errors) ctx.addIssue({ code: 'custom', path: [e.field.slice('fields.'.length)], message: e.message })

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { msg } from '../zod'
 import { PIN_LENGTHS } from './auth'
 
 /**
@@ -6,8 +7,8 @@ import { PIN_LENGTHS } from './auth'
  * many minutes without use (0: never) and opens only with a PIN; new PINs have this many digits.
  */
 export const securityInput = z.object({
-  lockAfterMinutes: z.number().int('Цілі хвилини').min(0, 'Не менше 0').max(240, 'Не більше 240 хвилин'),
-  pinLength: z.union(PIN_LENGTHS.map((n) => z.literal(n)) as [z.ZodLiteral<4>, z.ZodLiteral<6>], { message: 'PIN має 4 або 6 цифр' }),
+  lockAfterMinutes: z.number().int(msg('admin.security.errors.wholeMinutes')).min(0, msg('admin.security.errors.min')).max(240, msg('admin.security.errors.max')),
+  pinLength: z.union(PIN_LENGTHS.map((n) => z.literal(n)) as [z.ZodLiteral<4>, z.ZodLiteral<6>], msg('admin.security.errors.pinLength')),
 })
 export type Security = z.output<typeof securityInput>
 

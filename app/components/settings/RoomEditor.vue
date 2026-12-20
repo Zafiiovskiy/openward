@@ -28,15 +28,15 @@ const beds = computed({ get: () => v.beds, set: (n: number) => { v.beds = n } })
 </script>
 
 <template>
-  <UiFormDialog v-model:open="open" :title="room ? `Палата: ${room.name}` : 'Нова палата'" size="md" :submit-label="room ? 'Зберегти' : 'Додати палату'" :pending="form.pending.value" :error="form.formError.value" @submit="form.submit">
-    <UiField v-slot="f" label="Назва" :error="form.errors.value['name']" help="Як на дверях: «Палата 510», «Бокс 511»">
+  <UiFormDialog v-model:open="open" :title="room ? t('plan.rooms.editor.editTitle', { room: room.name }) : t('plan.rooms.editor.newTitle')" size="md" :submit-label="room ? t('common.save') : t('plan.rooms.add')" :pending="form.pending.value" :error="form.formError.value" @submit="form.submit">
+    <UiField v-slot="f" :label="t('common.name')" :error="form.errors.value['name']" :help="t('plan.rooms.editor.nameHelp')">
       <UiInput :id="f.id" v-model="v.name" :invalid="f.invalid" :aria-describedby="f.describedBy" />
     </UiField>
-    <UiField v-slot="f" label="Тип" :error="form.errors.value['kind']">
-      <UiChoiceCards :id="f.id" v-model="kind" label="Тип" min="200px" :options="(['ward_room', 'box'] as const).map((k) => ({ value: k, label: ROOM_KIND_LABEL[k] }))" />
+    <UiField v-slot="f" :label="t('common.type')" :error="form.errors.value['kind']">
+      <UiChoiceCards :id="f.id" v-model="kind" :label="t('common.type')" min="200px" :options="(Object.keys(ROOM_KIND_LABEL) as RoomKind[]).map((k) => ({ value: k, label: t(ROOM_KIND_LABEL[k]) }))" />
     </UiField>
-    <UiField v-if="!room" v-slot="f" label="Ліжок" :error="form.errors.value['beds']" help="Нумеруються з 1. Додати чи прибрати ліжко можна пізніше.">
-      <UiStepper :id="f.id" v-model="beds" label="Ліжок" :min="0" :max="12" />
+    <UiField v-if="!room" v-slot="f" :label="t('plan.rooms.editor.beds')" :error="form.errors.value['beds']" :help="t('plan.rooms.editor.bedsHelp')">
+      <UiStepper :id="f.id" v-model="beds" :label="t('plan.rooms.editor.beds')" :min="0" :max="12" />
     </UiField>
   </UiFormDialog>
 </template>

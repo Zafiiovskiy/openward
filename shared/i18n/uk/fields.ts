@@ -1,0 +1,328 @@
+import { plural } from '../types'
+
+/** Custom fields, conditions and stay statuses. */
+export const fields = {
+  /** Names of things, for "… не знайдено". */
+  nouns: { field: 'Поле', status: 'Статус' },
+  objects: { patient: 'Пацієнт', admission: 'Перебування', drug: 'Препарат' },
+  types: {
+    text: 'Текст', longtext: 'Довгий текст', number: 'Число', boolean: 'Так / ні', date: 'Дата',
+    select: 'Один зі списку', multiselect: 'Кілька зі списку', staff: 'Людина з персоналу', computed: 'Обчислюється',
+  },
+  compute: {
+    age_years: 'Вік у роках (з дати)',
+    bsa_m2: 'Площа тіла, м² (з ваги в кг і зросту в см)',
+    days_since: 'Днів від дати',
+  },
+  /** How a bed looks on the board while its stay has a status. */
+  looks: { occupied: 'Звичайне', isolation: 'Ізоляція (жовта рамка)', leaving: 'Штрихування' },
+  tones: { neutral: 'Сірий', ballpoint: 'Синій', marigold: 'Жовтий', danger: 'Червоний' },
+
+  /** A condition in words: "Діагноз: ГЛЛ або ГМЛ". */
+  conditions: {
+    and: 'і',
+    or: 'або',
+    andNot: 'і не',
+    not: 'не ({condition})',
+    is: '{label}: {value}',
+    isNot: '{label}: не {values}',
+    compare: '{label} {op} {value}',
+    filled: '{label} заповнено',
+    notFilled: '{label} не заповнено',
+  },
+
+  /** Values as a person reads them. */
+  values: {
+    yes: 'так',
+    no: 'ні',
+    years: plural({ one: '{count} рік', few: '{count} роки', many: '{count} років', other: '{count} року' }),
+    days: plural({ one: '{count} день', few: '{count} дні', many: '{count} днів', other: '{count} дня' }),
+    squareMetres: '{value} м²',
+  },
+
+  /** Problems with one field's value or definition, shown under the field. */
+  validation: {
+    text: 'Має бути текст',
+    number: 'Має бути число',
+    boolean: 'Має бути так або ні',
+    date: 'Вкажіть дату',
+    option: 'Оберіть зі списку',
+    choose: 'Оберіть: {label}',
+    enter: 'Вкажіть: {label}',
+    integer: 'Має бути ціле число',
+    min: 'Не менше {value}',
+    max: 'Не більше {value}',
+    maxLength: plural({ one: 'Не довше {count} символу', few: 'Не довше {count} символів', many: 'Не довше {count} символів', other: 'Не довше {count} символу' }),
+    future: 'Дата не може бути в майбутньому',
+    oneOperator: 'Умова має один оператор',
+    key: 'Ключ: латинські малі літери, цифри та _, від 2 символів',
+    label: 'Вкажіть назву',
+    role: 'Оберіть хоча б одну роль',
+    section: 'Вкажіть розділ',
+    optionRequired: 'Додайте хоча б один варіант',
+    conditionRequired: 'Оберіть умову',
+  },
+
+  /** What depends on a field or status, in words ("Протокол: умова показу"). */
+  usage: {
+    compute: '{label}: обчислення',
+    visible: '{label}: умова показу',
+    required: '{label}: умова обов’язковості',
+    next: '{label}: наступний крок',
+  },
+
+  /** Server answers about fields. */
+  errors: {
+    optionsRequired: 'Додайте хоча б один варіант.',
+    computeRequired: 'Оберіть, як обчислювати.',
+    computeWeightHeight: 'Оберіть поле ваги і поле зросту.',
+    computeDate: 'Оберіть поле з датою.',
+    computeMissing: 'Обране поле не знайдено.',
+    keyTaken: 'Поле з таким ключем уже є. Ключі не повторюються, навіть в архіві.',
+    usedInCompute: 'Поле використовується для обчислення: {fields}. Спершу змініть або архівуйте їх.',
+    notArchived: 'Спершу архівуйте поле. Видалити можна лише поле з архіву.',
+    dependents: 'Від поля залежать: {list}. Спершу змініть їх.',
+    confirmName: 'Щоб видалити, введіть назву поля: {label}.',
+  },
+  messages: {
+    added: 'Поле додано: {label}',
+    saved: 'Поле збережено: {label}',
+    archived: 'Поле архівовано',
+    restored: 'Поле повернуто',
+    deleted: 'Поле видалено: {label}',
+    orderSaved: 'Порядок збережено',
+  },
+
+  /** Settings › Поля. */
+  page: {
+    title: 'Поля',
+    templates: 'Шаблони відділень',
+    add: 'Додати поле',
+    intro: 'Що відділення записує про пацієнтів, перебування і препарати. Прізвище, ім’я та номер історії є завжди; усе інше налаштовується тут.',
+    whose: 'Чиї поля',
+    empty: 'Полів ще немає. Додайте поле або застосуйте шаблон відділення.',
+    archived: 'в архіві',
+    rowActions: 'Дії з полем {label}',
+    columns: { field: 'Поле', section: 'Розділ', more: 'Ще' },
+    requiredYes: 'так',
+    requiredWhen: 'коли {condition}',
+    marks: {
+      visibleWhen: 'показується, коли {condition}',
+      askOnAdmit: 'під час прийняття',
+      underName: 'під назвою',
+      inList: 'у списку',
+      personal: 'особисті дані',
+    },
+    inRecords: plural({ one: '{count} записі', few: '{count} записах', many: '{count} записах', other: '{count} записах' }),
+    archive: {
+      title: 'Архівувати поле?',
+      text: '«{label}» зникне з форм.',
+      kept: 'Значення є в {records}: вони залишаться в картках та історії.',
+      dependents: 'Від нього залежать: {list}.',
+      canRestore: 'Поле можна повернути.',
+    },
+    remove: {
+      blocked: '«{label}» не можна видалити: від нього залежать {list}.',
+      title: 'Видалити поле назавжди?',
+      withData: 'Значення «{label}» в {records} буде видалено. Відновити їх не можна. Записи в історії змін залишаться.',
+      empty: '«{label}» не має збережених значень. Поле буде видалено з налаштувань.',
+    },
+  },
+
+  /** Adding or changing a field. */
+  editor: {
+    titleNew: 'Нове поле',
+    titleEdit: 'Поле: {label}',
+    key: 'Ключ',
+    keyFixed: 'Ключ не змінюється.',
+    keyNew: 'Для API та звітів. Після створення не змінюється.',
+    typeFixed: 'Тип не змінюється. Щоб змінити, створіть нове поле й архівуйте це.',
+    section: 'Розділ',
+    sectionHelp: 'Блок на сторінці пацієнта, наприклад «Лікування»',
+    options: 'Варіанти',
+    optionsHelp: 'Кожен з нового рядка. Прибраний варіант архівується, а збережені значення залишаються.',
+    whoToOffer: 'Кого пропонувати',
+    whoToOfferHelp: 'Нікого не позначено — пропонуються всі. Хто пішов або змінив роль, лишається у збережених записах.',
+    unit: 'Одиниця',
+    unitPlaceholder: 'кг',
+    min: 'Не менше',
+    max: 'Не більше',
+    integer: 'Тільки цілі числа',
+    notFuture: 'Не пізніше сьогодні',
+    computeHow: 'Як обчислювати',
+    weightKg: 'Вага, кг',
+    heightCm: 'Зріст, см',
+    help: 'Підказка',
+    always: 'Завжди',
+    onCondition: 'За умови',
+    requiredWhen: 'Обов’язкове, коли',
+    visible: 'Показувати',
+    visibleWhen: 'Показувати, коли',
+    askOnAdmit: 'Питати під час прийняття',
+    askOnAdmitHelp: 'Обов’язкові поля питаються завжди.',
+    showUnderDrug: 'Показувати під назвою препарату',
+    showInList: 'Показувати в списку пацієнтів',
+    personal: 'Особисті дані',
+    personalHelp: 'Не передаються ключам для ШІ-інструментів і не пишуться в журнали подій.',
+    chooseField: 'Оберіть поле',
+  },
+
+  /** One condition: "<field> <is one of / is filled / …> <value>". */
+  conditionEditor: {
+    noFields: 'Спершу додайте інше поле цього ж об’єкта, від якого залежатиме умова.',
+    fieldLabel: '{label}: поле',
+    opLabel: '{label}: умова',
+    valueLabel: '{label}: значення',
+    ops: {
+      in: 'одне з',
+      notIn: 'не одне з',
+      eq: 'дорівнює',
+      equals: '=',
+      gt: 'більше',
+      lt: 'менше',
+      notEmpty: 'заповнено',
+      empty: 'не заповнено',
+    },
+  },
+
+  /** A form's custom fields. */
+  input: {
+    optional: 'за бажанням',
+    notChosen: 'Не вибрано',
+  },
+
+  /** Stay statuses: Settings › Статуси and the server's answers. */
+  statuses: {
+    title: 'Статуси перебування',
+    add: 'Додати статус',
+    intro: 'Кроки, якими йде перебування пацієнта: з якого статусу до якого можна перейти, як виглядає ліжко на дошці і які статуси завершують перебування.',
+    rowActions: 'Дії зі статусом {label}',
+    stays: plural({ one: '{count} перебування', few: '{count} перебування', many: '{count} перебувань', other: '{count} перебування' }),
+    columns: { look: 'Ліжко на дошці', next: 'Далі', marks: 'Позначки' },
+    freed: 'звільняється',
+    initial: 'початковий',
+    endsStay: 'завершує перебування',
+    archived: 'в архіві',
+    archive: {
+      openNow: '«{label}» зараз мають {stays}. Спершу змініть їхній статус, потім архівуйте.',
+      title: 'Архівувати статус?',
+      text: '«{label}» більше не можна буде обрати.',
+      had: 'Його мали {stays}: вони його збережуть.',
+      leads: 'До нього ведуть: {list}.',
+      canRestore: 'Статус можна повернути.',
+    },
+    remove: {
+      kept: '«{label}» мали {stays}, тож він залишиться в архіві, щоб їхня історія не зламалася.',
+      title: 'Видалити статус назавжди?',
+      text: 'Жодне перебування не мало статусу «{label}». Його буде видалено з налаштувань і з кроків інших статусів.',
+    },
+    editor: {
+      titleNew: 'Новий статус',
+      titleEdit: 'Статус: {label}',
+      keyHelp: 'Після створення не змінюється.',
+      tone: 'Колір слів',
+      endsStayLabel: 'Завершує перебування',
+      endsStayHelp: 'Як «Виписано»: ліжко звільняється, пацієнт переходить у виписані.',
+      initialLabel: 'Початковий статус',
+      initialHelp: 'З нього починається кожне нове перебування. Такий статус один.',
+      next: 'Далі можна перейти до',
+    },
+    errors: {
+      noInitial: 'Не налаштовано початковий статус перебування. Попросіть адміністратора відкрити Налаштування › Статуси.',
+      noEnd: 'Не налаштовано статус, що завершує перебування.',
+      unknown: 'Невідомі статуси: {list}.',
+      keyTaken: 'Статус з таким ключем уже є.',
+      initialRequired: 'Один статус має бути початковим. Зробіть початковим інший статус.',
+      inUse: 'Цей статус зараз мають пацієнти на лікуванні. Спершу змініть їхній статус.',
+      initialArchive: 'Початковий статус не можна архівувати. Спершу зробіть початковим інший.',
+      notArchived: 'Спершу архівуйте статус. Видалити можна лише статус з архіву.',
+      hadStays: plural({
+        one: 'Цей статус мало {count} перебування. Щоб його історія не зламалася, він залишиться в архіві.',
+        few: 'Цей статус мали {count} перебування. Щоб їхня історія не зламалася, він залишиться в архіві.',
+        many: 'Цей статус мали {count} перебувань. Щоб їхня історія не зламалася, він залишиться в архіві.',
+        other: 'Цей статус мали {count} перебування. Щоб їхня історія не зламалася, він залишиться в архіві.',
+      }),
+    },
+    messages: {
+      added: 'Статус додано: {label}',
+      saved: 'Статус збережено: {label}',
+      archived: 'Статус архівовано',
+      restored: 'Статус повернуто',
+      deleted: 'Статус видалено: {label}',
+    },
+  },
+
+  /**
+   * Ward templates: the dialog, the server's answers, and the words a template's fields and
+   * statuses are created with (in the language of whoever applies it).
+   */
+  templates: {
+    title: 'Шаблони відділень',
+    description: 'Додасть поля й статуси, яких ще немає. Наявні не змінюються.',
+    apply: 'Застосувати шаблон',
+    template: 'Шаблон',
+    choose: 'Оберіть шаблон.',
+    notFound: 'Такого шаблону немає.',
+    fieldCount: plural({ one: '{count} поле', few: '{count} поля', many: '{count} полів', other: '{count} поля' }),
+    statusCount: plural({ one: '{count} статус', few: '{count} статуси', many: '{count} статусів', other: '{count} статусу' }),
+    dryRun: 'Буде додано: {fields}, {statuses}. Нічого не змінено.',
+    applied: 'Шаблон застосовано: додано {fields} і {statuses}',
+    nothingNew: 'Усе з цього шаблону вже налаштовано',
+    list: {
+      base: {
+        name: 'Базове відділення',
+        description: 'По батькові, дата народження і вік, планова виписка, дозування препаратів; статуси від прийняття до виписки.',
+      },
+      peds_onco: {
+        name: 'Дитяча онкогематологія',
+        description: 'Усе з базового, плюс діагноз і протокол, блок, вага, зріст і площа тіла, катетер, алергії, контакти батьків.',
+      },
+    },
+    sections: {
+      main: 'Основні дані',
+      stay: 'Перебування',
+      treatment: 'Лікування',
+      condition: 'Стан',
+      parents: 'Контакти батьків',
+    },
+    units: { kg: 'кг', cm: 'см' },
+    fields: {
+      patronymic: { label: 'По батькові' },
+      birth_date: { label: 'Дата народження' },
+      age: { label: 'Вік' },
+      planned_discharge: { label: 'Планова виписка' },
+      detail: { label: 'Дозування і форма', help: 'Наприклад, 8 мг/4 мл, ампула' },
+      allergies: { label: 'Алергії', help: 'Напишіть «немає», якщо алергій немає' },
+      mother: { label: 'Мама', help: 'Ім’я та телефон' },
+      father: { label: 'Тато', help: 'Ім’я та телефон' },
+      with_child: { label: 'Перебуває з дитиною', options: { mother: 'мама', father: 'тато', other: 'інший родич', none: 'ніхто' } },
+      diagnosis: {
+        label: 'Діагноз',
+        options: {
+          all: 'ГЛЛ, гострий лімфобластний лейкоз',
+          aml: 'ГМЛ, гострий мієлоїдний лейкоз',
+          hodgkin: 'Лімфома Ходжкіна',
+          nbl: 'Нейробластома',
+          other: 'Інше',
+        },
+      },
+      protocol: { label: 'Протокол', options: { all_ic_bfm_2009: 'ALL IC-BFM 2009', aml_bfm_2019: 'AML-BFM 2019', other: 'Інший' } },
+      attending_doctor: { label: 'Лікуючий лікар' },
+      block: { label: 'Блок', help: 'Наприклад, індукція' },
+      block_day: { label: 'День блоку' },
+      risk_group: { label: 'Група ризику', options: { standard: 'стандартна', medium: 'середня', high: 'висока' } },
+      weight: { label: 'Вага' },
+      height: { label: 'Зріст' },
+      bsa: { label: 'Площа тіла', help: 'Рахується з ваги та зросту' },
+      central_line: { label: 'Центральний катетер' },
+      line_date: { label: 'Дата встановлення катетера' },
+    },
+    statuses: {
+      treatment: 'На лікуванні',
+      isolation: 'Ізоляція',
+      leaving: 'Виписка сьогодні',
+      discharged: 'Виписано',
+      transferred_out: 'Переведено в інший заклад',
+    },
+  },
+}

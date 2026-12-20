@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatValue } from '#shared/fields/engine'
+import { decimal, formatValue } from '#shared/fields/engine'
 import type { FieldDef, FieldValues } from '#shared/fields/types'
 
 /**
@@ -11,10 +11,10 @@ const { def, values, error, required = false } = defineProps<{ def: FieldDef; va
 
 const label = computed(() => (def.type === 'number' && def.rules.unit ? `${def.label}, ${def.rules.unit}` : def.label))
 const text = computed({
-  get: () => (model.value === null || model.value === undefined ? '' : typeof model.value === 'number' ? String(model.value).replace('.', ',') : String(model.value)),
+  get: () => (model.value === null || model.value === undefined ? '' : typeof model.value === 'number' ? decimal(model.value) : String(model.value)),
   set: (v: string) => { model.value = v },
 })
-const options = computed(() => [{ value: '', label: 'Не вибрано' }, ...def.options.filter((o) => !o.archived || o.value === model.value).map((o) => ({ value: o.value, label: o.label }))])
+const options = computed(() => [{ value: '', label: t('fields.input.notChosen') }, ...def.options.filter((o) => !o.archived || o.value === model.value).map((o) => ({ value: o.value, label: o.label }))])
 const checked = computed({ get: () => model.value === true, set: (v: boolean) => { model.value = v } })
 const picked = (value: string) => computed({
   get: () => Array.isArray(model.value) && (model.value as string[]).includes(value),
@@ -33,7 +33,7 @@ const multi = computed(() => def.options.filter((o) => !o.archived || (Array.isA
   </div>
 
   <fieldset v-else-if="def.type === 'multiselect'" class="flex min-w-0 flex-col gap-0.5">
-    <legend class="mb-1 text-sm leading-[18px] font-medium">{{ def.label }} <span v-if="!required" class="font-normal text-muted">за бажанням</span></legend>
+    <legend class="mb-1 text-sm leading-[18px] font-medium">{{ def.label }} <span v-if="!required" class="font-normal text-muted">{{ t('fields.input.optional') }}</span></legend>
     <UiCheckbox v-for="o in multi" :key="o.value" v-model="o.model.value" :label="o.label" />
     <p v-if="def.help" class="text-[13px] leading-[18px] text-muted">{{ def.help }}</p>
     <p v-if="error" class="text-sm leading-5 font-medium text-danger">{{ error }}</p>

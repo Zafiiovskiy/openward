@@ -1,3 +1,4 @@
+import { t } from '#shared/i18n'
 import { auditQuery } from '#shared/schemas/audit'
 import { listAudit } from '../../services/audit'
 import { AppError } from '../../services/errors'
@@ -8,7 +9,7 @@ export default defineApi({
   query: auditQuery,
   handler: ({ db, user, query }) => {
     // The log names patients: a key needs the patient-data mark to read it.
-    if (user.via && !user.via.patientData) throw new AppError(403, 'patient_data', 'Журнал дій називає пацієнтів: потрібен ключ, якому дозволено дані пацієнтів.')
+    if (user.via && !user.via.patientData) throw new AppError(403, 'patient_data', t('admin.audit.needsPatientData'))
     return listAudit(db, query)
   },
 })

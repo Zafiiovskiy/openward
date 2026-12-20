@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { Maximize, Minus, Plus, Redo2, RotateCw, Undo2 } from 'lucide-vue-next'
+import { intlLocale } from '#shared/i18n'
+import { bedLabel } from '#shared/utils/beds'
 import { BED_STATE_LABEL } from '~/utils/beds'
 import { footprint, type BedPlace, type Edge, type FloorPlan, type LayoutWarning, type RoomShape, type WardSetup } from '#shared/types/ward'
 import { WALL_LABEL, usePlanEditor } from '~/composables/usePlanEditor'
 import type { PlanRoom } from '~/components/ward/PlanCanvas.vue'
 
 definePageMeta({ can: 'settings.manage' })
-useHead({ title: 'План поверху' })
+useHead({ title: () => t('plan.editor.title') })
 
 /**
  * Settings › План поверху: place the ward's rooms, beds, doors and windows. Rooms stick to
@@ -28,7 +30,7 @@ const planRooms = computed<PlanRoom[]>(() => rooms.value.map((r) => ({
   id: r.id, name: r.name, shape: layout.value.rooms[r.id] ?? null,
   beds: r.beds.filter((b) => !b.archived).map((b) => ({
     id: b.id, number: b.number, state: !b.inUse ? 'closed' : b.occupied ? 'occupied' : 'free', place: layout.value.beds[b.id] ?? null,
-    aria: `${r.name}, ліжко ${b.number}. Перетягніть, щоб пересунути в межах палати; R повертає`,
+    aria: t('plan.editor.bed', { bed: bedLabel(r.name, b.number) }),
   })),
 })))
 
@@ -58,10 +60,9 @@ const spinLabel = computed(() => (spin.value ? `${Math.round(((spin.value.angle 
 const highlightId = computed(() => (selected.value?.kind === 'opening' ? null : selected.value?.id ?? null))
 
 /* ---- the panel's choices ---- */
-const WALLS = (['n', 'e', 's', 'w'] as const).map((value) => ({ value, label: WALL_LABEL[value] }))
-const WALL_ON: Record<Edge, string> = { n: 'верхній', e: 'правій', s: 'нижній', w: 'лівій' }
-const CORNER_FROM: Record<Edge, string> = { n: 'від лівого кута', s: 'від лівого кута', e: 'від верхнього кута', w: 'від верхнього кута' }
-const openingName = (kind: 'door' | 'window') => (kind === 'door' ? 'Двері' : 'Вікно')
+const WALLS = computed(() => (['n', 'e', 's', 'w'] as const).map((value) => ({ value, label: t(WALL_LABEL[value]) })))
+const cornerFrom = (edge: Edge) => t(edge === 'n' || edge === 's' ? 'plan.editor.opening.fromLeft' : 'plan.editor.opening.fromTop')
+const openingName = (kind: 'door' | 'window') => t(kind === 'door' ? 'plan.openings.door' : 'plan.openings.window')
 const openingWall = computed({
   get: () => selOpening.value?.o.edge ?? 'n',
   set: (edge: Edge) => { if (selRoomId.value && selOpening.value) editor.setOpening(selRoomId.value, selOpening.value.index, { edge }) },
@@ -69,7 +70,7 @@ const openingWall = computed({
 /** Which side the door's hinges are on, in words for its wall. */
 const hingeOptions = computed(() => {
   const e = selOpening.value?.o.edge
-  return e === 'n' || e === 's' ? [{ value: 'start', label: 'Ліворуч' }, { value: 'end', label: 'Праворуч' }] : [{ value: 'start', label: 'Вгорі' }, { value: 'end', label: 'Внизу' }]
+  return e === 'n' || e === 's' ? [{ value: 'start', label: t('plan.editor.opening.left') }, { value: 'end', label: t('plan.editor.opening.right') }] : [{ value: 'start', label: t('plan.editor.opening.top') }, { value: 'end', label: t('plan.editor.opening.bottom') }]
 })
 const hinge = computed({
   get: () => { const o = selOpening.value?.o; return o && ((o.edge === 'n' || o.edge === 'e') !== Boolean(o.flip)) ? 'start' : 'end' },
@@ -96,18 +97,22 @@ const px = (n: number) => n / scale.value
 const handles = computed(() => {
   const s = roomShape.value
   if (!s || selected.value?.kind !== 'room') return []
-  const t = px(22)
+  const th = px(22)
   const inside = 8
   const corner = px(28)
+  /** `part` names the wall or corner for a screen reader: "Потягніть верхню стіну, щоб змінити розмір палати". */
+  const grip = (part: 'n' | 's' | 'w' | 'e' | 'nw' | 'ne' | 'sw' | 'se', cursor: string, x: number, y: number, w: number, h: number) => ({
+    edges: part.split('') as Edge[], cursor, x, y, w, h, label: t('plan.editor.resize', { part: t(`plan.editor.handles.${part}`) }),
+  })
   return [
-    { edges: ['n'] as Edge[], cursor: 'ns-resize', x: s.x + corner / 2, y: s.y - t, w: s.w - corner, h: t + inside, label: 'верхню стіну' },
-    { edges: ['s'] as Edge[], cursor: 'ns-resize', x: s.x + corner / 2, y: s.y + s.h - inside, w: s.w - corner, h: t + inside, label: 'нижню стіну' },
-    { edges: ['w'] as Edge[], cursor: 'ew-resize', x: s.x - t, y: s.y + corner / 2, w: t + inside, h: s.h - corner, label: 'ліву стіну' },
-    { edges: ['e'] as Edge[], cursor: 'ew-resize', x: s.x + s.w - inside, y: s.y + corner / 2, w: t + inside, h: s.h - corner, label: 'праву стіну' },
-    { edges: ['n', 'w'] as Edge[], cursor: 'nwse-resize', x: s.x - corner / 2, y: s.y - corner / 2, w: corner, h: corner, label: 'лівий верхній кут' },
-    { edges: ['n', 'e'] as Edge[], cursor: 'nesw-resize', x: s.x + s.w - corner / 2, y: s.y - corner / 2, w: corner, h: corner, label: 'правий верхній кут' },
-    { edges: ['s', 'w'] as Edge[], cursor: 'nesw-resize', x: s.x - corner / 2, y: s.y + s.h - corner / 2, w: corner, h: corner, label: 'лівий нижній кут' },
-    { edges: ['s', 'e'] as Edge[], cursor: 'nwse-resize', x: s.x + s.w - corner / 2, y: s.y + s.h - corner / 2, w: corner, h: corner, label: 'правий нижній кут' },
+    grip('n', 'ns-resize', s.x + corner / 2, s.y - th, s.w - corner, th + inside),
+    grip('s', 'ns-resize', s.x + corner / 2, s.y + s.h - inside, s.w - corner, th + inside),
+    grip('w', 'ew-resize', s.x - th, s.y + corner / 2, th + inside, s.h - corner),
+    grip('e', 'ew-resize', s.x + s.w - inside, s.y + corner / 2, th + inside, s.h - corner),
+    grip('nw', 'nwse-resize', s.x - corner / 2, s.y - corner / 2, corner, corner),
+    grip('ne', 'nesw-resize', s.x + s.w - corner / 2, s.y - corner / 2, corner, corner),
+    grip('sw', 'nesw-resize', s.x - corner / 2, s.y + s.h - corner / 2, corner, corner),
+    grip('se', 'nwse-resize', s.x + s.w - corner / 2, s.y + s.h - corner / 2, corner, corner),
   ]
 })
 /**
@@ -143,7 +148,7 @@ const rotateZones = computed(() => {
     x: corner.endsWith('w') ? rect.x - z : rect.x + rect.w,
     y: corner.startsWith('n') ? rect.y - z : rect.y + rect.h,
     w: z, h: z,
-    label: kind === 'room' ? `Потягніть по колу, щоб повернути палату` : `Потягніть по колу, щоб повернути ліжко`,
+    label: t(kind === 'room' ? 'plan.editor.rotateRoom' : 'plan.editor.rotateBed'),
   }))
 })
 
@@ -174,7 +179,7 @@ const dims = computed(() => {
   if (!s || selected.value?.kind !== 'room' || spin.value) return null
   const off = px(26)
   const tick = px(6)
-  return { s, off, tick, font: px(13), w: `${(s.w / 100).toLocaleString('uk-UA')} м`, h: `${(s.h / 100).toLocaleString('uk-UA')} м` }
+  return { s, off, tick, font: px(13), w: metres(s.w), h: metres(s.h) }
 })
 /** A selected bed shows how far it stands from the two nearest walls. */
 const bedDims = computed(() => {
@@ -197,31 +202,40 @@ const bedDims = computed(() => {
 const ghostRoom = computed(() => (drag.value?.kind === 'room' ? drag.value.ghost : null))
 const ghostBed = computed(() => (drag.value?.kind === 'bed' || drag.value?.kind === 'rotate' ? drag.value.ghost : null))
 const blockedShapes = computed(() => (drag.value?.blocked ?? []).map((id) => layout.value.rooms[id]).filter((r): r is RoomShape => !!r))
+/** Centimetres as metres in the reader's way of writing numbers: "3,5" or "3.5". */
+const toMetres = (cm: number) => (cm / 100).toLocaleString(intlLocale())
+const metres = (cm: number) => t('plan.units.metres', { value: toMetres(cm) })
+const sizeText = (w: number, h: number) => t('plan.units.size', { width: toMetres(w), height: toMetres(h) })
 /** A metre on screen, for the scale bar. */
 const metre = computed(() => Math.round(100 * scale.value))
-const floorSize = computed(() => `${(layout.value.floorPlan.width / 100).toLocaleString('uk-UA')} × ${(layout.value.floorPlan.height / 100).toLocaleString('uk-UA')} м`)
+const floorSize = computed(() => sizeText(layout.value.floorPlan.width, layout.value.floorPlan.height))
 const placedRooms = computed(() => rooms.value.filter((r) => layout.value.rooms[r.id]).length)
 const placedBeds = computed(() => Object.values(layout.value.beds).filter(Boolean).length)
+const subtitle = computed(() => t('plan.editor.subtitle', {
+  rooms: t('plan.editor.roomsOnPlan', { placed: placedRooms.value, count: rooms.value.length }),
+  beds: t('plan.bedCount', { count: placedBeds.value }),
+  size: floorSize.value,
+}))
 
 /** One line under the toolbar: what you can do now, or why the plan just held something back. */
 const hint = computed(() => {
   const s = selected.value
-  if (!s) return 'Перетягніть палату: вона прилипне до стіни сусідньої і не заїде на неї. Порожнє місце тягне весь план.'
-  if (s.kind === 'room') return 'Тягніть стіну чи кут, щоб змінити розмір; трохи за кутом, щоб повернути. Сусідні палати посунуться разом. R повертає, стрілки зсувають.'
-  if (s.kind === 'bed') return 'Ліжко рухається лише в межах своєї палати і не заходить на інші ліжка. Тягніть трохи за кутом або натисніть R, щоб повернути.'
-  return 'Тягніть уздовж стін, щоб переставити, зокрема на іншу стіну. Delete прибирає.'
+  if (!s) return t('plan.editor.hints.none')
+  if (s.kind === 'room') return t('plan.editor.hints.room')
+  if (s.kind === 'bed') return t('plan.editor.hints.bed')
+  return t('plan.editor.hints.opening')
 })
 
 /* ---- saving ---- */
 async function suggest() {
-  if (!(await confirm({ title: 'Розставити автоматично?', text: 'Усі палати стануть уздовж коридору, ліжка — уздовж стін. Поточне розташування можна повернути кнопкою «Скасувати дію».', confirmLabel: 'Розставити' }))) return
+  if (!(await confirm({ title: t('plan.editor.suggest.title'), text: t('plan.editor.suggest.text'), confirmLabel: t('plan.editor.suggest.confirm') }))) return
   const s = await $fetch<{ floorPlan: FloorPlan; rooms: { id: string; shape: RoomShape }[]; beds: { id: string; place: BedPlace }[] }>('/api/ward/layout-suggestion')
   editor.commit({ floorPlan: s.floorPlan, rooms: Object.fromEntries(s.rooms.map((r) => [r.id, r.shape])), beds: Object.fromEntries(s.beds.map((b) => [b.id, b.place])) })
   editor.select(null)
   nextTick(editor.fit)
 }
 async function discard() {
-  if (!(await confirm({ title: 'Скасувати зміни?', text: 'План повернеться до останнього збереженого. Цього не можна буде повернути.', confirmLabel: 'Скасувати зміни', cancelLabel: 'Залишити', danger: true }))) return
+  if (!(await confirm({ title: t('plan.editor.discard.title'), text: t('plan.editor.discard.text'), confirmLabel: t('common.cancelChanges'), cancelLabel: t('plan.editor.discard.keep'), danger: true }))) return
   editor.discard()
 }
 const saving = ref(false)
@@ -242,7 +256,7 @@ async function save() {
     await refresh()
   } catch (error) {
     const items = apiErrors(error)
-    problem.value = items.map((e) => e.message).join(' ') || GENERIC_ERROR
+    problem.value = items.map((e) => e.message).join(' ') || genericError()
     const first = items.find((e) => e.field?.startsWith('beds.') || e.field?.startsWith('rooms.'))?.field
     if (first) editor.select({ kind: first.startsWith('beds.') ? 'bed' : 'room', id: first.split('.')[1]! })
   } finally {
@@ -251,44 +265,44 @@ async function save() {
 }
 onBeforeRouteLeave(async () => {
   if (!dirty.value) return true
-  return confirm({ title: 'Піти без збереження?', text: 'Зміни плану не збережуться.', confirmLabel: 'Піти без збереження', cancelLabel: 'Залишитися', danger: true })
+  return confirm({ title: t('plan.editor.leave.title'), text: t('plan.editor.leave.text'), confirmLabel: t('plan.editor.leave.confirm'), cancelLabel: t('plan.editor.leave.stay'), danger: true })
 })
 </script>
 
 <template>
-  <AppPage title="План поверху" :back="{ to: '/settings/rooms', label: 'Палати та ліжка' }">
+  <AppPage :title="t('plan.editor.title')" :back="{ to: '/settings/rooms', label: t('plan.rooms.title') }">
     <template #subtitle>
-      <span>{{ placedRooms }} з {{ rooms.length }} палат на плані, {{ placedBeds }} ліжок, поверх {{ floorSize }}</span>
-      <span v-if="dirty" class="font-medium text-mari-ink">Є незбережені зміни</span>
+      <span>{{ subtitle }}</span>
+      <span v-if="dirty" class="font-medium text-mari-ink">{{ t('plan.editor.unsaved') }}</span>
     </template>
     <template #actions>
       <div class="flex flex-wrap items-center gap-2">
         <div class="flex gap-1">
-          <UiButton size="sm" class="h-11 w-11 px-0" aria-label="Скасувати дію" title="Скасувати дію (Ctrl+Z)" :disabled="!past.length" @click="editor.undo"><Undo2 :size="18" :stroke-width="1.75" aria-hidden="true" /></UiButton>
-          <UiButton size="sm" class="h-11 w-11 px-0" aria-label="Повторити дію" title="Повторити дію (Ctrl+Shift+Z)" :disabled="!future.length" @click="editor.redo"><Redo2 :size="18" :stroke-width="1.75" aria-hidden="true" /></UiButton>
+          <UiButton size="sm" class="h-11 w-11 px-0" :aria-label="t('plan.editor.undo')" :title="t('plan.editor.undoTitle')" :disabled="!past.length" @click="editor.undo"><Undo2 :size="18" :stroke-width="1.75" aria-hidden="true" /></UiButton>
+          <UiButton size="sm" class="h-11 w-11 px-0" :aria-label="t('plan.editor.redo')" :title="t('plan.editor.redoTitle')" :disabled="!future.length" @click="editor.redo"><Redo2 :size="18" :stroke-width="1.75" aria-hidden="true" /></UiButton>
         </div>
-        <UiButton size="sm" class="h-11" @click="suggest">Розставити автоматично</UiButton>
-        <UiButton v-if="dirty" size="sm" class="h-11" @click="discard">Скасувати зміни</UiButton>
-        <UiButton variant="primary" size="sm" class="h-11" :disabled="saving || !dirty || issues.errors.length > 0" @click="save">Зберегти</UiButton>
+        <UiButton size="sm" class="h-11" @click="suggest">{{ t('plan.editor.arrange') }}</UiButton>
+        <UiButton v-if="dirty" size="sm" class="h-11" @click="discard">{{ t('common.cancelChanges') }}</UiButton>
+        <UiButton variant="primary" size="sm" class="h-11" :disabled="saving || !dirty || issues.errors.length > 0" @click="save">{{ t('common.save') }}</UiButton>
       </div>
     </template>
 
     <div class="flex flex-col gap-4">
       <UiAlert v-if="problem">{{ problem }}</UiAlert>
-      <UiAlert v-else-if="savedWarnings.length" tone="info">Збережено. Варто перевірити: {{ savedWarnings.map((w) => w.message).join(' ') }}</UiAlert>
+      <UiAlert v-else-if="savedWarnings.length" tone="info">{{ t('plan.editor.savedWarnings', { warnings: savedWarnings.map((w) => w.message).join(' ') }) }}</UiAlert>
 
       <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <!-- The drawing board: toolbar, status line, canvas. -->
-        <section class="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line" aria-label="Креслення поверху" @keydown="editor.onKey">
+        <section class="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line" :aria-label="t('plan.editor.board')" @keydown="editor.onKey">
           <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-paper px-3 py-2">
-            <div class="flex items-center gap-1" role="group" aria-label="Масштаб">
-              <UiButton size="sm" variant="quiet" class="h-11 w-11 px-0 text-ink" aria-label="Зменшити план" @click="editor.zoom(1 / 1.25)"><Minus :size="18" :stroke-width="1.75" aria-hidden="true" /></UiButton>
-              <UiButton size="sm" variant="quiet" class="h-11 w-11 px-0 text-ink" aria-label="Збільшити план" @click="editor.zoom(1.25)"><Plus :size="18" :stroke-width="1.75" aria-hidden="true" /></UiButton>
-              <UiButton size="sm" variant="quiet" class="h-11" @click="editor.fit"><Maximize :size="16" :stroke-width="1.75" aria-hidden="true" />Весь поверх</UiButton>
+            <div class="flex items-center gap-1" role="group" :aria-label="t('plan.editor.zoom')">
+              <UiButton size="sm" variant="quiet" class="h-11 w-11 px-0 text-ink" :aria-label="t('plan.editor.zoomOut')" @click="editor.zoom(1 / 1.25)"><Minus :size="18" :stroke-width="1.75" aria-hidden="true" /></UiButton>
+              <UiButton size="sm" variant="quiet" class="h-11 w-11 px-0 text-ink" :aria-label="t('plan.editor.zoomIn')" @click="editor.zoom(1.25)"><Plus :size="18" :stroke-width="1.75" aria-hidden="true" /></UiButton>
+              <UiButton size="sm" variant="quiet" class="h-11" @click="editor.fit"><Maximize :size="16" :stroke-width="1.75" aria-hidden="true" />{{ t('plan.editor.fit') }}</UiButton>
             </div>
             <div class="flex items-center gap-2 text-[13px] text-muted" aria-hidden="true">
               <span class="block h-2 border-x-2 border-b-2 border-ink" :style="{ width: `${metre}px` }" />
-              1 м
+              {{ t('plan.units.metres', { value: 1 }) }}
             </div>
           </div>
           <p
@@ -369,12 +383,12 @@ onBeforeRouteLeave(async () => {
                 />
                 <rect
                   v-for="h in handles"
-                  :key="h.label"
+                  :key="h.edges.join('')"
                   v-bind="{ x: h.x, y: h.y, width: h.w, height: h.h }"
                   fill="transparent"
                   :style="{ cursor: h.cursor }"
                   :data-plan-handle="h.edges.join('')"
-                  :aria-label="`Потягніть ${h.label}, щоб змінити розмір палати`"
+                  :aria-label="h.label"
                   @pointerdown.stop="resizingWith = h.cursor; editor.pressWall(selRoomId!, h.edges, $event)"
                 />
               </template>
@@ -383,29 +397,29 @@ onBeforeRouteLeave(async () => {
         </section>
 
         <!-- The inspector: what is selected, and what is not on the plan yet. -->
-        <aside class="flex min-w-0 flex-col rounded-2xl border border-line" aria-label="Властивості вибраного">
+        <aside class="flex min-w-0 flex-col rounded-2xl border border-line" :aria-label="t('plan.editor.inspector')">
           <!-- A door or window -->
           <template v-if="selRoom && roomShape && selOpening">
             <header class="flex flex-col gap-1 border-b border-line px-5 py-4">
               <button type="button" class="w-fit text-[15px] font-medium text-bp" @click="editor.select({ kind: 'room', id: selRoom.id })">{{ selRoom.name }}</button>
-              <h2 class="text-xl leading-[26px] font-semibold">{{ openingName(selOpening.o.kind) }} на {{ WALL_ON[selOpening.o.edge] }} стіні</h2>
+              <h2 class="text-xl leading-[26px] font-semibold">{{ t('plan.editor.opening.title', { opening: openingName(selOpening.o.kind), wall: t(`plan.walls.on.${selOpening.o.edge}`) }) }}</h2>
             </header>
             <div class="flex flex-col gap-4 px-5 py-4">
               <div class="flex flex-col gap-1.5">
-                <span class="text-sm leading-[18px] font-medium" aria-hidden="true">Стіна</span>
-                <UiSegmented v-model="openingWall" label="Стіна, на якій вони стоять" :options="WALLS" />
+                <span class="text-sm leading-[18px] font-medium" aria-hidden="true">{{ t('plan.editor.opening.wall') }}</span>
+                <UiSegmented v-model="openingWall" :label="t('plan.editor.opening.wallLabel')" :options="WALLS" />
               </div>
               <div class="grid grid-cols-2 gap-3">
-                <WardPlanNumberField :key="`o-off-${selOpening.index}-${selOpening.o.edge}`" :label="`Від кута, см`" :value="selOpening.o.offset" :help="CORNER_FROM[selOpening.o.edge]" :apply="(n) => editor.setOpening(selRoom!.id, selOpening!.index, { offset: n })" />
-                <WardPlanNumberField :key="`o-w-${selOpening.index}`" label="Ширина, см" :value="selOpening.o.width" :apply="(n) => editor.setOpening(selRoom!.id, selOpening!.index, { width: n })" />
+                <WardPlanNumberField :key="`o-off-${selOpening.index}-${selOpening.o.edge}`" :label="t('plan.editor.opening.fromCorner')" :value="selOpening.o.offset" :help="cornerFrom(selOpening.o.edge)" :apply="(n) => editor.setOpening(selRoom!.id, selOpening!.index, { offset: n })" />
+                <WardPlanNumberField :key="`o-w-${selOpening.index}`" :label="t('plan.editor.opening.width')" :value="selOpening.o.width" :apply="(n) => editor.setOpening(selRoom!.id, selOpening!.index, { width: n })" />
               </div>
               <div v-if="selOpening.o.kind === 'door'" class="flex flex-col gap-1.5">
-                <span class="text-sm leading-[18px] font-medium" aria-hidden="true">Петлі</span>
-                <UiSegmented v-model="hinge" label="З якого боку петлі дверей" :options="hingeOptions" />
+                <span class="text-sm leading-[18px] font-medium" aria-hidden="true">{{ t('plan.editor.opening.hinges') }}</span>
+                <UiSegmented v-model="hinge" :label="t('plan.editor.opening.hingesLabel')" :options="hingeOptions" />
               </div>
               <div class="flex flex-wrap gap-2 border-t border-line pt-4">
-                <UiButton size="sm" class="h-11" @click="editor.select({ kind: 'room', id: selRoom.id })">До палати</UiButton>
-                <UiButton size="sm" variant="quiet" class="h-11 text-danger hover:bg-danger-soft" @click="editor.removeOpening(selRoom.id, selOpening.index)">Прибрати {{ selOpening.o.kind === 'door' ? 'двері' : 'вікно' }}</UiButton>
+                <UiButton size="sm" class="h-11" @click="editor.select({ kind: 'room', id: selRoom.id })">{{ t('plan.editor.opening.toRoom') }}</UiButton>
+                <UiButton size="sm" variant="quiet" class="h-11 text-danger hover:bg-danger-soft" @click="editor.removeOpening(selRoom.id, selOpening.index)">{{ t(selOpening.o.kind === 'door' ? 'plan.editor.opening.removeDoor' : 'plan.editor.opening.removeWindow') }}</UiButton>
               </div>
             </div>
           </template>
@@ -414,51 +428,51 @@ onBeforeRouteLeave(async () => {
           <template v-else-if="selRoom && roomShape">
             <header class="flex flex-col gap-1 border-b border-line px-5 py-4">
               <h2 class="truncate text-xl leading-[26px] font-semibold" :title="selRoom.name">{{ selRoom.name }}</h2>
-              <p class="text-[15px] text-muted">{{ (roomShape.w / 100).toLocaleString('uk-UA') }} × {{ (roomShape.h / 100).toLocaleString('uk-UA') }} м, ліжок {{ (editor.bedsOf.value[selRoom.id] ?? []).length }}</p>
+              <p class="text-[15px] text-muted">{{ t('plan.editor.room.summary', { size: sizeText(roomShape.w, roomShape.h), beds: t('plan.bedCount', { count: (editor.bedsOf.value[selRoom.id] ?? []).length }) }) }}</p>
             </header>
             <div class="flex flex-col gap-5 px-5 py-4">
-              <section class="flex flex-col gap-3" aria-label="Розмір">
-                <h3 class="text-[15px] font-semibold">Розмір</h3>
+              <section class="flex flex-col gap-3" :aria-label="t('plan.editor.room.size')">
+                <h3 class="text-[15px] font-semibold">{{ t('plan.editor.room.size') }}</h3>
                 <div class="grid grid-cols-2 gap-3">
-                  <WardPlanNumberField label="Ширина, см" :value="roomShape.w" :apply="(n) => editor.setRoomSize(selRoom!.id, 'w', n)" />
-                  <WardPlanNumberField label="Глибина, см" :value="roomShape.h" :apply="(n) => editor.setRoomSize(selRoom!.id, 'h', n)" />
+                  <WardPlanNumberField :label="t('plan.editor.room.width')" :value="roomShape.w" :apply="(n) => editor.setRoomSize(selRoom!.id, 'w', n)" />
+                  <WardPlanNumberField :label="t('plan.editor.room.depth')" :value="roomShape.h" :apply="(n) => editor.setRoomSize(selRoom!.id, 'h', n)" />
                 </div>
                 <div class="flex flex-wrap gap-2">
-                  <UiButton size="sm" class="h-11" @click="editor.fitToBeds(selRoom.id)">Підігнати під ліжка</UiButton>
-                  <UiButton size="sm" class="h-11" :aria-label="`Повернути ${selRoom.name} на 90 градусів`" @click="editor.turnWholeRoom(selRoom.id)"><RotateCw :size="18" :stroke-width="1.75" aria-hidden="true" />Повернути на 90°</UiButton>
+                  <UiButton size="sm" class="h-11" @click="editor.fitToBeds(selRoom.id)">{{ t('plan.editor.room.fitToBeds') }}</UiButton>
+                  <UiButton size="sm" class="h-11" :aria-label="t('plan.editor.room.rotateLabel', { room: selRoom.name })" @click="editor.turnWholeRoom(selRoom.id)"><RotateCw :size="18" :stroke-width="1.75" aria-hidden="true" />{{ t('plan.editor.room.rotate') }}</UiButton>
                 </div>
               </section>
-              <section class="flex flex-col gap-3" aria-label="Ліжка">
-                <h3 class="text-[15px] font-semibold">Ліжка</h3>
+              <section class="flex flex-col gap-3" :aria-label="t('plan.editor.room.beds')">
+                <h3 class="text-[15px] font-semibold">{{ t('plan.editor.room.beds') }}</h3>
                 <div class="flex flex-col gap-1.5">
-                  <span class="text-sm leading-[18px] font-medium" aria-hidden="true">Головами до стіни</span>
-                  <UiSegmented v-model="arrangeWall" label="До якої стіни ставити ліжка головами" :options="WALLS" />
+                  <span class="text-sm leading-[18px] font-medium" aria-hidden="true">{{ t('plan.editor.room.headsTo') }}</span>
+                  <UiSegmented v-model="arrangeWall" :label="t('plan.editor.room.headsToLabel')" :options="WALLS" />
                 </div>
-                <UiButton size="sm" class="h-11 self-start" @click="editor.arrange(selRoom.id, arrangeWall)">Розставити ліжка рядом</UiButton>
+                <UiButton size="sm" class="h-11 self-start" @click="editor.arrange(selRoom.id, arrangeWall)">{{ t('plan.editor.room.lineUp') }}</UiButton>
               </section>
-              <section class="flex flex-col gap-2" aria-label="Двері та вікна">
-                <h3 class="text-[15px] font-semibold">Двері та вікна</h3>
+              <section class="flex flex-col gap-2" :aria-label="t('plan.editor.room.openings')">
+                <h3 class="text-[15px] font-semibold">{{ t('plan.editor.room.openings') }}</h3>
                 <ul v-if="roomShape.openings.length" class="flex flex-col">
                   <li v-for="(o, i) in roomShape.openings" :key="i">
                     <button type="button" class="flex min-h-11 w-full min-w-0 items-center justify-between gap-3 rounded-lg px-2 text-left hover:bg-sheet" @click="editor.select({ kind: 'opening', id: selRoom.id, index: i })">
-                      <span class="truncate font-medium">{{ openingName(o.kind) }}, {{ WALL_LABEL[o.edge].toLowerCase() }} стіна</span>
-                      <span class="shrink-0 text-[13px] text-muted tabular-nums">{{ o.width }} см</span>
+                      <span class="truncate font-medium">{{ t('plan.editor.room.openingOnWall', { opening: openingName(o.kind), wall: t(`plan.walls.name.${o.edge}`) }) }}</span>
+                      <span class="shrink-0 text-[13px] text-muted tabular-nums">{{ t('plan.units.cm', { value: o.width }) }}</span>
                     </button>
                   </li>
                 </ul>
-                <p v-else class="text-[15px] text-mari-ink">У палаті немає дверей.</p>
+                <p v-else class="text-[15px] text-mari-ink">{{ t('plan.editor.room.noDoor') }}</p>
                 <div class="flex flex-wrap gap-2">
-                  <UiButton size="sm" variant="quiet" class="h-11" @click="editor.addOpening(selRoom.id, 'door')">Додати двері</UiButton>
-                  <UiButton size="sm" variant="quiet" class="h-11" @click="editor.addOpening(selRoom.id, 'window')">Додати вікно</UiButton>
+                  <UiButton size="sm" variant="quiet" class="h-11" @click="editor.addOpening(selRoom.id, 'door')">{{ t('plan.editor.room.addDoor') }}</UiButton>
+                  <UiButton size="sm" variant="quiet" class="h-11" @click="editor.addOpening(selRoom.id, 'window')">{{ t('plan.editor.room.addWindow') }}</UiButton>
                 </div>
               </section>
-              <section class="flex flex-col gap-3 border-t border-line pt-4" aria-label="Місце на поверсі">
-                <h3 class="text-[15px] font-semibold">Місце на поверсі</h3>
+              <section class="flex flex-col gap-3 border-t border-line pt-4" :aria-label="t('plan.editor.room.place')">
+                <h3 class="text-[15px] font-semibold">{{ t('plan.editor.room.place') }}</h3>
                 <div class="grid grid-cols-2 gap-3">
-                  <WardPlanNumberField label="Зліва, см" :value="roomShape.x" :apply="(n) => editor.setRoomPlace(selRoom!.id, 'x', n)" />
-                  <WardPlanNumberField label="Згори, см" :value="roomShape.y" :apply="(n) => editor.setRoomPlace(selRoom!.id, 'y', n)" />
+                  <WardPlanNumberField :label="t('plan.editor.room.fromLeft')" :value="roomShape.x" :apply="(n) => editor.setRoomPlace(selRoom!.id, 'x', n)" />
+                  <WardPlanNumberField :label="t('plan.editor.room.fromTop')" :value="roomShape.y" :apply="(n) => editor.setRoomPlace(selRoom!.id, 'y', n)" />
                 </div>
-                <UiButton size="sm" variant="quiet" class="h-11 self-start text-danger hover:bg-danger-soft" @click="editor.unplaceRoom(selRoom.id)">Прибрати палату з плану</UiButton>
+                <UiButton size="sm" variant="quiet" class="h-11 self-start text-danger hover:bg-danger-soft" @click="editor.unplaceRoom(selRoom.id)">{{ t('plan.editor.room.unplace') }}</UiButton>
               </section>
             </div>
           </template>
@@ -467,55 +481,55 @@ onBeforeRouteLeave(async () => {
           <template v-else-if="selBed">
             <header class="flex flex-col gap-1 border-b border-line px-5 py-4">
               <button type="button" class="w-fit text-[15px] font-medium text-bp" @click="editor.select({ kind: 'room', id: selBed.room.id })">{{ selBed.room.name }}</button>
-              <h2 class="text-xl leading-[26px] font-semibold">Ліжко {{ selBed.bed.number }}</h2>
-              <p class="text-[15px] text-muted">{{ !selBed.bed.inUse ? BED_STATE_LABEL.closed : selBed.bed.occupied ? 'Зайняте' : 'Вільне' }}</p>
+              <h2 class="text-xl leading-[26px] font-semibold">{{ t('plan.editor.bedPanel.title', { number: selBed.bed.number }) }}</h2>
+              <p class="text-[15px] text-muted">{{ !selBed.bed.inUse ? BED_STATE_LABEL.closed : t(selBed.bed.occupied ? 'plan.editor.bedPanel.occupied' : 'plan.editor.bedPanel.free') }}</p>
             </header>
             <div class="flex flex-col gap-5 px-5 py-4">
               <div class="flex flex-col gap-1.5">
-                <span class="text-sm leading-[18px] font-medium" aria-hidden="true">Головою до стіни</span>
-                <UiSegmented v-model="bedHead" label="До якої стіни головою стоїть ліжко" :options="WALLS" />
+                <span class="text-sm leading-[18px] font-medium" aria-hidden="true">{{ t('plan.editor.bedPanel.headTo') }}</span>
+                <UiSegmented v-model="bedHead" :label="t('plan.editor.bedPanel.headToLabel')" :options="WALLS" />
               </div>
-              <UiButton size="sm" class="h-11 self-start" @click="editor.turn(selBed.bed.id)"><RotateCw :size="18" :stroke-width="1.75" aria-hidden="true" />Повернути на 90°</UiButton>
-              <section class="flex flex-col gap-3" aria-label="Відстань від стін палати">
-                <h3 class="text-[15px] font-semibold">Відстань від стін палати</h3>
+              <UiButton size="sm" class="h-11 self-start" @click="editor.turn(selBed.bed.id)"><RotateCw :size="18" :stroke-width="1.75" aria-hidden="true" />{{ t('plan.editor.bedPanel.rotate') }}</UiButton>
+              <section class="flex flex-col gap-3" :aria-label="t('plan.editor.bedPanel.distance')">
+                <h3 class="text-[15px] font-semibold">{{ t('plan.editor.bedPanel.distance') }}</h3>
                 <div class="grid grid-cols-2 gap-3">
-                  <WardPlanNumberField label="Від лівої, см" :value="selBed.place.x" :apply="(n) => editor.setBedPlace(selBed!.bed.id, 'x', n)" />
-                  <WardPlanNumberField label="Від верхньої, см" :value="selBed.place.y" :apply="(n) => editor.setBedPlace(selBed!.bed.id, 'y', n)" />
+                  <WardPlanNumberField :label="t('plan.editor.bedPanel.fromLeft')" :value="selBed.place.x" :apply="(n) => editor.setBedPlace(selBed!.bed.id, 'x', n)" />
+                  <WardPlanNumberField :label="t('plan.editor.bedPanel.fromTop')" :value="selBed.place.y" :apply="(n) => editor.setBedPlace(selBed!.bed.id, 'y', n)" />
                 </div>
               </section>
-              <UiButton size="sm" variant="quiet" class="h-11 self-start text-danger hover:bg-danger-soft" @click="editor.unplaceBed(selBed.bed.id)">Прибрати ліжко з плану</UiButton>
+              <UiButton size="sm" variant="quiet" class="h-11 self-start text-danger hover:bg-danger-soft" @click="editor.unplaceBed(selBed.bed.id)">{{ t('plan.editor.bedPanel.unplace') }}</UiButton>
             </div>
           </template>
 
           <!-- Nothing selected -->
           <template v-else>
             <header class="flex flex-col gap-1 border-b border-line px-5 py-4">
-              <h2 class="text-xl leading-[26px] font-semibold">Поверх</h2>
-              <p class="text-[15px] text-muted">Розмір поверху рахується сам за палатами: {{ floorSize }}.</p>
+              <h2 class="text-xl leading-[26px] font-semibold">{{ t('plan.editor.floor.title') }}</h2>
+              <p class="text-[15px] text-muted">{{ t('plan.editor.floor.size', { size: floorSize }) }}</p>
             </header>
             <div class="flex flex-col gap-3 px-5 py-4">
-              <p class="text-[15px] leading-[22px]">Оберіть палату, ліжко, двері чи вікно на плані, щоб пересунути їх або змінити розмір.</p>
+              <p class="text-[15px] leading-[22px]">{{ t('plan.editor.floor.intro') }}</p>
               <ul class="flex flex-col gap-1.5 text-[15px] leading-[22px] text-muted">
-                <li>Палати прилипають до стін сусідніх і ніколи не накладаються.</li>
-                <li>Ліжка лишаються у своїй палаті; палата росте, коли ліжкам тісно.</li>
-                <li>На планшеті один палець тягне, два змінюють масштаб.</li>
+                <li>{{ t('plan.editor.floor.tipRooms') }}</li>
+                <li>{{ t('plan.editor.floor.tipBeds') }}</li>
+                <li>{{ t('plan.editor.floor.tipTouch') }}</li>
               </ul>
             </div>
           </template>
 
-          <section v-if="issues.warnings.length" class="flex flex-col gap-2 border-t border-line px-5 py-4" aria-label="Варто перевірити">
-            <h3 class="text-[15px] font-semibold">Варто перевірити</h3>
+          <section v-if="issues.warnings.length" class="flex flex-col gap-2 border-t border-line px-5 py-4" :aria-label="t('plan.editor.warnings')">
+            <h3 class="text-[15px] font-semibold">{{ t('plan.editor.warnings') }}</h3>
             <p v-for="w in issues.warnings" :key="w.message" class="text-[15px] leading-[22px] text-mari-ink">{{ w.message }}</p>
           </section>
-          <section v-if="editor.unplacedRooms.value.length || editor.unplacedBeds.value.length" class="flex flex-col gap-1 border-t border-line px-5 py-4" aria-label="Ще не на плані">
-            <h3 class="mb-1 text-[15px] font-semibold">Ще не на плані</h3>
+          <section v-if="editor.unplacedRooms.value.length || editor.unplacedBeds.value.length" class="flex flex-col gap-1 border-t border-line px-5 py-4" :aria-label="t('plan.editor.unplaced')">
+            <h3 class="mb-1 text-[15px] font-semibold">{{ t('plan.editor.unplaced') }}</h3>
             <div v-for="r in editor.unplacedRooms.value" :key="r.id" class="flex min-h-11 items-center gap-2">
               <span class="min-w-0 flex-1 truncate" :title="r.name">{{ r.name }}</span>
-              <UiButton size="sm" variant="quiet" class="h-11" :aria-label="`Поставити ${r.name} на план`" @click="editor.putRoom(r.id)">Поставити</UiButton>
+              <UiButton size="sm" variant="quiet" class="h-11" :aria-label="t('plan.editor.putLabel', { name: r.name })" @click="editor.putRoom(r.id)">{{ t('plan.editor.put') }}</UiButton>
             </div>
             <div v-for="x in editor.unplacedBeds.value" :key="x.bed.id" class="flex min-h-11 items-center gap-2">
-              <span class="min-w-0 flex-1 truncate">{{ x.room.name }}, ліжко {{ x.bed.number }}</span>
-              <UiButton size="sm" variant="quiet" class="h-11" :aria-label="`Поставити ${x.room.name}, ліжко ${x.bed.number} на план`" @click="editor.putBed(x.room.id, x.bed.id)">Поставити</UiButton>
+              <span class="min-w-0 flex-1 truncate">{{ bedLabel(x.room.name, x.bed.number) }}</span>
+              <UiButton size="sm" variant="quiet" class="h-11" :aria-label="t('plan.editor.putLabel', { name: bedLabel(x.room.name, x.bed.number) })" @click="editor.putBed(x.room.id, x.bed.id)">{{ t('plan.editor.put') }}</UiButton>
             </div>
           </section>
         </aside>

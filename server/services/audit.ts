@@ -1,3 +1,4 @@
+import { hasMessage, t, type MessageKey } from '#shared/i18n'
 import type { AuditKind } from '#shared/schemas/audit'
 import type { AuditRow } from '#shared/types/audit'
 import { fullName } from '#shared/utils/names'
@@ -27,23 +28,16 @@ const KIND_OF: Record<string, AuditKind> = {
 }
 const kindOf = (object: string): AuditKind => KIND_OF[object] ?? 'settings'
 
-/** Actions in the words a nurse or a manager would use. */
-const TEXT: Record<string, string> = {
-  'user.login': 'Вхід паролем', 'user.switch_user': 'Вхід за PIN', 'user.setup': 'Перше налаштування OpenWard', 'user.first_login': 'Перший вхід',
-  'user.change_pin': 'Новий PIN', 'user.create': 'Новий обліковий запис', 'user.update': 'Зміна облікового запису', 'user.reset_password': 'Новий тимчасовий пароль',
-  'user.add_staff': 'Додано до персоналу',
-  'invite.create': 'Запрошення', 'invite.revoke': 'Запрошення скасовано', 'invite.accept_invite': 'Прийнято запрошення',
-  'api_key.create': 'Новий ключ доступу', 'api_key.revoke': 'Ключ доступу відкликано',
-  'patient.admit': 'Прийняття', 'patient.transfer': 'Переведення', 'patient.status': 'Зміна статусу', 'patient.update': 'Зміна даних пацієнта',
-  'administration.create': 'Списання', 'administration.correct': 'Виправлення списання',
-  'drug.create': 'Новий препарат', 'drug.update': 'Зміна препарату', 'drug.receive': 'Отримання на склад', 'drug.adjust': 'Перерахунок', 'drug.opening': 'Початковий залишок',
-  'field.create': 'Нове поле', 'field.update': 'Зміна поля', 'field.reorder': 'Порядок полів', 'field.archive': 'Поле в архіві', 'field.restore': 'Поле повернуто', 'field.delete': 'Поле видалено назавжди',
-  'status.create': 'Новий статус', 'status.update': 'Зміна статусу перебування', 'status.archive': 'Статус в архіві', 'status.restore': 'Статус повернуто', 'status.reorder': 'Порядок статусів', 'status.delete': 'Статус видалено назавжди',
-  'room.create': 'Нова палата', 'room.update': 'Зміна палати', 'room.add_beds': 'Нові ліжка', 'room.reorder': 'Порядок палат', 'room.archive': 'Палата в архіві', 'room.restore': 'Палату повернуто',
-  'bed.close': 'Ліжко закрито', 'bed.open': 'Ліжко відкрито', 'bed.archive': 'Ліжко в архіві', 'bed.restore': 'Ліжко повернуто',
-  'ward.update': 'Дані відділення', 'ward.layout': 'План поверху',
-  'report.create': 'Новий звіт', 'report.update': 'Зміна звіту', 'report.archive': 'Звіт в архіві',
-  'template.apply_template': 'Застосовано шаблон', 'settings.update': 'Налаштування безпеки', 'backup.restore_check': 'Перевірка резервної копії',
+/**
+ * An action in the words a nurse or a manager would use (`admin.audit.actions.<object>.<action>`),
+ * in the reader's language: the log stores codes, so it reads in whoever's language opens it.
+ * Saved settings say which ones (`admin.audit.settings.<id>`): security, the ward's language.
+ */
+function actionText(object: string, action: string, objectId: string): string {
+  const specific = `admin.audit.settings.${objectId}`
+  if (object === 'settings' && action === 'update' && hasMessage(specific)) return t(specific as MessageKey)
+  const key = `admin.audit.actions.${object}.${action}`
+  return hasMessage(key) ? t(key as MessageKey) : `${object}: ${action}`
 }
 
 /** Names and pages for the records the log points to, read in one query per kind of record. */
@@ -70,7 +64,7 @@ async function targets(db: Db, rows: { object: string; object_id: string }[]) {
   for (const d of drugs) put('drug', d.id, d.name, `/stock/${d.id}`)
   for (const u of users) put('user', u.id, u.name)
   for (const r of rooms) put('room', r.id, r.name)
-  for (const b of beds) put('bed', b.id, `${b.room}, ліжко ${b.number}`)
+  for (const b of beds) put('bed', b.id, t('admin.audit.bed', { room: b.room, number: b.number }))
   for (const f of fields) put('field', f.id, f.label)
   for (const s of statuses) put('status', s.id, s.label)
   for (const r of reports) put('report', r.id, r.name, `/reports/${r.id}`)
@@ -98,7 +92,7 @@ export async function listAudit(db: Db, query: { date: string; userId?: string |
       id: r.id, at: r.at, userId: r.user_id, who: r.who ?? (r.user_id === 'system' ? 'OpenWard' : null),
       viaKey: typeof data['viaKeyName'] === 'string' ? data['viaKeyName'] : null,
       kind: kindOf(r.object), object: r.object, objectId: r.object_id, action: r.action,
-      text: TEXT[`${r.object}.${r.action}`] ?? `${r.object}: ${r.action}`,
+      text: actionText(r.object, r.action, r.object_id),
       target: target?.name ?? null, link: target?.link ?? null, data,
     }
   })

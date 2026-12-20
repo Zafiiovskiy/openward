@@ -99,12 +99,13 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 | GET | `/api/accounts` | accounts.manage | — | Everyone with an account: role, permissions, whether they have a PIN. |
 | POST | `/api/accounts` | accounts.manage | body: `createAccountInput` | Create an account with a temporary password. |
 | PATCH | `/api/accounts/:id` | accounts.manage | body: `updateAccountInput` | Change a person's role, extra permissions, or turn the account off or on. |
+| GET | `/api/accounts/:id/avatar` | будь-хто, хто ввійшов | — | A person's photo (image bytes). Its address carries a version, so it is cached until it changes. |
 | POST | `/api/accounts/:id/reset-password` | accounts.manage | — | Give a person a temporary password; they choose a new one at next sign-in. |
 | POST | `/api/auth/first-login` | будь-хто, хто ввійшов | body: `firstLoginInput` | First sign-in with a temporary password: set a new password and a PIN. |
 | POST | `/api/auth/lock` | будь-хто, хто ввійшов | — | Lock the shared station now; a PIN opens it again. |
 | POST | `/api/auth/login` | без входу | body: `loginInput` | Sign in with login and password; sets the session cookie. |
 | POST | `/api/auth/logout` | без входу | — | Sign out of this browser. |
-| GET | `/api/auth/me` | без входу | — | Who is signed in, with their permissions, and the ward's lock time and PIN length. |
+| GET | `/api/auth/me` | без входу | — | Who is signed in, with their permissions, the ward's lock time and PIN length, and the language to show. |
 | POST | `/api/auth/pin` | будь-хто, хто ввійшов | body: `changePinInput` | Set or change one's own PIN. |
 | GET | `/api/auth/station-users` | будь-хто, хто ввійшов | — | People who can switch to this shared computer with their PIN. |
 | POST | `/api/auth/switch` | будь-хто, хто ввійшов | body: `switchInput` | Hand the shared station to another person, or unlock it: a PIN starts a new session, the old one ends. |
@@ -119,6 +120,9 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 
 | Method | Path | Permission | Input | What it does |
 |---|---|---|---|---|
+| PATCH | `/api/account` | будь-хто, хто ввійшов | body: `profileInput` | Change your own name (surname, first name, patronymic) as it shows on beds, signatures and the journal. |
+| DELETE | `/api/account/avatar` | будь-хто, хто ввійшов | — | Remove your photo; your initials show instead. |
+| PUT | `/api/account/avatar` | будь-хто, хто ввійшов | body: `avatarInput` | Set your photo: a data URL (WebP, PNG or JPEG) of at most 200 KB, already cropped square; it is shown as a circle. |
 | GET | `/api/audit` | settings.manage | query: `auditQuery` | One day of the Журнал дій: who did what and when, in words, newest first; filter by person or kind. |
 | GET | `/api/backups` | settings.manage | — | Backup state: where copies go, when the copy last caught up, the database's size and counts. |
 | POST | `/api/backups/check` | settings.manage | — | Restore the backup into a temporary file and check it is whole and up to date. The live data is not touched. |
@@ -127,6 +131,10 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 | GET | `/api/keys` | settings.manage | — | API keys: who owns each, what it may do, whether it may see patients' data, when it was last used. |
 | POST | `/api/keys` | settings.manage | body: `createKeyInput` | Make an API key for a script or an MCP client. The key is shown once, in this response. |
 | POST | `/api/keys/:id/revoke` | settings.manage | — | Revoke an API key; it stops working at once. |
+| GET | `/api/preferences` | будь-хто, хто ввійшов | — | Your own language, if you chose one (`preference`), the ward's default, and the one you read now. |
+| PUT | `/api/preferences` | будь-хто, хто ввійшов | body: `preferencesInput` | Choose your own interface language (`uk` or `en`), or `null` to follow the ward's default. |
+| GET | `/api/settings/localization` | settings.manage | — | The ward's default language: for everyone who hasn't chosen their own, and on the sign-in page. |
+| PUT | `/api/settings/localization` | settings.manage | body: `localizationInput` | Set the ward's default language (`uk` or `en`). People who chose their own keep it. |
 | GET | `/api/settings/security` | settings.manage | — | The lock time and PIN length, and how many people still have a PIN of the other length. |
 | PUT | `/api/settings/security` | settings.manage | body: `securityInput` | Set how long the station may stay idle before it locks (0: never) and how many digits new PINs have. |
 | GET | `/api/staff` | settings.manage | — | The ward's people: names, logins, roles and whether they can sign in yet. No passwords or PINs. |

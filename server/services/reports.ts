@@ -1,3 +1,4 @@
+import { intlLocale, t, type MessageKey } from '#shared/i18n'
 import { newId, type ReportId, type UserId } from '#shared/ids'
 import type { CurrentUser } from '#shared/types/auth'
 import { formatValue, isEmpty } from '#shared/fields/engine'
@@ -28,13 +29,19 @@ interface Column<Row> extends ReportColumn {
 
 const col = <Row>(c: Column<Row>) => c
 
+/** The object a column belongs to, in the reader's language. */
+const groupText = (key: 'dose' | 'patient' | 'stay' | 'drug' | 'movement') => t(`reports.groups.${key}`)
+
+/** Choices for a yes-or-no column, in the reader's language. */
+const yesNo = () => [{ value: 'true', label: t('reports.yes') }, { value: 'false', label: t('reports.no') }]
+
 /** Columns for a clinic's fields, reading the field values through `pick`. */
 function fieldColumns<Row>(defs: FieldDef[], prefix: string, group: string, pick: (row: Row) => FieldValues): Column<Row>[] {
   return defs.filter((d) => !d.archived).map((d) => col<Row>({
     key: `${prefix}.${d.key}`, label: d.label, group,
     kind: d.type === 'number' || (d.type === 'computed' && d.compute?.fn !== 'bsa_m2') ? 'number' : d.type === 'date' ? 'date' : 'text',
     options: isChoice(d.type) ? d.options.filter((o) => !o.archived).map(({ value, label }) => ({ value, label }))
-      : d.type === 'boolean' ? [{ value: 'true', label: 'так' }, { value: 'false', label: 'ні' }] : undefined,
+      : d.type === 'boolean' ? yesNo() : undefined,
     raw: (r) => { const v = pick(r)[d.key]; return typeof v === 'boolean' ? String(v) : v },
     cell: (r) => {
       const values = pick(r)
@@ -88,21 +95,20 @@ async function doseRows(db: Db, { start, end }: Bounds): Promise<DoseRow[]> {
 }
 
 function doseColumns(defs: FieldDef[]): Column<DoseRow>[] {
-  const yesNo = [{ value: 'true', label: 'так' }, { value: 'false', label: 'ні' }]
   return [
-    col<DoseRow>({ key: 'dose.givenAt', label: 'Дата і час', group: 'Списання', kind: 'datetime', raw: (r) => r.givenAt, cell: (r) => r.givenAt }),
-    col<DoseRow>({ key: 'dose.quantity', label: 'Кількість', group: 'Списання', kind: 'number', summable: true, raw: (r) => r.quantity, cell: (r) => r.quantity }),
-    col<DoseRow>({ key: 'dose.unit', label: 'Одиниця', group: 'Списання', kind: 'text', raw: (r) => r.unit, cell: (r) => r.unit }),
-    col<DoseRow>({ key: 'dose.signer', label: 'Підпис', group: 'Списання', kind: 'text', raw: (r) => r.signer, cell: (r) => r.signer }),
-    col<DoseRow>({ key: 'dose.recordedAt', label: 'Записано', group: 'Списання', kind: 'datetime', raw: (r) => r.recordedAt, cell: (r) => r.recordedAt }),
-    col<DoseRow>({ key: 'dose.corrected', label: 'Виправлено', group: 'Списання', kind: 'text', options: yesNo, raw: (r) => String(r.corrected), cell: (r) => (r.corrected ? `так${r.reason ? `: ${r.reason}` : ''}` : 'ні') }),
-    col<DoseRow>({ key: 'dose.bed', label: 'Ліжко', group: 'Списання', kind: 'text', raw: (r) => r.bed, cell: (r) => r.bed }),
-    col<DoseRow>({ key: 'patient.name', label: 'Прізвище та ім’я', group: 'Пацієнт', kind: 'text', raw: (r) => r.patient, cell: (r) => r.patient }),
-    col<DoseRow>({ key: 'patient.historyNo', label: 'Номер історії', group: 'Пацієнт', kind: 'text', raw: (r) => r.historyNo, cell: (r) => r.historyNo }),
-    ...fieldColumns<DoseRow>(defs.filter((d) => d.object === 'patient'), 'patient', 'Пацієнт', (r) => r.patientFields),
-    ...fieldColumns<DoseRow>(defs.filter((d) => d.object === 'admission'), 'stay', 'Перебування', (r) => r.stayFields),
-    col<DoseRow>({ key: 'drug.name', label: 'Назва препарату', group: 'Препарат', kind: 'text', raw: (r) => r.drug, cell: (r) => r.drug }),
-    ...fieldColumns<DoseRow>(defs.filter((d) => d.object === 'drug'), 'drug', 'Препарат', (r) => r.drugFields),
+    col<DoseRow>({ key: 'dose.givenAt', label: t('reports.columns.dose.givenAt'), group: groupText('dose'), kind: 'datetime', raw: (r) => r.givenAt, cell: (r) => r.givenAt }),
+    col<DoseRow>({ key: 'dose.quantity', label: t('reports.columns.dose.quantity'), group: groupText('dose'), kind: 'number', summable: true, raw: (r) => r.quantity, cell: (r) => r.quantity }),
+    col<DoseRow>({ key: 'dose.unit', label: t('reports.columns.dose.unit'), group: groupText('dose'), kind: 'text', raw: (r) => r.unit, cell: (r) => r.unit }),
+    col<DoseRow>({ key: 'dose.signer', label: t('reports.columns.dose.signer'), group: groupText('dose'), kind: 'text', raw: (r) => r.signer, cell: (r) => r.signer }),
+    col<DoseRow>({ key: 'dose.recordedAt', label: t('reports.columns.dose.recordedAt'), group: groupText('dose'), kind: 'datetime', raw: (r) => r.recordedAt, cell: (r) => r.recordedAt }),
+    col<DoseRow>({ key: 'dose.corrected', label: t('reports.columns.dose.corrected'), group: groupText('dose'), kind: 'text', options: yesNo(), raw: (r) => String(r.corrected), cell: (r) => (r.corrected ? (r.reason ? t('reports.correctedBecause', { reason: r.reason }) : t('reports.yes')) : t('reports.no')) }),
+    col<DoseRow>({ key: 'dose.bed', label: t('reports.columns.dose.bed'), group: groupText('dose'), kind: 'text', raw: (r) => r.bed, cell: (r) => r.bed }),
+    col<DoseRow>({ key: 'patient.name', label: t('reports.columns.patient.name'), group: groupText('patient'), kind: 'text', raw: (r) => r.patient, cell: (r) => r.patient }),
+    col<DoseRow>({ key: 'patient.historyNo', label: t('reports.columns.patient.historyNo'), group: groupText('patient'), kind: 'text', raw: (r) => r.historyNo, cell: (r) => r.historyNo }),
+    ...fieldColumns<DoseRow>(defs.filter((d) => d.object === 'patient'), 'patient', groupText('patient'), (r) => r.patientFields),
+    ...fieldColumns<DoseRow>(defs.filter((d) => d.object === 'admission'), 'stay', groupText('stay'), (r) => r.stayFields),
+    col<DoseRow>({ key: 'drug.name', label: t('reports.columns.drug.name'), group: groupText('drug'), kind: 'text', raw: (r) => r.drug, cell: (r) => r.drug }),
+    ...fieldColumns<DoseRow>(defs.filter((d) => d.object === 'drug'), 'drug', groupText('drug'), (r) => r.drugFields),
   ]
 }
 
@@ -128,17 +134,17 @@ async function stockRows(db: Db, { start, end }: Bounds): Promise<StockMonthRow[
 }
 
 function stockColumns(defs: FieldDef[], p: Period): Column<StockMonthRow>[] {
-  // "На 01.12", or "На 01.12 08:00" when the period starts or ends inside a day.
-  const at = (d: string, t: string) => `На ${formatDay(d).slice(0, 5)}${p.fromTime === DAY_START && p.toTime === DAY_END ? '' : ` ${t}`}`
-  const n = (key: keyof StockMonthRow, label: string) => col<StockMonthRow>({ key: `stock.${key}`, label, group: 'Рух', kind: 'number', summable: key !== 'opening' && key !== 'closing', raw: (r) => r[key], cell: (r) => r[key] as number })
+  // "На 01.12", or "На 01.12 08:00" when the period starts or ends inside a day (English "On 01/12").
+  const at = (d: string, time: string) => t('reports.columns.stock.at', { date: `${formatDay(d).slice(0, 5)}${p.fromTime === DAY_START && p.toTime === DAY_END ? '' : ` ${time}`}` })
+  const n = (key: keyof StockMonthRow, label: string) => col<StockMonthRow>({ key: `stock.${key}`, label, group: groupText('movement'), kind: 'number', summable: key !== 'opening' && key !== 'closing', raw: (r) => r[key], cell: (r) => r[key] as number })
   return [
-    col<StockMonthRow>({ key: 'drug.name', label: 'Назва препарату', group: 'Препарат', kind: 'text', raw: (r) => r.drug, cell: (r) => r.drug }),
-    col<StockMonthRow>({ key: 'drug.unit', label: 'Одиниця', group: 'Препарат', kind: 'text', raw: (r) => r.unit, cell: (r) => r.unit }),
-    ...fieldColumns<StockMonthRow>(defs.filter((d) => d.object === 'drug'), 'drug', 'Препарат', (r) => r.drugFields),
+    col<StockMonthRow>({ key: 'drug.name', label: t('reports.columns.drug.name'), group: groupText('drug'), kind: 'text', raw: (r) => r.drug, cell: (r) => r.drug }),
+    col<StockMonthRow>({ key: 'drug.unit', label: t('reports.columns.drug.unit'), group: groupText('drug'), kind: 'text', raw: (r) => r.unit, cell: (r) => r.unit }),
+    ...fieldColumns<StockMonthRow>(defs.filter((d) => d.object === 'drug'), 'drug', groupText('drug'), (r) => r.drugFields),
     n('opening', at(p.from, p.fromTime)),
-    n('received', 'Отримано'),
-    n('writtenOff', 'Списано'),
-    n('corrections', 'Виправлення'),
+    n('received', t('reports.columns.stock.received')),
+    n('writtenOff', t('reports.columns.stock.writtenOff')),
+    n('corrections', t('reports.columns.stock.corrections')),
     n('closing', at(p.to, p.toTime)),
   ]
 }
@@ -172,26 +178,23 @@ async function stayRows(db: Db, { start, end }: Bounds): Promise<StayRow[]> {
 
 function stayColumns(defs: FieldDef[], statuses: { value: string; label: string }[]): Column<StayRow>[] {
   return [
-    col<StayRow>({ key: 'patient.name', label: 'Прізвище та ім’я', group: 'Пацієнт', kind: 'text', raw: (r) => r.patient, cell: (r) => r.patient }),
-    col<StayRow>({ key: 'patient.historyNo', label: 'Номер історії', group: 'Пацієнт', kind: 'text', raw: (r) => r.historyNo, cell: (r) => r.historyNo }),
-    ...fieldColumns<StayRow>(defs.filter((d) => d.object === 'patient'), 'patient', 'Пацієнт', (r) => r.patientFields),
-    col<StayRow>({ key: 'stay.admittedAt', label: 'Прийнято', group: 'Перебування', kind: 'datetime', raw: (r) => r.admittedAt, cell: (r) => r.admittedAt }),
-    col<StayRow>({ key: 'stay.endedAt', label: 'Завершено', group: 'Перебування', kind: 'datetime', raw: (r) => r.endedAt, cell: (r) => r.endedAt }),
-    col<StayRow>({ key: 'stay.status', label: 'Статус', group: 'Перебування', kind: 'text', options: statuses, raw: (r) => r.status, cell: (r) => r.status }),
-    col<StayRow>({ key: 'stay.bed', label: 'Ліжко', group: 'Перебування', kind: 'text', raw: (r) => r.bed, cell: (r) => r.bed }),
-    col<StayRow>({ key: 'stay.days', label: 'Днів', group: 'Перебування', kind: 'number', raw: (r) => r.days, cell: (r) => r.days }),
-    col<StayRow>({ key: 'stay.doses', label: 'Списань за період', group: 'Перебування', kind: 'number', summable: true, raw: (r) => r.doses, cell: (r) => r.doses }),
-    ...fieldColumns<StayRow>(defs.filter((d) => d.object === 'admission'), 'stay', 'Перебування', (r) => r.stayFields),
+    col<StayRow>({ key: 'patient.name', label: t('reports.columns.patient.name'), group: groupText('patient'), kind: 'text', raw: (r) => r.patient, cell: (r) => r.patient }),
+    col<StayRow>({ key: 'patient.historyNo', label: t('reports.columns.patient.historyNo'), group: groupText('patient'), kind: 'text', raw: (r) => r.historyNo, cell: (r) => r.historyNo }),
+    ...fieldColumns<StayRow>(defs.filter((d) => d.object === 'patient'), 'patient', groupText('patient'), (r) => r.patientFields),
+    col<StayRow>({ key: 'stay.admittedAt', label: t('reports.columns.stay.admittedAt'), group: groupText('stay'), kind: 'datetime', raw: (r) => r.admittedAt, cell: (r) => r.admittedAt }),
+    col<StayRow>({ key: 'stay.endedAt', label: t('reports.columns.stay.endedAt'), group: groupText('stay'), kind: 'datetime', raw: (r) => r.endedAt, cell: (r) => r.endedAt }),
+    col<StayRow>({ key: 'stay.status', label: t('reports.columns.stay.status'), group: groupText('stay'), kind: 'text', options: statuses, raw: (r) => r.status, cell: (r) => r.status }),
+    col<StayRow>({ key: 'stay.bed', label: t('reports.columns.stay.bed'), group: groupText('stay'), kind: 'text', raw: (r) => r.bed, cell: (r) => r.bed }),
+    col<StayRow>({ key: 'stay.days', label: t('reports.columns.stay.days'), group: groupText('stay'), kind: 'number', raw: (r) => r.days, cell: (r) => r.days }),
+    col<StayRow>({ key: 'stay.doses', label: t('reports.columns.stay.doses'), group: groupText('stay'), kind: 'number', summable: true, raw: (r) => r.doses, cell: (r) => r.doses }),
+    ...fieldColumns<StayRow>(defs.filter((d) => d.object === 'admission'), 'stay', groupText('stay'), (r) => r.stayFields),
   ]
 }
 
 /* ---------- catalog and running ---------- */
 
-const SOURCE_TEXT: Record<ReportSource, { label: string; description: string }> = {
-  administrations: { label: 'Списання', description: 'Кожен запис журналу окремим рядком, з виправленою кількістю' },
-  stock: { label: 'Рух складу', description: 'По препаратах: на початок, отримано, списано, на кінець' },
-  stays: { label: 'Перебування', description: 'Пацієнти, що лежали у відділенні за період' },
-}
+/** A source's words in the reader's language, read when the catalog is asked for or a report runs. */
+const sourceText = (source: ReportSource) => ({ label: t(`reports.sources.${source}.label`), description: t(`reports.sources.${source}.description`) })
 
 interface Period { from: string; to: string; fromTime: string; toTime: string }
 
@@ -208,7 +211,7 @@ const strip = ({ raw: _r, cell: _c, ...c }: Column<never>): ReportColumn => c
 /** Everything the setup page offers: each source with its columns. */
 export async function reportCatalog(db: Db): Promise<ReportSourceInfo[]> {
   const out: ReportSourceInfo[] = []
-  for (const key of ['administrations', 'stock', 'stays'] as const) out.push({ key, ...SOURCE_TEXT[key], columns: (await columnsFor(db, key)).map(strip) })
+  for (const key of ['administrations', 'stock', 'stays'] as const) out.push({ key, ...sourceText(key), columns: (await columnsFor(db, key)).map(strip) })
   return out
 }
 
@@ -223,7 +226,6 @@ function matches(f: ReportFilter, value: unknown): boolean {
   }
 }
 
-const OP_TEXT: Record<ReportFilter['op'], string> = { eq: '=', neq: '≠', in: 'одне з', notEmpty: 'заповнено', empty: 'не заповнено' }
 
 /** Run a report for a period: rows, totals and a plain summary of what was asked. */
 export async function runReport(db: Db, input: RunReportInput): Promise<ReportResult> {
@@ -233,7 +235,7 @@ export async function runReport(db: Db, input: RunReportInput): Promise<ReportRe
   const byKey = new Map(all.map((c) => [c.key, c]))
   const unknown = def.columns.filter((k) => !byKey.has(k))
   const columns = def.columns.map((k) => byKey.get(k)).filter((c): c is Column<never> => Boolean(c))
-  if (!columns.length) throw new AppError(422, 'no_columns', 'Жодне з обраних полів більше не існує. Додайте поля.', 'columns')
+  if (!columns.length) throw new AppError(422, 'no_columns', t('reports.errors.noColumns'), 'columns')
 
   const range = bounds(from, to, fromTime, toTime)
   const source = def.source === 'administrations' ? await doseRows(db, range) : def.source === 'stock' ? await stockRows(db, range) : await stayRows(db, range)
@@ -243,7 +245,7 @@ export async function runReport(db: Db, input: RunReportInput): Promise<ReportRe
     if (c) rows = rows.filter((r) => matches(f, c.raw(r)))
   }
   const group = def.groupBy ? byKey.get(def.groupBy) : undefined
-  if (group) rows = [...rows].sort((a, b) => String(group.cell(a) ?? '').localeCompare(String(group.cell(b) ?? ''), 'uk'))
+  if (group) rows = [...rows].sort((a, b) => String(group.cell(a) ?? '').localeCompare(String(group.cell(b) ?? ''), intlLocale()))
 
   const out = rows.map((r) => Object.fromEntries([...columns, ...(group && !columns.includes(group) ? [group] : [])].map((c) => [c.key, c.cell(r)])))
   const totals: Record<string, number> = {}
@@ -252,17 +254,17 @@ export async function runReport(db: Db, input: RunReportInput): Promise<ReportRe
   const filterText = def.filters.map((f) => {
     const c = byKey.get(f.column)
     const value = Array.isArray(f.value) ? f.value.map((v) => c?.options?.find((o) => o.value === v)?.label ?? v).join(', ') : c?.options?.find((o) => o.value === String(f.value))?.label ?? f.value
-    return `${c?.label ?? f.column} ${OP_TEXT[f.op]}${f.op === 'empty' || f.op === 'notEmpty' ? '' : ` ${String(value)}`}`
+    return `${c?.label ?? f.column} ${t(`reports.ops.${f.op}`)}${f.op === 'empty' || f.op === 'notEmpty' ? '' : ` ${String(value)}`}`
   })
   const summary = [
-    `Що: ${SOURCE_TEXT[def.source].label.toLowerCase()}.`,
-    group ? `Групування: ${group.label}.` : 'Без групування.',
-    filterText.length ? `Фільтри: ${filterText.join('; ')}.` : 'Фільтрів немає.',
-    unknown.length ? `Пропущено поля, яких уже немає: ${unknown.length}.` : '',
+    t('reports.summary.what', { source: sourceText(def.source).label.toLowerCase() }),
+    group ? t('reports.summary.grouping', { column: group.label }) : t('reports.summary.noGrouping'),
+    filterText.length ? t('reports.summary.filters', { filters: filterText.join('; ') }) : t('reports.summary.noFilters'),
+    unknown.length ? t('reports.summary.skipped', { count: unknown.length }) : '',
   ].filter(Boolean).join(' ')
 
   return {
-    name: input.name || 'Звіт', from, to, fromTime, toTime, generatedAt: new Date().toISOString(),
+    name: input.name || t('reports.defaultName'), from, to, fromTime, toTime, generatedAt: new Date().toISOString(),
     columns: [...columns, ...(group && !columns.includes(group) ? [group] : [])].map(strip),
     rows: out, totals, summary,
   }
@@ -270,43 +272,43 @@ export async function runReport(db: Db, input: RunReportInput): Promise<ReportRe
 
 /* ---------- saved reports ---------- */
 
-/** Ready-made reports every ward starts with; they can be run and copied. */
-export const BUILT_IN: SavedReport[] = [
+/** Ready-made reports every ward starts with; they can be run and copied. Names are translated when listed. */
+export const BUILT_IN: (Omit<SavedReport, 'name'> & { name: MessageKey })[] = [
   {
-    id: 'builtin:writeoffs', name: 'Списання з даними пацієнта', builtIn: true, updatedAt: null,
+    id: 'builtin:writeoffs', name: 'reports.builtin.writeoffs', builtIn: true, updatedAt: null,
     definition: { source: 'administrations', columns: ['dose.givenAt', 'patient.name', 'patient.historyNo', 'stay.diagnosis', 'drug.name', 'drug.detail', 'dose.quantity', 'dose.unit', 'dose.signer'], filters: [], groupBy: null },
   },
   {
-    id: 'builtin:monthly_stock', name: 'Місячний звіт для складу', builtIn: true, updatedAt: null,
+    id: 'builtin:monthly_stock', name: 'reports.builtin.monthlyStock', builtIn: true, updatedAt: null,
     definition: { source: 'stock', columns: ['drug.name', 'drug.detail', 'drug.unit', 'stock.opening', 'stock.received', 'stock.writtenOff', 'stock.corrections', 'stock.closing'], filters: [], groupBy: null },
   },
 ]
 
 export async function listReports(db: Db): Promise<SavedReport[]> {
   const rows = await db.selectFrom('reports').selectAll().where('archived_at', 'is', null).orderBy('name').execute()
-  return [...BUILT_IN, ...rows.map((r) => ({ id: r.id, name: r.name, definition: JSON.parse(r.definition) as ReportDefinition, builtIn: false, updatedAt: r.updated_at }))]
+  return [...BUILT_IN.map((r) => ({ ...r, name: t(r.name) })), ...rows.map((r) => ({ id: r.id, name: r.name, definition: JSON.parse(r.definition) as ReportDefinition, builtIn: false, updatedAt: r.updated_at }))]
 }
 
 export async function saveReport(db: Db, user: CurrentUser, input: { name: string; definition: ReportDefinition }, id?: string) {
   const at = new Date().toISOString()
   if (id) {
     const row = await db.selectFrom('reports').select('id').where('id', '=', id as ReportId).where('archived_at', 'is', null).executeTakeFirst()
-    if (!row) throw notFound('Звіт')
+    if (!row) throw notFound(t('reports.nouns.report'))
     await db.updateTable('reports').set({ name: input.name, definition: JSON.stringify(input.definition), updated_at: at }).where('id', '=', row.id).execute()
     await audit(db, { userId: user.id, action: 'update', object: 'report', objectId: row.id, data: { name: input.name } })
-    return { id: row.id as string, message: `Звіт збережено: ${input.name}` }
+    return { id: row.id as string, message: t('reports.saved', { name: input.name }) }
   }
   const newIdValue = newId('report')
   await db.insertInto('reports').values({ id: newIdValue, name: input.name, definition: JSON.stringify(input.definition), created_by: user.id as UserId, created_at: at, updated_at: at, archived_at: null }).execute()
   await audit(db, { userId: user.id, action: 'create', object: 'report', objectId: newIdValue, data: { name: input.name } })
-  return { id: newIdValue as string, message: `Звіт збережено: ${input.name}` }
+  return { id: newIdValue as string, message: t('reports.saved', { name: input.name }) }
 }
 
 /** Saved reports are archived, not deleted: the audit log may refer to them. */
 export async function archiveReport(db: Db, user: CurrentUser, id: string) {
   const row = await db.selectFrom('reports').select(['id', 'name']).where('id', '=', id as ReportId).where('archived_at', 'is', null).executeTakeFirst()
-  if (!row) throw notFound('Звіт')
+  if (!row) throw notFound(t('reports.nouns.report'))
   await db.updateTable('reports').set({ archived_at: new Date().toISOString() }).where('id', '=', row.id).execute()
   await audit(db, { userId: user.id, action: 'archive', object: 'report', objectId: row.id, data: { name: row.name } })
-  return { message: `Звіт прибрано: ${row.name}` }
+  return { message: t('reports.archived', { name: row.name }) }
 }

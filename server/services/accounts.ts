@@ -1,3 +1,4 @@
+import { t } from '#shared/i18n'
 import { newId, type InviteId, type UserId } from '#shared/ids'
 import type { Permission, Role } from '#shared/permissions'
 import type { AccountRow, CurrentUser, InviteRow, StaffRow } from '#shared/types/auth'
@@ -6,6 +7,7 @@ import type { Db } from '../db/client'
 import { audit } from './audit'
 import { checkPinLength, createSession, endAllSessions, parsePermissions } from './auth'
 import { AppError, notFound } from './errors'
+import { avatarsFor } from './profile'
 import { hashSecret, randomToken, sha256, temporaryPassword } from './secrets'
 
 export async function listAccounts(db: Db): Promise<AccountRow[]> {
@@ -16,8 +18,9 @@ export async function listAccounts(db: Db): Promise<AccountRow[]> {
     .groupBy('users.id')
     .orderBy('users.name')
     .execute()
+  const avatars = await avatarsFor(db, rows.map((r) => r.id))
   return rows.map((r) => ({
-    id: r.id, name: r.name, login: r.login, role: r.role,
+    id: r.id, name: r.name, login: r.login, role: r.role, avatar: avatars.get(r.id) ?? null,
     extraPermissions: parsePermissions(r.extra_permissions),
     active: r.active === 1, hasPin: r.pin_hash !== null, hasPassword: r.password_hash !== null, mustChangePassword: r.must_change_password === 1,
     lastSeenAt: r.lastSeenAt ?? null,
@@ -26,7 +29,7 @@ export async function listAccounts(db: Db): Promise<AccountRow[]> {
 
 async function assertLoginFree(db: Db, login: string) {
   const taken = await db.selectFrom('users').select('id').where('login', '=', login).executeTakeFirst()
-  if (taken) throw new AppError(409, 'login_taken', 'Цей логін уже зайнятий.', 'login')
+  if (taken) throw new AppError(409, 'login_taken', t('admin.accounts.errors.loginTaken'), 'login')
 }
 
 /** An account created by hand, for staff without email: shown a temporary password once. */
@@ -66,9 +69,9 @@ export async function addStaff(db: Db, actor: CurrentUser, input: { people: { na
   const added: StaffRow[] = []
   const skipped: { name: string; reason: string }[] = []
   for (const p of input.people) {
-    if (names.has(p.name.toLowerCase())) { skipped.push({ name: p.name, reason: 'вже є в персоналі' }); continue }
+    if (names.has(p.name.toLowerCase())) { skipped.push({ name: p.name, reason: t('admin.accounts.staff.exists') }); continue }
     let login = p.login ?? loginFromName(p.name)
-    if (p.login && logins.has(login)) { skipped.push({ name: p.name, reason: `логін ${login} зайнятий` }); continue }
+    if (p.login && logins.has(login)) { skipped.push({ name: p.name, reason: t('admin.accounts.staff.loginTaken', { login }) }); continue }
     for (let n = 2; logins.has(login); n++) login = `${loginFromName(p.name)}${n}`
     const id = newId('user')
     await db.insertInto('users').values({
@@ -82,7 +85,9 @@ export async function addStaff(db: Db, actor: CurrentUser, input: { people: { na
   }
   return {
     added, skipped,
-    message: `Додано до персоналу: ${added.length}${skipped.length ? `, пропущено: ${skipped.length}` : ''}. Паролі видає адміністратор у Налаштуваннях › Облікові записи.`,
+    message: skipped.length
+      ? t('admin.accounts.staff.addedSkipped', { added: added.length, skipped: skipped.length })
+      : t('admin.accounts.staff.added', { added: added.length }),
   }
 }
 
@@ -94,11 +99,11 @@ async function countActiveAdmins(db: Db): Promise<number> {
 
 export async function updateAccount(db: Db, actor: CurrentUser, id: string, input: { role?: Role; extraPermissions?: Permission[]; active?: boolean }) {
   const user = await db.selectFrom('users').selectAll().where('id', '=', id as UserId).executeTakeFirst()
-  if (!user) throw notFound('Обліковий запис')
-  if (id === actor.id && input.active === false) throw new AppError(422, 'self_disable', 'Не можна вимкнути власний обліковий запис.', 'active')
+  if (!user) throw notFound(t('admin.nouns.account'))
+  if (id === actor.id && input.active === false) throw new AppError(422, 'self_disable', t('admin.accounts.errors.selfDisable'), 'active')
   const losesAdmin = user.role === 'admin' && user.active === 1 && ((input.role && input.role !== 'admin') || input.active === false)
   if (losesAdmin && (await countActiveAdmins(db)) <= 1) {
-    throw new AppError(422, 'last_admin', 'Має залишитися хоча б один адміністратор.', 'role')
+    throw new AppError(422, 'last_admin', t('admin.accounts.errors.lastAdmin'), 'role')
   }
   await db.updateTable('users').set({
     ...(input.role ? { role: input.role } : {}),
@@ -111,7 +116,7 @@ export async function updateAccount(db: Db, actor: CurrentUser, id: string, inpu
 
 export async function resetPassword(db: Db, actor: CurrentUser, id: string) {
   const user = await db.selectFrom('users').select('id').where('id', '=', id as UserId).executeTakeFirst()
-  if (!user) throw notFound('Обліковий запис')
+  if (!user) throw notFound(t('admin.nouns.account'))
   const password = temporaryPassword()
   await db.updateTable('users').set({ password_hash: await hashSecret(password), must_change_password: 1 }).where('id', '=', user.id).execute()
   await endAllSessions(db, user.id)
@@ -148,7 +153,7 @@ export async function listInvites(db: Db, now = new Date()): Promise<InviteRow[]
 export async function revokeInvite(db: Db, actor: CurrentUser, id: string) {
   const result = await db.updateTable('invites').set({ revoked_at: new Date().toISOString() })
     .where('id', '=', id as InviteId).where('revoked_at', 'is', null).executeTakeFirst()
-  if (!result.numUpdatedRows) throw notFound('Запрошення')
+  if (!result.numUpdatedRows) throw notFound(t('admin.nouns.invite'))
   await audit(db, { userId: actor.id, action: 'revoke', object: 'invite', objectId: id })
 }
 
@@ -161,13 +166,13 @@ async function usableInvite(db: Db, token: string, now = new Date()) {
 /** What the invite page shows before someone fills in their details. */
 export async function describeInvite(db: Db, token: string) {
   const invite = await usableInvite(db, token)
-  if (!invite) throw new AppError(404, 'invite_invalid', 'Це запрошення недійсне або вже використане. Попросіть нове.')
+  if (!invite) throw new AppError(404, 'invite_invalid', t('admin.accounts.errors.inviteInvalid'))
   return { role: invite.role }
 }
 
 export async function acceptInvite(db: Db, input: { token: string; name: string; login: string; password: string; pin: string }, userAgent: string | null) {
   const invite = await usableInvite(db, input.token)
-  if (!invite) throw new AppError(404, 'invite_invalid', 'Це запрошення недійсне або вже використане. Попросіть нове.')
+  if (!invite) throw new AppError(404, 'invite_invalid', t('admin.accounts.errors.inviteInvalid'))
   await assertLoginFree(db, input.login)
   const pinLength = await checkPinLength(db, input.pin)
   const id = newId('user')

@@ -55,15 +55,15 @@ onBeforeUnmount(() => {
 <template>
   <div class="flex min-h-dvh flex-col sm:h-dvh sm:flex-row print:h-auto!">
     <header class="flex items-center gap-3 px-3 pt-3 sm:hidden print:hidden">
-      <button type="button" class="grid size-11 place-items-center rounded-lg border border-line bg-paper" aria-label="Відкрити меню" @click="menuOpen = true">
+      <button type="button" class="grid size-11 place-items-center rounded-lg border border-line bg-paper" :aria-label="t('app.shell.openMenu')" @click="menuOpen = true">
         <Menu :size="22" :stroke-width="1.75" aria-hidden="true" />
       </button>
-      <NuxtLink to="/beds" class="flex items-center gap-2 text-ink no-underline" aria-label="OpenWard, на головну" data-no-ripple>
+      <NuxtLink to="/beds" class="flex items-center gap-2 text-ink no-underline" :aria-label="t('menu.home')" data-no-ripple>
         <AppLogo :size="28" />
         <span class="text-xl font-semibold tracking-[-0.02em]">OpenWard</span>
       </NuxtLink>
     </header>
-    <UiDrawer v-model:open="menuOpen" title="Головне меню">
+    <UiDrawer v-model:open="menuOpen" :title="t('menu.main')">
       <AppSidebar in-drawer />
     </UiDrawer>
 

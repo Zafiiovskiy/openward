@@ -5,8 +5,10 @@
  * user and to sign a write-off; reuse it for any future signature.
  */
 const pin = defineModel<string>({ default: '' })
-const { name, detail, error, hint, length = 4 } = defineProps<{
+const { name, avatar = null, detail, error, hint, length = 4 } = defineProps<{
   name: string
+  /** The signing person's photo, if they have one. */
+  avatar?: string | null
   /** Digits in this person's PIN. */
   length?: number
   detail?: string
@@ -15,7 +17,7 @@ const { name, detail, error, hint, length = 4 } = defineProps<{
 }>()
 const emit = defineEmits<{ complete: [pin: string] }>()
 const id = useId()
-const note = computed(() => hint ?? `${pinDigits(length)}. Підтвердиться після останньої.`)
+const note = computed(() => hint ?? t('app.ui.pinStep.hint', { digits: pinDigits(length) }))
 const input = ref<{ focus: () => void }>()
 defineExpose({ focus: () => input.value?.focus() })
 </script>
@@ -23,14 +25,14 @@ defineExpose({ focus: () => input.value?.focus() })
 <template>
   <div class="flex flex-col items-center gap-5 py-1">
     <div class="flex min-w-0 items-center gap-3 self-stretch rounded-xl bg-sheet px-3.5 py-3">
-      <span aria-hidden="true" class="grid size-10 shrink-0 place-items-center rounded-full bg-bp-soft text-sm font-semibold text-bp">{{ initials(name) }}</span>
+      <UiAvatar :name="name" :src="avatar" />
       <span class="flex min-w-0 flex-1 flex-col">
         <span class="truncate font-semibold" :title="name">{{ displayName(name) }}</span>
         <span v-if="detail" class="truncate text-[13px] leading-[18px] text-muted">{{ detail }}</span>
       </span>
       <slot name="person-action" />
     </div>
-    <label :for="id" class="sr-only">PIN для {{ name }}</label>
+    <label :for="id" class="sr-only">{{ t('app.ui.pinStep.label', { name }) }}</label>
     <UiPinInput
       :id="id"
       ref="input"

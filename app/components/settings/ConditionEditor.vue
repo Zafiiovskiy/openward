@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { MessageKey } from '#shared/i18n'
 import type { Condition, ConditionLeaf, FieldDef } from '#shared/fields/types'
 
 /**
@@ -13,13 +14,15 @@ const leaf = computed<ConditionLeaf | null>(() => (model.value && 'field' in mod
 const def = computed(() => defs.find((d) => d.key === leaf.value?.field))
 const op = computed<Op>(() => (['in', 'notIn', 'eq', 'gt', 'lt', 'notEmpty', 'empty'] as const).find((o) => leaf.value && leaf.value[o] !== undefined) ?? 'notEmpty')
 
-const OPS: Record<string, { value: Op; label: string }[]> = {
-  select: [{ value: 'in', label: 'одне з' }, { value: 'notIn', label: 'не одне з' }, { value: 'notEmpty', label: 'заповнено' }, { value: 'empty', label: 'не заповнено' }],
-  boolean: [{ value: 'eq', label: 'дорівнює' }],
-  number: [{ value: 'eq', label: '=' }, { value: 'gt', label: 'більше' }, { value: 'lt', label: 'менше' }, { value: 'notEmpty', label: 'заповнено' }, { value: 'empty', label: 'не заповнено' }],
-  text: [{ value: 'eq', label: 'дорівнює' }, { value: 'notEmpty', label: 'заповнено' }, { value: 'empty', label: 'не заповнено' }],
+const OPS: Record<string, { value: Op; label: MessageKey }[]> = {
+  select: [{ value: 'in', label: 'fields.conditionEditor.ops.in' }, { value: 'notIn', label: 'fields.conditionEditor.ops.notIn' }, { value: 'notEmpty', label: 'fields.conditionEditor.ops.notEmpty' }, { value: 'empty', label: 'fields.conditionEditor.ops.empty' }],
+  boolean: [{ value: 'eq', label: 'fields.conditionEditor.ops.eq' }],
+  number: [{ value: 'eq', label: 'fields.conditionEditor.ops.equals' }, { value: 'gt', label: 'fields.conditionEditor.ops.gt' }, { value: 'lt', label: 'fields.conditionEditor.ops.lt' }, { value: 'notEmpty', label: 'fields.conditionEditor.ops.notEmpty' }, { value: 'empty', label: 'fields.conditionEditor.ops.empty' }],
+  text: [{ value: 'eq', label: 'fields.conditionEditor.ops.eq' }, { value: 'notEmpty', label: 'fields.conditionEditor.ops.notEmpty' }, { value: 'empty', label: 'fields.conditionEditor.ops.empty' }],
 }
 const opsFor = (d?: FieldDef) => OPS[d?.type === 'multiselect' || d?.type === 'staff' ? 'select' : d?.type === 'date' ? 'number' : d?.type === 'longtext' ? 'text' : d?.type ?? 'text'] ?? OPS['text']!
+/** The operators for a field, in the reader's words. */
+const opOptions = (d?: FieldDef) => opsFor(d).map((o) => ({ value: o.value, label: t(o.label) }))
 
 function set(field: string, nextOp: Op, value?: unknown) {
   const d = defs.find((x) => x.key === field)
@@ -48,21 +51,22 @@ const picked = (value: string) => computed({
   },
 })
 const optionModels = computed(() => (def.value?.options ?? []).filter((o) => !o.archived).map((o) => ({ ...o, model: picked(o.value) })))
-const fieldOptions = computed(() => [{ value: '', label: 'Оберіть поле' }, ...defs.map((d) => ({ value: d.key, label: d.label }))])
+const boolOptions = computed(() => [{ value: 'true', label: t('fields.values.yes') }, { value: 'false', label: t('fields.values.no') }])
+const fieldOptions = computed(() => [{ value: '', label: t('fields.editor.chooseField') }, ...defs.map((d) => ({ value: d.key, label: d.label }))])
 </script>
 
 <template>
   <fieldset class="flex flex-col gap-3 rounded-xl bg-sheet p-4">
     <legend class="sr-only">{{ label }}</legend>
-    <p v-if="!defs.length" class="text-muted">Спершу додайте інше поле цього ж об’єкта, від якого залежатиме умова.</p>
+    <p v-if="!defs.length" class="text-muted">{{ t('fields.conditionEditor.noFields') }}</p>
     <div v-else class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,180px)]">
-      <UiSelect v-model="fieldModel" :options="fieldOptions" :aria-label="`${label}: поле`" />
-      <UiSelect v-if="leaf && def?.type !== 'boolean'" v-model="opModel" :options="opsFor(def)" :aria-label="`${label}: умова`" />
-      <UiSelect v-else-if="leaf" v-model="valueModel" :options="[{ value: 'true', label: 'так' }, { value: 'false', label: 'ні' }]" :aria-label="`${label}: значення`" />
+      <UiSelect v-model="fieldModel" :options="fieldOptions" :aria-label="t('fields.conditionEditor.fieldLabel', { label })" />
+      <UiSelect v-if="leaf && def?.type !== 'boolean'" v-model="opModel" :options="opOptions(def)" :aria-label="t('fields.conditionEditor.opLabel', { label })" />
+      <UiSelect v-else-if="leaf" v-model="valueModel" :options="boolOptions" :aria-label="t('fields.conditionEditor.valueLabel', { label })" />
     </div>
     <div v-if="leaf && (op === 'in' || op === 'notIn')" class="grid gap-x-4 sm:grid-cols-2">
       <UiCheckbox v-for="o in optionModels" :key="o.value" v-model="o.model.value" :label="o.label" />
     </div>
-    <UiInput v-else-if="leaf && def?.type !== 'boolean' && op !== 'notEmpty' && op !== 'empty'" v-model="valueModel" :type="def?.type === 'date' ? 'date' : 'text'" :aria-label="`${label}: значення`" />
+    <UiInput v-else-if="leaf && def?.type !== 'boolean' && op !== 'notEmpty' && op !== 'empty'" v-model="valueModel" :type="def?.type === 'date' ? 'date' : 'text'" :aria-label="t('fields.conditionEditor.valueLabel', { label })" />
   </fieldset>
 </template>

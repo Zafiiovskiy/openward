@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { StockRow } from '#shared/types/stock'
+import { intlLocale } from '#shared/i18n'
 import { localDate } from '#shared/utils/dates'
-import { pluralUk } from '#shared/utils/plural'
+import { unitText } from '#shared/utils/plural'
 
 definePageMeta({ can: 'stock.view' })
-useHead({ title: 'Склад' })
+useHead({ title: () => t('stock.title') })
 
 /** The ward's shelf: what is left, how long it lasts, what expires first. */
 const auth = useAuth()
@@ -27,44 +28,51 @@ const filtered = computed(() => {
 })
 const count = (f: (r: StockRow) => boolean) => (rows.value as StockRow[]).filter(f).length
 
-const STATE = { ok: { label: 'достатньо', tone: 'neutral' }, low: { label: 'закінчується', tone: 'marigold' }, out: { label: 'немає', tone: 'danger' } } as const
-const month = (ym: string | null) => (ym ? `${ym.slice(5, 7)}.${ym.slice(0, 4)}` : '—')
-const lasts = (r: StockRow) => (r.daysLeft === null ? '—' : r.daysLeft > 99 ? 'понад 99 днів' : `${r.daysLeft} ${pluralUk(r.daysLeft, ['день', 'дні', 'днів'])}`)
+const STATE = { ok: { label: 'stock.state.ok', tone: 'neutral' }, low: { label: 'stock.state.low', tone: 'marigold' }, out: { label: 'stock.state.out', tone: 'danger' } } as const
+/** "03.2028", or "03/2028" in English. */
+const month = (ym: string | null) => (ym ? `${ym.slice(5, 7)}${intlLocale() === 'en-GB' ? '/' : '.'}${ym.slice(0, 4)}` : '—')
+const lasts = (r: StockRow) => (r.daysLeft === null ? '—' : r.daysLeft > 99 ? t('stock.list.lastsOver') : t('stock.list.days', { count: r.daysLeft }))
 
-const columns = defineColumns<StockRow>([
-  { key: 'name', label: 'Препарат' },
-  { key: 'stock', label: 'Залишок', width: '110px', align: 'right', value: (r) => `${r.stock} ${r.unit}`, class: 'font-semibold whitespace-nowrap' },
-  { key: 'min', label: 'Мінімум', width: '90px', align: 'right', value: (r) => r.minStock },
-  { key: 'week', label: 'За 7 днів', width: '96px', align: 'right', value: (r) => r.usedWeek },
-  { key: 'lasts', label: 'Вистачить на', width: '140px', value: lasts, class: 'whitespace-nowrap' },
-  { key: 'expiry', label: 'Найближчий термін', width: '160px', value: (r) => month(r.nearestExpiry) },
-  { key: 'state', label: 'Стан', width: '140px' },
+const columns = computed(() => defineColumns<StockRow>([
+  { key: 'name', label: t('stock.list.columns.drug') },
+  { key: 'stock', label: t('stock.list.columns.stock'), width: '110px', align: 'right', value: (r) => `${r.stock} ${unitText(r.unit)}`, class: 'font-semibold whitespace-nowrap' },
+  { key: 'min', label: t('stock.list.columns.min'), width: '90px', align: 'right', value: (r) => r.minStock },
+  { key: 'week', label: t('stock.list.columns.week'), width: '96px', align: 'right', value: (r) => r.usedWeek },
+  { key: 'lasts', label: t('stock.list.columns.lasts'), width: '140px', value: lasts, class: 'whitespace-nowrap' },
+  { key: 'expiry', label: t('stock.list.columns.expiry'), width: '160px', value: (r) => month(r.nearestExpiry) },
+  { key: 'state', label: t('stock.list.columns.state'), width: '140px' },
+]))
+const tabs = computed(() => [
+  { value: 'all', label: t('stock.list.tabs.all'), count: count(() => true) },
+  { value: 'low', label: t('stock.list.tabs.low'), count: count(isLow) },
+  { value: 'soon', label: t('stock.list.tabs.soon'), count: count(isSoon) },
 ])
+const emptyText = computed(() => t(search.value ? 'stock.list.empty.search' : `stock.list.empty.${tab.value}`))
 </script>
 
 <template>
-  <AppPage title="Склад">
+  <AppPage :title="t('stock.title')">
     <template #actions>
       <UiSegmented
         v-model="tab"
-        label="Які препарати"
-        :options="[{ value: 'all', label: 'Усі', count: count(() => true) }, { value: 'low', label: 'Закінчуються', count: count(isLow) }, { value: 'soon', label: 'Термін спливає', count: count(isSoon) }]"
+        :label="t('stock.list.filterLabel')"
+        :options="tabs"
       />
-      <UiSearchInput v-model="search" label="Пошук препарату" placeholder="Назва препарату" class="w-full sm:w-52" />
-      <UiButton v-if="auth.can('drugs.manage')" class="h-12" @click="drugOpen = true">Додати препарат</UiButton>
-      <UiButton v-if="auth.can('stock.receive')" variant="primary" class="h-12" @click="receiveOpen = true">Отримати на склад</UiButton>
+      <UiSearchInput v-model="search" :label="t('stock.list.search')" :placeholder="t('stock.list.searchPlaceholder')" class="w-full sm:w-52" />
+      <UiButton v-if="auth.can('drugs.manage')" class="h-12" @click="drugOpen = true">{{ t('stock.list.addDrug') }}</UiButton>
+      <UiButton v-if="auth.can('stock.receive')" variant="primary" class="h-12" @click="receiveOpen = true">{{ t('stock.receive.title') }}</UiButton>
     </template>
 
-    <UiAlert v-if="error">Не вдалося завантажити склад. Оновіть сторінку.</UiAlert>
+    <UiAlert v-if="error">{{ t('stock.list.loadError') }}</UiAlert>
     <UiDataTable
       v-else
-      caption="Склад відділення"
+      :caption="t('stock.list.caption')"
       :columns="columns"
       :rows="filtered"
       :row-key="(r) => r.id"
       :row-to="(r) => `/stock/${r.id}`"
       min-width="1000px"
-      :empty-text="search ? 'Нічого не знайдено. Перевірте назву.' : tab === 'low' ? 'Усього достатньо' : tab === 'soon' ? 'Найближчими місяцями нічого не спливає' : 'Препаратів ще немає'"
+      :empty-text="emptyText"
     >
       <template #cell-name="{ row }">
         <span class="flex min-w-0 flex-col">
@@ -73,7 +81,7 @@ const columns = defineColumns<StockRow>([
         </span>
       </template>
       <template #cell-state="{ row }">
-        <UiBadge :tone="STATE[row.state].tone">{{ STATE[row.state].label }}</UiBadge>
+        <UiBadge :tone="STATE[row.state].tone">{{ t(STATE[row.state].label) }}</UiBadge>
       </template>
     </UiDataTable>
 

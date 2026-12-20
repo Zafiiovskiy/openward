@@ -62,9 +62,9 @@ function doorPath(shape: RoomShape, o: Opening) {
   const fromStart = (o.edge === 'n' || o.edge === 'e') !== Boolean(o.flip)
   const along = fromStart ? 1 : -1
   const inward = o.edge === 'n' || o.edge === 'w' ? 1 : -1
-  const t = o.offset + (fromStart ? 0 : o.width)
-  const hx = horizontal ? shape.x + t : o.edge === 'w' ? shape.x : shape.x + shape.w
-  const hy = horizontal ? (o.edge === 'n' ? shape.y : shape.y + shape.h) : shape.y + t
+  const hinge = o.offset + (fromStart ? 0 : o.width)
+  const hx = horizontal ? shape.x + hinge : o.edge === 'w' ? shape.x : shape.x + shape.w
+  const hy = horizontal ? (o.edge === 'n' ? shape.y : shape.y + shape.h) : shape.y + hinge
   const [lx, ly] = horizontal ? [hx, hy + inward * r] : [hx + inward * r, hy]
   const [ex, ey] = horizontal ? [hx + along * r, hy] : [hx, hy + along * r]
   // The arc bulges away from the hinge: its sweep depends on which way round leaf and opening lie.
@@ -83,7 +83,6 @@ function openingHit(shape: RoomShape, o: Opening) {
   const out = { n: [0, -air], s: [0, air], w: [-air, 0], e: [air, 0] }[o.edge] as [number, number]
   return { x: shape.x + s.x + Math.min(0, out[0]), y: shape.y + s.y + Math.min(0, out[1]), width: s.w + Math.abs(out[0]), height: s.h + Math.abs(out[1]) }
 }
-const WALL_NAME: Record<Edge, string> = { n: 'верхня стіна', e: 'права стіна', s: 'нижня стіна', w: 'ліва стіна' }
 
 /** Where a bed is drawn: its symbol rotated about its footprint's centre. */
 function bedTransform(shape: RoomShape, p: BedPlace) {
@@ -114,7 +113,7 @@ const onKey = (e: KeyboardEvent, part: PlanPart, id: string, index?: number) => 
     class="block select-none"
     :class="editable && 'touch-none'"
     role="group"
-    aria-label="План поверху"
+    :aria-label="t('plan.canvas.label')"
   >
     <rect v-if="editable" :x="-pad" :y="-pad" :width="floor.width + pad * 2" :height="floor.height + pad * 2" fill="transparent" @pointerdown="emit('press', 'floor', '', $event)" />
     <slot name="under" />
@@ -122,7 +121,7 @@ const onKey = (e: KeyboardEvent, part: PlanPart, id: string, index?: number) => 
       <g
         :role="editable ? 'button' : undefined"
         :tabindex="editable ? 0 : undefined"
-        :aria-label="editable ? `${room.name}. Перетягніть, щоб пересунути; стрілки зсувають на 10 сантиметрів` : undefined"
+        :aria-label="editable ? t('plan.canvas.room', { room: room.name }) : undefined"
         :aria-pressed="editable ? selectedId === room.id : undefined"
         class="room outline-none"
         :class="editable && 'cursor-grab'"
@@ -140,7 +139,7 @@ const onKey = (e: KeyboardEvent, part: PlanPart, id: string, index?: number) => 
         :key="i"
         :role="editable ? 'button' : undefined"
         :tabindex="editable ? 0 : undefined"
-        :aria-label="editable ? `${room.name}, ${o.kind === 'door' ? 'двері' : 'вікно'}, ${WALL_NAME[o.edge]}. Перетягніть уздовж стін, щоб переставити` : undefined"
+        :aria-label="editable ? t('plan.canvas.opening', { room: room.name, opening: t(o.kind === 'door' ? 'plan.openings.doorLower' : 'plan.openings.windowLower'), wall: t(`plan.walls.name.${o.edge}`) }) : undefined"
         class="opening outline-none"
         :class="editable && 'cursor-grab'"
         :data-plan-opening="`${room.id}:${i}`"
