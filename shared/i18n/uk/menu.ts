@@ -10,7 +10,6 @@ export const menu = {
   wardChange: 'Відділення. Змінити',
   night: 'Нічна зміна',
   backups: 'Резервні копії',
-  backup: 'Резервна копія',
   settings: 'Налаштування',
   settingsMenu: {
     title: 'Налаштування',

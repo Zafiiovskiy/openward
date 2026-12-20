@@ -32,6 +32,9 @@ const switching = ref(false)
 const { data: ward } = useFetch('/api/ward/info', { key: 'ward-info', default: () => ({ name: '', hospital: null as string | null }) })
 const canSettings = computed(() => auth.can('accounts.manage') || auth.can('settings.manage') || auth.can('fields.manage'))
 const isCurrent = (to: string) => route.path === to || route.path.startsWith(`${to}/`)
+/* The backups card opens Settings › Резервні копії, which needs the same right as that page. */
+const canBackups = computed(() => auth.can('settings.manage'))
+const onBackups = computed(() => isCurrent('/settings/backups'))
 /**
  * Folding is one motion: the width, the paddings that keep each icon centred and the header all
  * share `glide`. The words stay in the page and fade, clipped by their row, so no icon jumps;
@@ -120,11 +123,11 @@ const words = computed(() => ['min-w-0 overflow-hidden whitespace-nowrap', ...fa
           </span>
         </span>
       </button>
-      <NuxtLink to="/settings" :class="[cardRow, 'border-t border-line']" :aria-label="t('menu.backup')">
+      <NuxtLink v-if="canBackups" to="/settings/backups" :class="[cardRow, 'border-t border-line', onBackups && 'bg-bp-soft']" :aria-label="t('menu.backups')">
         <CloudCheck :size="22" :stroke-width="1.75" aria-hidden="true" class="shrink-0" />
         <span class="flex-1 text-[15px]" :class="words">{{ t('menu.backups') }}</span>
       </NuxtLink>
-      <NuxtLink v-if="canSettings" to="/settings" :class="[cardRow, 'border-t border-line', isCurrent('/settings') && 'bg-bp-soft']" :aria-label="t('menu.settings')">
+      <NuxtLink v-if="canSettings" to="/settings" :class="[cardRow, 'border-t border-line', isCurrent('/settings') && !onBackups && 'bg-bp-soft']" :aria-label="t('menu.settings')">
         <Settings :size="22" :stroke-width="1.75" aria-hidden="true" class="shrink-0" />
         <span class="flex-1 text-[15px] font-semibold" :class="words">{{ t('menu.settings') }}</span>
       </NuxtLink>

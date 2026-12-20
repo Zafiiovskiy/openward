@@ -12,7 +12,6 @@ export const menu: Translation<typeof uk> = {
   wardChange: 'Ward. Change',
   night: 'Night shift',
   backups: 'Backups',
-  backup: 'Backup',
   settings: 'Settings',
   settingsMenu: {
     title: 'Settings',
