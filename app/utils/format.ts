@@ -26,7 +26,7 @@ export const formatDate = (iso: string) => dayText(new Date(iso))
 export const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join('').toUpperCase()
 
 /** Surname and first name, for cards and lists; the full name belongs on the person's own page. */
-export const displayName = (name: string) => name.split(/\s+/).slice(0, 2).join(' ')
+export { displayName } from '#shared/utils/names'
 
 /** "4 цифри", "6 цифр" ("4 digits"): how long a PIN is, for the hint under the code cells. */
 export const pinDigits = (n: number) => t('common.digits', { count: n })

@@ -1,11 +1,6 @@
 import { z } from 'zod'
-import { saveReportInput } from '#shared/schemas/reports'
-import { saveReport } from '../../services/reports'
+import { reportPatch } from '#shared/schemas/reports'
+import { updateReport } from '../../services/reports'
 
-/** Change a saved report. */
-export default defineApi({
-  can: 'reports.run',
-  params: z.object({ id: z.string() }),
-  body: saveReportInput,
-  handler: ({ db, user, params, body }) => saveReport(db, user, body, params.id),
-})
+/** Change a saved report: send only what changes (its name, or parts of its definition). Built-in reports don't change. */
+export default defineApi({ can: 'reports.run', params: z.object({ id: z.string() }), body: reportPatch, handler: ({ db, user, params, body }) => updateReport(db, user, params.id, body) })

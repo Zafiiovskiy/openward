@@ -6,7 +6,7 @@ import type { Db } from '../server/db/client'
 import { DEMO_PASSWORD, seedDemo } from '../server/db/seed'
 import { correctAdministration, recordWriteOff } from '../server/services/administrations'
 import { login } from '../server/services/auth'
-import { BUILT_IN, archiveReport, listReports, reportCatalog, runReport, saveReport } from '../server/services/reports'
+import { BUILT_IN, archiveReport, listReports, reportCatalog, runReport, saveReport, updateReport } from '../server/services/reports'
 import { reportToXlsx } from '../server/services/xlsx'
 import { freshDb } from './helpers'
 
@@ -78,12 +78,43 @@ describe('reports', () => {
     const r = await runReport(db, { definition: { source: 'administrations', columns: ['drug.name', 'dose.quantity'], filters: [{ column: 'dose.corrected', op: 'eq', value: 'false' }], groupBy: 'drug.name' }, from: monthStart, to: today })
     const names = r.rows.map((x) => String(x['drug.name']))
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'uk')))
-    expect(r.summary).toBe('Що: списання. Групування: Назва препарату. Фільтри: Виправлено = ні.')
+    expect(r.summary).toMatch(/^Що: списання\. Період: \d\d\.\d\d\.\d{4} — \d\d\.\d\d\.\d{4}\. Групування: Назва препарату\. Фільтри: Виправлено = ні\.$/)
+    // One entry per group with its count and sums, adding up to the whole.
+    expect(r.groups.map((g) => g.value)).toEqual([...new Set(names)])
+    expect(r.groups.reduce((s, g) => s + g.count, 0)).toBe(r.count)
+    expect(r.groups.reduce((s, g) => s + (g.totals['dose.quantity'] ?? 0), 0)).toBe(r.totals['dose.quantity'])
+    const counts = await runReport(db, { definition: { source: 'administrations', columns: ['dose.quantity'], filters: [], groupBy: 'drug.name' }, from: monthStart, to: today, rows: false })
+    expect(counts.rows).toEqual([])
+    expect(counts.groups.length).toBe(r.groups.length)
+  })
+
+  it('never answers a typo with every row: unknown columns, groupings, filters and choices are refused', async () => {
+    const run = (definition: Record<string, unknown>) => runReport(db, { definition: { source: 'administrations', columns: ['drug.name'], filters: [], groupBy: null, ...definition } as never, from: monthStart, to: today })
+    await expect(run({ columns: ['drug.nmae'] })).rejects.toMatchObject({ errors: [{ field: 'definition.columns.0', code: 'unknown_column' }] })
+    await expect(run({ groupBy: 'drug.group' })).rejects.toMatchObject({ errors: [{ field: 'definition.groupBy', code: 'unknown_column' }] })
+    await expect(run({ filters: [{ column: 'drug.group', op: 'eq', value: 'x' }] })).rejects.toMatchObject({ errors: [{ code: 'unknown_column' }] })
+    await expect(run({ filters: [{ column: 'dose.corrected', op: 'eq', value: 'ні' }] })).rejects.toMatchObject({ errors: [{ code: 'option', allowed: expect.arrayContaining([{ value: 'false', label: 'ні' }]) }] })
+  })
+
+  it('filters with the operators of field conditions: numbers by size, statuses by key', async () => {
+    const all = await runReport(db, { definition: { source: 'administrations', columns: ['dose.quantity'], filters: [], groupBy: null }, from: monthStart, to: today })
+    const big = await runReport(db, { definition: { source: 'administrations', columns: ['dose.quantity'], filters: [{ column: 'dose.quantity', op: 'gte', value: '2' }], groupBy: null }, from: monthStart, to: today })
+    expect(big.count).toBe(all.rows.filter((r) => (r['dose.quantity'] as number) >= 2).length)
+    const stays = await runReport(db, { definition: { source: 'stays', columns: ['patient.name', 'stay.status'], filters: [{ column: 'stay.status', op: 'in', value: ['isolation'] }], groupBy: null }, from: monthStart, to: today })
+    expect(stays.count).toBeGreaterThan(0)
+    expect(stays.rows.every((r) => r['stay.status'] === 'Ізоляція')).toBe(true)
   })
 
   it('saves, lists and archives reports; built-in ones come first', async () => {
-    const { id } = await saveReport(db, head, { name: 'Мій', definition: built('builtin:writeoffs') })
+    const { id } = await saveReport(db, head, { name: 'Мій', definition: { ...built('builtin:writeoffs'), filters: [{ column: 'dose.corrected', op: 'eq', value: 'false' }] } })
     expect((await listReports(db)).map((r) => r.name)).toEqual(['Списання з даними пацієнта', 'Місячний звіт для складу', 'Мій'])
+    // Names are unique; a change sends only what changes, so renaming keeps the filters.
+    await expect(saveReport(db, head, { name: 'мій', definition: built('builtin:writeoffs') })).rejects.toMatchObject({ code: 'name_taken' })
+    const renamed = await updateReport(db, head, id, { name: 'Мій тижневий', definition: { groupBy: 'drug.name' } })
+    expect(renamed.report).toMatchObject({ name: 'Мій тижневий', definition: { filters: [{ column: 'dose.corrected' }], groupBy: 'drug.name' } })
+    await expect(updateReport(db, head, 'builtin:writeoffs', { name: 'x' })).rejects.toMatchObject({ code: 'built_in' })
+    // A saved report runs by its id.
+    expect((await runReport(db, { reportId: id, from: monthStart, to: today })).name).toBe('Мій тижневий')
     await archiveReport(db, head, id)
     expect((await listReports(db)).some((r) => r.id === id)).toBe(false)
   })

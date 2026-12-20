@@ -101,10 +101,12 @@ Only the tools a key's permissions allow are listed to it.
 | `create_drug` | drugs.manage | змінює | Add a drug: name, unit (амп., фл., табл., капс., шпр., пак.), minimum stock, drug fields. |
 | `set_opening_stock` | drugs.manage | змінює | What is on the shelf when the ward starts using OpenWard: batches with quantity, expiry month (YYYY-MM) and batch number if known. Only for a drug with nothing recorded yet; afterwards stock changes by deliveries, write-offs and recounts, which nurses sign in the app. |
 | `update_drug` | drugs.manage | змінює | Change a drug. |
-| `report_catalog` | reports.run | читає | What reports can show: sources (administrations, stock, stays) and their columns. |
-| `list_reports` | reports.run | читає | Built-in and saved report definitions. |
-| `run_report` | reports.run | читає | Run a report definition for a period (from/to YYYY-MM-DD, optional fromTime/toTime HH:MM in local time, default whole days): rows, totals, summary. |
-| `save_report` | reports.run | змінює | Save a report definition (give id to change a saved one). |
+| `report_catalog` | reports.run | читає | What reports can show: sources (write-offs, stock per drug, stays) and their columns, with options for choice columns. |
+| `list_reports` | reports.run | читає | Built-in (`builtin:…`) and saved (`rpt_…`) reports with their definitions. |
+| `run_report` | reports.run | читає | Run a saved report by `reportId`, or a definition, for a period: rows, `count`, `totals`, `groups` (count and sums per group), `summary`, `timeZone`. `rows: false` for counts and sums only. Unknown columns, groupings, filters and choices are refused. |
+| `create_report` | reports.run | змінює | Save a report under a name of its own (names are unique); copies a built-in one too. |
+| `update_report` | reports.run | змінює | Change a saved report: only what changes, its name and/or parts of its definition. Built-in reports don't change. |
+| `archive_report` | reports.run | змінює | Remove a saved report from the list. |
 
 ## The floor plan
 
@@ -118,6 +120,24 @@ All sizes are whole centimetres. The origin is the top-left corner of the floor;
 - Refused: rooms that overlap, beds over each other or through a wall, an opening that runs past the end of its wall, anything outside the floor.
 
 The rooms view and the free beds skip rooms with no beds; the board's plan and Settings › План поверху draw them.
+
+## Reports for recurring jobs
+
+A report answers in one call what would otherwise take a call per day or per patient: a month of write-offs, the stock movement per drug, the stays of a period with their fields. An agent then turns the rows into whatever the job needs (a Word table for the hospital's main stock, a CSV for Excel, a message), or carries the numbers to another system.
+
+1. `report_catalog`: the sources and their columns. Field columns are `patient.<key>`, `stay.<key>`, `drug.<key>`; choice columns list their options.
+2. `run_report` with a definition: `{ source, columns, filters, groupBy }` and a period. Filters use the operators of field conditions; choices go by option value, results show labels. `groupBy` sorts by a column and adds `groups`, one per value with its row count and sums; with `rows: false` only the counts and sums come back.
+3. `create_report` to keep one under a name; then every week or month: `run_report { reportId, from, to }`. `update_report` changes only what you send.
+
+Examples:
+
+- Monthly report for the main stock: `run_report { reportId: "builtin:monthly_stock", from: "2026-11-01", to: "2026-11-30" }`: one row per drug, opening + received − written off + corrections = closing.
+- Doses per child for two weeks, totals only: source `administrations`, columns `["dose.quantity"]`, `groupBy: "patient.name"`, `rows: false`.
+- Write-offs signed per nurse in December: the same with `groupBy: "dose.signer"`.
+- A night: `from: "2026-12-19", fromTime: "20:00", to: "2026-12-20", toTime: "08:00"` (one stretch of time, not a window every day).
+- Stays on the ward or discharged in December, with the diagnosis: source `stays`, columns `["patient.name", "stay.status", "stay.diagnosis", "stay.endedAt"]`.
+
+Datetimes in rows are UTC instants; `timeZone` says the ward's zone, in which the period was read.
 
 ## Example: set a new ward up
 

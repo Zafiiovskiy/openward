@@ -37,8 +37,14 @@ export interface ReportResult {
   generatedAt: string
   columns: ReportColumn[]
   rows: Record<string, Cell>[]
+  /** How many rows the report has (also when the rows are left out). */
+  count: number
   /** Sums of summable columns over all rows. */
   totals: Record<string, number>
+  /** With groupBy: one entry per value of that column, in order, with its row count and sums. */
+  groups: { value: Cell; count: number; totals: Record<string, number> }[]
+  /** The ward's time zone: datetime cells are ISO instants (UTC); the period is in this zone. */
+  timeZone: string
   /** Plain words for what was asked: fields, grouping and filters. */
   summary: string
 }

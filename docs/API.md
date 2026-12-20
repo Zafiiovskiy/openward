@@ -64,7 +64,7 @@ Sign in with `POST /api/auth/login` (a session cookie), or send an API key: `Aut
 |---|---|---|---|---|
 | GET | `/api/reports` | reports.run | — | Built-in and saved reports. |
 | POST | `/api/reports` | reports.run | body: `saveReportInput` | Save a report definition. |
-| PATCH | `/api/reports/:id` | reports.run | body: `saveReportInput` | Change a saved report. |
+| PATCH | `/api/reports/:id` | reports.run | body: `reportPatch` | Change a saved report: send only what changes (its name, or parts of its definition). Built-in reports don't change. |
 | POST | `/api/reports/:id/archive` | reports.run | — | Remove a saved report from the list. |
 | GET | `/api/reports/catalog` | reports.run | — | What reports can show: each source with its columns, including the clinic's fields. |
 | POST | `/api/reports/excel` | reports.run | body: `runReportInput` | The same report as an Excel file. |
