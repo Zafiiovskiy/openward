@@ -42,15 +42,15 @@ Only the tools a key's permissions allow are listed to it.
 | `get_board` | beds.view | читає | Every room and bed now: who lies where, the stay status, free and closed beds. |
 | `list_free_beds` | patients.move | читає | Beds a patient can be admitted or transferred to now. |
 | `rename_ward` | settings.manage | змінює | Set the ward's name and the hospital's name (printed on the journal). |
-| `create_room` | settings.manage | змінює | Add a room (ward_room or box) with N beds numbered from 1. |
-| `update_room` | settings.manage | змінює | Rename a room or change its kind. |
-| `archive_room` | settings.manage | змінює | Remove a room and its beds from the board (archived: true) or bring them back. Refused while a patient lies there. History stays. |
-| `reorder_rooms` | settings.manage | змінює | Set the order of rooms by their ids. |
-| `add_beds` | settings.manage | змінює | Add beds to a room, numbered after the last one. |
-| `set_bed_in_use` | patients.move | змінює | Close a bed for a while (inUse: false, e.g. repair) or open it again. Refused for a bed with a patient. |
-| `archive_bed` | settings.manage | змінює | Remove a bed from the board and plan, or bring it back. History stays. |
-| `suggest_layout` | settings.manage | читає | A first layout (rooms along a corridor, beds by the walls) in the shape save_layout takes. Not saved. |
-| `save_layout` | settings.manage | змінює | Save floor size, room rectangles with doors/windows, and bed places (cm, bed 90×200, rotation 0/90/180/270). Refused: rooms or beds that overlap, beds through walls. A door may set flip to swing the other way. |
+| `create_room` | settings.manage | змінює | Add a room (ward_room or box) with N beds numbered from 1. Rooms with 0 beds (a post, a treatment room) are drawn on the plan only. |
+| `update_room` | settings.manage | змінює | Rename a room or change its kind; send both. Shape, doors and beds stay. Bed codes come from the first word with a digit in the name. |
+| `archive_room` | settings.manage | змінює | Remove a room and its beds from the board and plan (archived: true) or bring them back. Refused while a patient lies there. History and shape stay. For a while only, close its beds instead. |
+| `reorder_rooms` | settings.manage | змінює | Set the order of rooms: every room id, in order. |
+| `add_beds` | settings.manage | змінює | Add beds to a room, numbered after the highest (numbers never reused). Placed on the plan at once if the room is on it. Returns the new beds (id, number, place). |
+| `set_bed_in_use` | patients.move | змінює | Close a bed for a while (inUse: false: repair, renovation) or open it again. It stays on the board, marked closed. Now, no dates; the reason goes to the Журнал дій. Refused for a bed with a patient. |
+| `archive_bed` | settings.manage | змінює | Remove a bed for good from the board and plan, or bring it back. Other beds keep their numbers. History stays. |
+| `suggest_layout` | settings.manage | читає | A first layout (rooms along a corridor, beds by the walls) in the shape save_layout takes. Not saved; a starting point when there is no drawing. |
+| `save_layout` | settings.manage | змінює | Save the floor plan, partly or whole: floor size, rooms (top-left on the floor, size, doors and windows), bed places (relative to the room; rotation is where the head points, clockwise from north). Only what you list changes; null takes it off the plan. One plan per ward: draw several floors as blocks side by side. See [the floor plan](#the-floor-plan). |
 | `list_staff` | settings.manage | читає | Everyone with an account: name, login, role, and whether they can sign in yet (hasPassword, hasPin). |
 | `add_staff` | settings.manage | змінює | Add nurses, head nurses, doctors and heads of the ward (roles nurse, head_nurse, doctor, head_of_ward) by name; logins are made from names unless given. They get no password: tell the user an administrator gives each one a temporary password in Settings › Accounts. Names already on staff are skipped, so it is safe to repeat. |
 | `get_security` | settings.manage | читає | Minutes before an idle station locks (0: never) and PIN length (4 or 6), and how many people still have a PIN of the other length. |
@@ -95,13 +95,26 @@ Only the tools a key's permissions allow are listed to it.
 | `run_report` | reports.run | читає | Run a report definition for a period (from/to YYYY-MM-DD, optional fromTime/toTime HH:MM in local time, default whole days): rows, totals, summary. |
 | `save_report` | reports.run | змінює | Save a report definition (give id to change a saved one). |
 
+## The floor plan
+
+All sizes are whole centimetres. The origin is the top-left corner of the floor; x runs right (east), y runs down (south), so north is the top of the drawing.
+
+- `floorPlan`: the whole floor's `width` and `height`.
+- A room's `shape`: `x`, `y` of its top-left corner on the floor, `w`, `h`, and `openings`. An opening is on one wall (`edge` `n`, `e`, `s` or `w`), `offset` from that wall's west end (north and south walls) or north end (east and west walls), with a `width`, and is a `door` or a `window`. Doors open into the room. The hinge is at the end you reach first going clockwise round the room (north wall: west end, east wall: north end, south wall: east end, west wall: south end); `flip: true` hangs it at the other end.
+- A bed's `place`: `x`, `y` of the top-left corner of its footprint, relative to its room's top-left corner. A bed is 90 × 200, or 200 × 90 turned 90 or 270. `rotation` is where the head points, clockwise: 0 north, 90 east, 180 south, 270 west.
+- `save_layout` changes only the rooms and beds it lists, so send just what moved. `shape: null` or `place: null` takes one off the plan. `add_beds` places new beds by itself when the room is on the plan.
+- A ward has one plan. For a ward on several floors, draw each floor as its own block on the plan, side by side or one under the other, with a gap between.
+- Refused: rooms that overlap, beds over each other or through a wall, an opening that runs past the end of its wall, anything outside the floor.
+
+The rooms view and the free beds skip rooms with no beds; the board's plan and Settings › План поверху draw them.
+
 ## Example: set a new ward up
 
 Give an agent what you know about the ward (a list of rooms, staff, drugs on the shelf, the patients in their beds, what the ward records about them) and a key with settings, fields, drugs and patient data. It can then:
 
 1. `rename_ward` with the ward's and hospital's names; `set_security` if the defaults (lock after 10 minutes, 4-digit PINs) don't fit.
 2. `create_room` for each room (name, `ward_room` or `box`, number of beds).
-3. `suggest_layout`, adjust if needed, `save_layout`.
+3. `save_layout` from a drawing of the floor (see [the floor plan](#the-floor-plan)), or `suggest_layout`, adjust if needed, `save_layout`. Rooms without beds (a post, a treatment room) can be added with `beds: 0` so the plan shows them.
 4. `list_templates` (each template in full), `apply_template` with `dryRun: true` to see what it would add, then for real; then `create_field` for anything else the ward records. A field of type `staff` offers the ward's people (e.g. the attending doctor, `rules.roles: ["doctor"]`).
 5. `list_statuses`, then `create_status` / `update_status` for the ward's steps (add a new status's key to other statuses' `next`), and `reorder_statuses`.
 6. `add_staff` with everyone's name and role. An administrator then gives out the passwords.

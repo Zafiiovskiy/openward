@@ -87,8 +87,8 @@ export const plan: Translation<typeof uk> = {
   },
   rules: {
     outsideFloor: '{room} goes beyond the edge of the floor.',
-    doorTooLong: '{room}: the door is longer than its wall.',
-    windowTooLong: '{room}: the window is longer than its wall.',
+    doorTooLong: '{room}: the door runs past the end of its wall.',
+    windowTooLong: '{room}: the window runs past the end of its wall.',
     bedOutsideRoom: '{bed} goes through the walls.',
     bedsOverlap: '{room}: beds {a} and {b} overlap.',
     roomsOverlap: '{a} and {b} overlap.',

@@ -15,7 +15,7 @@ export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
 const INSTRUCTIONS = [
   'OpenWard: a hospital ward\'s bed board, patients, drug write-off journal, stock and reports.',
   'Names people typed (rooms, fields, statuses, drugs, patients) are in the ward\'s language, as written; messages follow the language of the key\'s person (get_preferences). Ids are prefixed: pat_ patient, adm_ stay, bed_, rom_ room, drg_ drug, fld_ field, sts_ status.',
-  'To set a ward up: create_room / add_beds, then suggest_layout and save_layout; fields via list_templates / apply_template or create_field; statuses via list_statuses.',
+  'To set a ward up: create_room / add_beds (rooms with 0 beds for posts, treatment rooms and the like), then save_layout (from a drawing: measure it; suggest_layout for a first guess); fields via list_templates / apply_template or create_field; statuses via list_statuses.',
   'Write-offs, deliveries and corrections are signed with a nurse\'s PIN and can only be done in the app.',
 ].join(' ')
 

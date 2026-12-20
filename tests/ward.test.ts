@@ -30,9 +30,10 @@ describe('ward setup', () => {
   it('adds a room with numbered beds, adds a bed, and refuses a duplicate name', async () => {
     const { id } = await createRoom(db, SYSTEM, { name: 'Палата 510', kind: 'ward_room', beds: 2 })
     await expect(createRoom(db, SYSTEM, { name: 'Палата 510', kind: 'ward_room', beds: 1 })).rejects.toMatchObject({ code: 'name_taken', field: 'name' })
-    await addBeds(db, SYSTEM, id, 1)
+    const added = await addBeds(db, SYSTEM, id, 1)
     const room = (await getWard(db)).rooms.find((r) => r.id === id)!
     expect(room.beds.map((b) => b.number)).toEqual([1, 2, 3])
+    expect(added.beds).toEqual([{ id: room.beds[2]!.id, number: 3, place: room.beds[2]!.place }])
     expect((await getBoard(db)).rooms.find((r) => r.id === id)?.beds).toHaveLength(3)
   })
 

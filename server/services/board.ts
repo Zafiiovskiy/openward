@@ -15,15 +15,15 @@ export async function getBoard(db: Db): Promise<Board> {
   const ward = await db.selectFrom('wards').select(['id', 'name', 'floor_plan']).orderBy('name').executeTakeFirstOrThrow()
   const statuses = await statusMap(db)
 
+  // Rooms with no beds (a nurses' post, a treatment room) come too: the plan draws them; the rooms view and lists skip them.
   const rows = await db.selectFrom('rooms')
-    .innerJoin('beds', 'beds.room_id', 'rooms.id')
+    .leftJoin('beds', (join) => join.onRef('beds.room_id', '=', 'rooms.id').on('beds.archived_at', 'is', null))
     .leftJoin('admissions', (join) => join
       .onRef('admissions.bed_id', '=', 'beds.id')
       .on('admissions.discharged_at', 'is', null))
     .leftJoin('patients', 'patients.id', 'admissions.patient_id')
     .where('rooms.ward_id', '=', ward.id)
     .where('rooms.archived_at', 'is', null)
-    .where('beds.archived_at', 'is', null)
     .select([
       'rooms.id as roomId', 'rooms.name as roomName', 'rooms.kind as roomKind', 'rooms.shape as roomShape',
       'beds.id as bedId', 'beds.number as bedNumber', 'beds.in_use as inUse', 'beds.x', 'beds.y', 'beds.rotation',
@@ -40,6 +40,7 @@ export async function getBoard(db: Db): Promise<Board> {
       room = { id: row.roomId, name: row.roomName, kind: row.roomKind, shape: row.roomShape ? (JSON.parse(row.roomShape) as RoomShape) : null, beds: [], taken: 0, open: 0 }
       rooms.set(row.roomId, room)
     }
+    if (!row.bedId || row.bedNumber === null) continue
     const status = row.admissionId && row.statusId ? statuses.get(row.statusId) ?? null : null
     const state = bedState({ inUse: row.inUse === 1, look: row.admissionId ? status?.look ?? 'occupied' : null })
     const patient = row.patientId && row.lastName && row.firstName && row.historyNo

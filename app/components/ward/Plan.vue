@@ -24,7 +24,7 @@ onMounted(fit)
 const zoom = (by: number) => { scale.value = Math.max(0.08, Math.min(2, scale.value * by)) }
 
 const rooms = computed<PlanRoom[]>(() => board.rooms.map((room) => ({
-  id: room.id, name: room.name, caption: t('plan.view.taken', { taken: room.taken, open: room.open }), shape: room.shape,
+  id: room.id, name: room.name, caption: room.beds.length ? t('plan.view.taken', { taken: room.taken, open: room.open }) : undefined, shape: room.shape,
   beds: room.beds.map((bed) => {
     const note = bed.status && !bed.status.initial ? bed.status : null
     return {

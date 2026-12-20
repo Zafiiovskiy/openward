@@ -167,7 +167,9 @@ export async function addBeds(db: Db, user: Actor, roomId: string, count: number
     if (ward.floorPlan) await trx.updateTable('wards').set({ floor_plan: JSON.stringify(floorOf(after.rooms)) }).where('id', '=', ward.id).execute()
   })
   await audit(db, { userId: user.id, action: 'add_beds', object: 'room', objectId: room.id, data: { count } })
-  return { message: t('plan.rooms.bedsAdded', { room: room.name, count }) }
+  // The new beds, so a caller (an agent) can place or close them without reading the ward again.
+  const added = ids.map((id, i) => ({ id: id as string, number: start + i + 1, place: after.beds[id] ?? null }))
+  return { message: t('plan.rooms.bedsAdded', { room: room.name, count }), beds: added }
 }
 
 async function requireBed(db: Db, id: string) {

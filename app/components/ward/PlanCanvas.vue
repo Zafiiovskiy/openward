@@ -40,6 +40,43 @@ const turned = (id: string) => (spin && spin.id === id ? `rotate(${spin.angle} $
 /** In the editor a room's name stays readable however far the plan is zoomed out. */
 const nameSize = computed(() => (editable ? Math.max(30, Math.min(64, 11 / scale)) : 30))
 
+interface Box { x: number; y: number; w: number; h: number }
+const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
+/** What a room's name must not cover, relative to the room: each bed with the words under (or over) it, and each door's swing. */
+function obstacles(room: PlanRoom): Box[] {
+  const shape = room.shape!
+  const beds = room.beds.filter((b) => b.place).map((b) => {
+    const f = footprint(b.place!)
+    return b.place!.rotation === 180 ? { x: f.x, y: f.y - 85, w: f.w, h: f.h + 85 } : { x: f.x, y: f.y, w: f.w, h: f.h + 70 }
+  })
+  const doors = shape.openings.filter((o) => o.kind === 'door').map((o) => doorSwing(shape, o))
+  return [...beds, ...doors]
+}
+/**
+ * Where a room's name and caption go: the first corner (top left, bottom left, top right,
+ * bottom right) whose words cover no bed and no door's swing, at the largest size that fits
+ * the room's width and finds such a corner; failing that, the corner covering least.
+ */
+const names = computed(() => new Map(placed.value.map((room) => {
+  const shape = room.shape!
+  const blocks = obstacles(room)
+  const fits = Math.max(14, Math.min(nameSize.value, (shape.w - 48) / (Math.max(room.name.length, 1) * 0.6)))
+  const at = (size: number) => {
+    const width = Math.max(room.name.length * size * 0.6, (room.caption?.length ?? 0) * 24 * 0.56) + 16
+    const height = 16 + size + (room.caption ? 34 : 0) + 14
+    const left = 24 - 8; const right = shape.w - 24 - width + 8; const bottom = shape.h - height
+    const corners = [{ x: left, y: 0, end: false }, { x: left, y: bottom, end: false }, { x: right, y: 0, end: true }, { x: right, y: bottom, end: true }]
+    return corners.map((c) => ({ ...c, size, cover: blocks.reduce((sum, b) => sum + overlap({ x: c.x, y: c.y, w: width, h: height }, b), 0) }))
+  }
+  let best: ReturnType<typeof at>[number] | undefined
+  for (let size = fits; !best && size >= Math.min(fits, 20); size *= 0.85) best = at(size).find((c) => c.cover === 0)
+  best ??= at(fits).reduce((a, b) => (b.cover < a.cover ? b : a))
+  return [room.id, {
+    size: best.size, anchor: best.end ? 'end' : 'start',
+    x: shape.x + (best.end ? shape.w - 24 : 24), y: shape.y + best.y + 16 + best.size, captionY: shape.y + best.y + 16 + best.size + 34,
+  }] as const
+})))
+
 /** Wall pieces between openings, and the openings themselves, for one edge of a room. */
 function edgePath(shape: RoomShape, edge: Edge) {
   const horizontal = edge === 'n' || edge === 's'
@@ -131,8 +168,8 @@ const onKey = (e: KeyboardEvent, part: PlanPart, id: string, index?: number) => 
       >
         <rect class="floor" :x="room.shape!.x" :y="room.shape!.y" :width="room.shape!.w" :height="room.shape!.h" :fill="liftedId === room.id ? 'var(--ballpoint-soft)' : 'var(--raised)'" />
         <path v-for="e in EDGES" :key="e" :d="edgePath(room.shape!, e)" stroke="var(--ink)" :stroke-width="WALL" stroke-linecap="square" fill="none" />
-        <text :x="room.shape!.x + 24" :y="room.shape!.y + 16 + nameSize" :font-size="nameSize" font-weight="600" fill="var(--ink)">{{ room.name }}</text>
-        <text v-if="room.caption" :x="room.shape!.x + 24" :y="room.shape!.y + 80" font-size="24" fill="var(--muted)">{{ room.caption }}</text>
+        <text :x="names.get(room.id)!.x" :y="names.get(room.id)!.y" :text-anchor="names.get(room.id)!.anchor" :font-size="names.get(room.id)!.size" font-weight="600" fill="var(--ink)">{{ room.name }}</text>
+        <text v-if="room.caption" :x="names.get(room.id)!.x" :y="names.get(room.id)!.captionY" :text-anchor="names.get(room.id)!.anchor" font-size="24" fill="var(--muted)">{{ room.caption }}</text>
       </g>
       <g
         v-for="(o, i) in room.shape!.openings"

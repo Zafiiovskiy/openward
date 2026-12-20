@@ -95,8 +95,8 @@ export const plan = {
   /** The plan's rules: what makes a layout impossible, and what is worth a look. */
   rules: {
     outsideFloor: '{room} виходить за межі поверху.',
-    doorTooLong: '{room}: двері довші за стіну.',
-    windowTooLong: '{room}: вікно довше за стіну.',
+    doorTooLong: '{room}: двері виходять за край стіни.',
+    windowTooLong: '{room}: вікно виходить за край стіни.',
     bedOutsideRoom: '{bed} виходить за стіни.',
     bedsOverlap: '{room}: ліжка {a} і {b} накладаються.',
     roomsOverlap: '{a} і {b} накладаються.',
