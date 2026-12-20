@@ -113,7 +113,9 @@ export const ward: Translation<typeof uk> = {
     future: 'The status change cannot be in the future.',
     beforeAdmission: 'The status change cannot be earlier than the admission.',
     unknown: 'There is no such status.',
-    notAllowed: 'A stay cannot move from “{from}” to “{to}”.',
+    archived: 'The status “{label}” is archived: it can’t be chosen.',
+    notAllowed: 'A stay cannot move from “{from}” to “{to}”. It can move to: {allowed}.',
+    nothingAllowed: 'nowhere',
     stayEnded: 'The patient has already been discharged.',
   },
   admit: {

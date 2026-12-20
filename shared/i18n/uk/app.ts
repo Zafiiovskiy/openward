@@ -126,6 +126,7 @@ export const app = {
   errors: {
     generic: 'Щось пішло не так. Спробуйте ще раз або оновіть сторінку.',
     notFound: '{what} не знайдено.',
+    unknownId: 'Немає запису з ідентифікатором {id}.',
     forbidden: 'У вас немає доступу до цієї дії.',
     unauthorized: 'Увійдіть, щоб продовжити.',
     tooManyAttempts: 'Забагато спроб. Спробуйте за {minutes} хв.',

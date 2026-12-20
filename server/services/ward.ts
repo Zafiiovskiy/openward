@@ -10,7 +10,7 @@ import { floorOf, layoutIssues, placeBed } from '#shared/utils/plan'
 import type { Db } from '../db/client'
 import type { Actor } from './audit'
 import { audit } from './audit'
-import { AppError, ValidationError, applyPatch, notFound } from './errors'
+import { AppError, ValidationError, applyPatch, fullOrder, notFound } from './errors'
 
 /**
  * Setting up the ward: rooms, beds and the floor plan. Every change here is also an API call,
@@ -117,7 +117,8 @@ export async function setRoomArchived(db: Db, user: Actor, id: string, archived:
   return { message: t(archived ? 'plan.rooms.archived' : 'plan.rooms.restored', { room: room.name }) }
 }
 
-export async function reorderRooms(db: Db, user: Actor, ids: string[]) {
+export async function reorderRooms(db: Db, user: Actor, sent: string[]) {
+  const ids = fullOrder((await getWard(db)).rooms.map((r) => r.id as string), sent)
   await db.transaction().execute(async (trx) => {
     for (const [i, id] of ids.entries()) await trx.updateTable('rooms').set({ sort: i }).where('id', '=', id as RoomId).execute()
   })

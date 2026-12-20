@@ -5,7 +5,7 @@ import { createFieldInput } from '#shared/schemas/fields'
 import type { Db } from '../server/db/client'
 import { SYSTEM } from '../server/services/audit'
 import { createField, listFieldDefs, setFieldArchived, updateField } from '../server/services/fields'
-import { createStatus, listStatuses, updateStatus } from '../server/services/statuses'
+import { createStatus, listStatuses, reorderStatuses, updateStatus } from '../server/services/statuses'
 import { applyTemplate } from '../server/services/templates'
 import { freshDb } from './helpers'
 
@@ -100,6 +100,24 @@ describe('field definitions, statuses and templates', () => {
     expect(all.filter((s) => s.initial).map((s) => s.key)).toEqual(['waiting'])
     await expect(updateStatus(db, SYSTEM, extra.id, { initial: false })).rejects.toMatchObject({ code: 'initial_required' })
     expect((await updateStatus(db, SYSTEM, extra.id, { label: 'Чекає' })).status).toMatchObject({ label: 'Чекає', initial: true, next: ['treatment'] })
+    // The first status can't end the stay: that would leave the ward without one.
+    await expect(updateStatus(db, SYSTEM, extra.id, { endsStay: true })).rejects.toMatchObject({ code: 'initial_required', field: 'endsStay' })
+    // Making another status initial says what it took the place of.
+    const other = (await listStatuses(db)).find((s) => s.key === 'treatment')!
+    expect((await updateStatus(db, SYSTEM, other.id, { initial: true })).message).toContain('«Чекає» більше не початковий')
+    // A status that ends the stay keeps no next steps, and the reply says so.
+    const ending = (await listStatuses(db)).find((s) => s.endsStay)!
+    expect((await updateStatus(db, SYSTEM, ending.id, { next: ['treatment'] })).ignored).toMatchObject([{ field: 'next', code: 'ends_stay' }])
+  })
+
+  it('reorders by the ids sent and keeps every other one after them, each in its own place', async () => {
+    const before = (await listStatuses(db)).sort((a, b) => a.sort - b.sort)
+    const last = before.at(-1)!
+    await reorderStatuses(db, SYSTEM, [last.id])
+    const after = (await listStatuses(db)).sort((a, b) => a.sort - b.sort)
+    expect(after.map((s) => s.id)).toEqual([last.id, ...before.slice(0, -1).map((s) => s.id)])
+    expect(new Set(after.map((s) => s.sort)).size).toBe(after.length)
+    await expect(reorderStatuses(db, SYSTEM, ['sts_nope'])).rejects.toMatchObject({ errors: [{ code: 'unknown_id' }] })
   })
 })
 

@@ -81,16 +81,14 @@ async function remove(s: StayStatus) {
   }
 }
 
-/** Same as fields: "Вище" and "Нижче" in the row's menu move it one place among the active statuses. */
-async function move(s: StayStatus, by: -1 | 1) {
-  const ids = rows.value.filter((x) => !x.archived).map((x) => x.id as string)
-  const i = ids.indexOf(s.id)
-  const j = i + by
-  if (j < 0 || j >= ids.length) return
-  ;[ids[i], ids[j]] = [ids[j]!, ids[i]!]
+/** The active statuses in the order people drag them to (menus show them so); saved once a drag settles. */
+const order = ref<StayStatus[]>([])
+watch(() => rows.value.filter((x) => !x.archived), (list) => { order.value = list }, { immediate: true })
+const archived = computed(() => rows.value.filter((x) => x.archived))
+async function saveOrder(list: StayStatus[]) {
   problem.value = ''
   try {
-    const result = await $fetch<{ message: string }>('/api/statuses/order', { method: 'POST', body: { ids } })
+    const result = await $fetch<{ message: string }>('/api/statuses/order', { method: 'POST', body: { ids: list.map((x) => x.id) } })
     toast.success(result.message)
   } catch (error) {
     problem.value = apiErrors(error)[0]?.message ?? genericError()
@@ -106,23 +104,16 @@ const actions = (s: StayStatus): MenuItem[] => s.archived
     ]
   : [
       { label: t('common.change'), select: () => edit(s) },
-      { label: t('common.up'), select: () => move(s, -1) },
-      { label: t('common.down'), select: () => move(s, 1) },
       { label: t('common.archive'), danger: true, select: () => setArchived(s, true) },
     ]
 
-const marks = (s: StayStatus) => [
+/** What the status does: starts stays, ends them, or how the bed looks while it lasts. */
+const meaning = (s: StayStatus) => [
   s.initial && t('fields.statuses.initial'),
-  s.endsStay && t('fields.statuses.endsStay'),
-  s.archived && t('fields.statuses.archived'),
-].filter(Boolean).join(', ') || '—'
-const columns = computed(() => defineColumns<StayStatus>([
-  { key: 'label', label: t('common.status'), width: '260px' },
-  { key: 'look', label: t('fields.statuses.columns.look'), width: '220px', value: (s) => (s.endsStay ? t('fields.statuses.freed') : t(BED_LOOK_LABEL[s.look])) },
-  { key: 'next', label: t('fields.statuses.columns.next'), value: (s) => (s.next.length ? s.next.map(labelOf).join(', ') : '—'), class: 'truncate' },
-  { key: 'kind', label: t('fields.statuses.columns.marks'), width: '200px', value: marks },
-  { key: 'menu', label: t('common.actions'), width: '64px', srOnly: true, align: 'right' },
-]))
+  s.endsStay ? t('fields.statuses.freed') : t('fields.statuses.bedLooks', { look: t(BED_LOOK_LABEL[s.look]).toLowerCase() }),
+].filter(Boolean).join(' · ')
+/** What may follow it, in words; a status that ends the stay has nothing after it. */
+const after = (s: StayStatus) => (s.endsStay ? t('fields.statuses.endsStay') : s.next.length ? t('fields.statuses.nextList', { list: s.next.map(labelOf).join(', ') }) : t('fields.statuses.nextNone'))
 </script>
 
 <template>
@@ -133,14 +124,37 @@ const columns = computed(() => defineColumns<StayStatus>([
     <div class="flex flex-col gap-4">
       <p class="max-w-[70ch] text-muted">{{ t('fields.statuses.intro') }}</p>
       <UiAlert v-if="problem">{{ problem }}</UiAlert>
-      <UiDataTable :caption="t('fields.statuses.title')" :columns="columns" :rows="rows" :row-key="(s) => s.id" :row-class="(s) => (s.archived ? 'text-muted' : undefined)" min-width="860px">
-        <template #cell-label="{ row }">
-          <UiBadge :tone="row.tone">{{ row.label }}</UiBadge>
+      <UiSortableList v-model:items="order" :label="t('fields.statuses.orderLabel')" :item-key="(x) => x.id" :item-label="(x) => x.label" @reordered="saveOrder">
+        <template #default="{ item: x }">
+          <div class="flex min-w-0 flex-col gap-1 py-1.5 pl-1 md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.4fr)] md:items-center md:gap-6">
+            <button type="button" class="flex min-w-0 flex-col items-start gap-1 rounded-lg text-left" :aria-label="t('fields.statuses.editStatus', { label: x.label })" @click="edit(x)">
+              <UiBadge :tone="x.tone" class="max-w-full truncate" :title="x.label">{{ x.label }}</UiBadge>
+              <span class="truncate text-[13px] leading-[18px] text-muted">{{ x.key }}</span>
+            </button>
+            <span class="flex min-w-0 flex-col">
+              <span class="truncate text-[15px]" :title="meaning(x)">{{ meaning(x) }}</span>
+              <span class="truncate text-[13px] leading-[18px] text-muted" :title="after(x)">{{ after(x) }}</span>
+            </span>
+          </div>
         </template>
-        <template #cell-menu="{ row }">
-          <UiMenu :label="t('fields.statuses.rowActions', { label: row.label })" :items="actions(row)" />
+        <template #actions="{ item: x }">
+          <UiMenu :label="t('fields.statuses.rowActions', { label: x.label })" :items="actions(x)" />
         </template>
-      </UiDataTable>
+      </UiSortableList>
+
+      <section v-if="archived.length" aria-labelledby="statuses-archive" class="mt-4 flex flex-col gap-2">
+        <h2 id="statuses-archive" class="text-[17px] leading-6 font-semibold">{{ t('fields.statuses.archiveTitle') }}</h2>
+        <p class="text-[15px] text-muted">{{ t('fields.statuses.archiveText') }}</p>
+        <ul class="flex flex-col divide-y divide-line rounded-xl border border-line">
+          <li v-for="x in archived" :key="x.id" class="flex min-h-12 min-w-0 items-center gap-3 py-1 pr-1 pl-4">
+            <span class="flex min-w-0 flex-1 items-center gap-3 text-muted">
+              <UiBadge :tone="x.tone" class="max-w-full truncate opacity-70" :title="x.label">{{ x.label }}</UiBadge>
+              <span class="truncate text-[13px] leading-[18px]">{{ x.key }}</span>
+            </span>
+            <UiMenu :label="t('fields.statuses.rowActions', { label: x.label })" :items="actions(x)" />
+          </li>
+        </ul>
+      </section>
     </div>
     <SettingsStatusEditor v-model:open="editorOpen" :status="editing" :all="statuses.all.value" @saved="statuses.refresh()" />
   </AppPage>

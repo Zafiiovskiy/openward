@@ -86,8 +86,8 @@ export interface FieldDef {
 /** A field problem, for people and agents: which field, what code, why. */
 /** A problem with one field. `because`: the condition that made it required; `allowed`: the options to choose from. */
 export interface FieldError { field: string; code: string; message: string; because?: string; allowed?: { value: string; label: string }[] }
-/** A value sent but not stored, and why: the field is hidden by its condition, archived, or computed. */
-export interface IgnoredValue { field: string; code: 'hidden' | 'archived' | 'computed'; message: string }
+/** A value sent but not stored, and why: the field is hidden by its condition, archived, or computed; next steps on a status that ends the stay. */
+export interface IgnoredValue { field: string; code: 'hidden' | 'archived' | 'computed' | 'ends_stay'; message: string }
 
 /* ---------- stay statuses ---------- */
 

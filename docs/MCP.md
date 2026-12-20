@@ -28,7 +28,9 @@ The tools are the app's own actions: each calls the same service, with the same 
 - **A change sends only what changes.** `update_field`, `update_status`, `update_room`, `update_drug`, `update_patient`, `update_stay`: what you leave out stays as it is. Field values change only for the keys you send.
 - **Field values go by key, choices by option value** (`list_fields`). A key no field has is refused, so a typo never reads as saved. A value for a field that is hidden by its condition (a protocol when the diagnosis doesn't call for one), archived or computed is not stored; the reply lists it in `ignored`, with the reason. A field that becomes hidden is cleared.
 - **Replies:** every change answers with a `message` in the key's person's language, the ids it made (`id`, `patientId`, `admissionId`) and, where there is one, the record as saved (`field`, `status`, `fields`). Reads give field values raw (`fields`) and as people read them (`fieldsText`, without archived fields).
-- **Errors** come as `{ errors: [{ field, code, message }] }`, every problem at once. `required_when` says `because` (the condition that made the field required); `option` lists the `allowed` options.
+- **Ids and keys.** A record is addressed by its id (`update_status`, `archive_field`, `reorder_rooms`); a step or a value by its key (`next`, `change_stay_status`, field values, conditions).
+- **Order** (`reorder_rooms`, `reorder_fields`, `reorder_statuses`): the ids you send go first, in that order, and everything else follows as it was.
+- **Errors** come as `{ errors: [{ field, code, message }] }`, every problem at once. `required_when` says `because` (the condition that made the field required); `option` lists the `allowed` options; a status change that isn't allowed names the statuses the stay can move to.
 
 ## What a key can and can't do
 

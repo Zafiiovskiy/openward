@@ -124,6 +124,7 @@ export const app: Translation<typeof uk> = {
   errors: {
     generic: 'Something went wrong. Try again or refresh the page.',
     notFound: '{what} not found.',
+    unknownId: 'There is no record with the id {id}.',
     forbidden: 'You do not have access to this action.',
     unauthorized: 'Sign in to continue.',
     tooManyAttempts: 'Too many attempts. Try again in {minutes} min.',

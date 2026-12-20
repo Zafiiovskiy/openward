@@ -9,7 +9,7 @@ import { updateFieldInput, type createFieldInput, type fieldPatch } from '#share
 import type { Db } from '../db/client'
 import type { FieldDefsTable } from '../db/schema'
 import { audit } from './audit'
-import { AppError, ValidationError, applyPatch, notFound } from './errors'
+import { AppError, ValidationError, applyPatch, fullOrder, notFound } from './errors'
 
 const json = <T>(text: string | null, fallback: T): T => (text ? (JSON.parse(text) as T) : fallback)
 
@@ -184,7 +184,8 @@ export async function setFieldArchived(db: Db, user: Actor, id: string, archived
 }
 
 /** Change the order of one object's fields. */
-export async function reorderFields(db: Db, user: Actor, object: FieldObject, ids: string[]) {
+export async function reorderFields(db: Db, user: Actor, object: FieldObject, sent: string[]) {
+  const ids = fullOrder((await listFieldDefs(db, object)).sort((a, b) => a.sort - b.sort).map((d) => d.id as string), sent)
   await db.transaction().execute(async (trx) => {
     for (const [i, id] of ids.entries()) await trx.updateTable('field_defs').set({ sort: (i + 1) * 10 }).where('id', '=', id as FieldDefId).where('object', '=', object).execute()
   })

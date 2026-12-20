@@ -331,12 +331,17 @@ export async function changeStatus(db: Db, user: CurrentUser, admissionId: strin
   if (at && when.toISOString() < stay.admitted_at) throw new AppError(422, 'before_admission', t('ward.status.beforeAdmission'), 'at')
   const statuses = await listStatuses(db)
   const from = statuses.find((s) => s.id === stay.status_id)
-  const to = statuses.find((s) => s.key === key && !s.archived)
+  const to = statuses.find((s) => s.key === key)
   if (!to) throw new AppError(422, 'unknown_status', t('ward.status.unknown'), 'status')
-  if (from && !from.archived && !from.next.includes(to.key)) throw new AppError(422, 'transition_not_allowed', t('ward.status.notAllowed', { from: from.label, to: to.label }), 'status')
+  if (to.archived) throw new AppError(422, 'status_archived', t('ward.status.archived', { label: to.label }), 'status')
+  if (from && !from.archived && !from.next.includes(to.key)) {
+    const allowed = from.next.map((k) => statuses.find((s) => s.key === k && !s.archived)?.label).filter(Boolean).join(', ') || t('ward.status.nothingAllowed')
+    throw new AppError(422, 'transition_not_allowed', t('ward.status.notAllowed', { from: from.label, to: to.label, allowed }), 'status')
+  }
   await db.updateTable('admissions').set({ status_id: to.id, ...(to.endsStay ? { discharged_at: when.toISOString() } : {}) }).where('id', '=', stay.id).execute()
   await audit(db, { userId: user.id, action: 'status', object: 'patient', objectId: stay.patient_id, data: { admissionId: stay.id, from: from?.label ?? '—', to: to.label, ends: to.endsStay, ...(at ? { at: when.toISOString() } : {}) } })
-  return { message: to.endsStay ? `${to.label}: ${shortName(stay.last_name, stay.first_name)}` : `${shortName(stay.last_name, stay.first_name)}: ${to.label.toLowerCase()}` }
+  const next = to.endsStay ? [] : to.next.filter((k) => statuses.some((s) => s.key === k && !s.archived))
+  return { message: to.endsStay ? `${to.label}: ${shortName(stay.last_name, stay.first_name)}` : `${shortName(stay.last_name, stay.first_name)}: ${to.label.toLowerCase()}`, status: to.key, endsStay: to.endsStay, next }
 }
 
 /** Save part of the patient's record: name columns and/or some fields (one section of the page). */

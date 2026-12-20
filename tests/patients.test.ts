@@ -47,6 +47,14 @@ describe('patients', () => {
     await expect(updatePatient(db, nurse, admitted.patientId, { fields: { wieght: 1 } })).rejects.toMatchObject({ errors: [{ code: 'unknown_field' }] })
   })
 
+  it('a status change refuses archived statuses and says where the stay can go', async () => {
+    const [bed] = await freeBeds(db)
+    const { admissionId } = await admit(db, nurse, { ...person, bedId: bed!.id, historyNo: 'T-8' })
+    await expect(changeStatus(db, nurse, admissionId, 'treatment')).rejects.toMatchObject({ code: 'transition_not_allowed', message: expect.stringContaining('Можна:') })
+    const moved = await changeStatus(db, nurse, admissionId, 'isolation')
+    expect(moved).toMatchObject({ status: 'isolation', endsStay: false, next: expect.any(Array) })
+  })
+
   it('refuses a taken bed and someone already on the ward', async () => {
     const taken = await db.selectFrom('admissions').innerJoin('patients', 'patients.id', 'admissions.patient_id')
       .select(['admissions.bed_id', 'patients.history_no']).where('discharged_at', 'is', null).executeTakeFirstOrThrow()

@@ -41,3 +41,15 @@ export function applyPatch<S extends z.ZodObject>(full: S, current: Record<strin
   const changes = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined))
   return parseInput(full, { ...base, ...changes })
 }
+
+/**
+ * The whole order after a reorder, the same for rooms, fields and statuses: the ids sent, in that
+ * order, then every other one in its old order, so sending some never leaves two in one place.
+ * An id that isn't one of them is refused.
+ */
+export function fullOrder(current: string[], sent: string[]): string[] {
+  const unknown = sent.filter((id) => !current.includes(id))
+  if (unknown.length) throw new ValidationError(unknown.map((id) => ({ field: 'ids', code: 'unknown_id', message: t('app.errors.unknownId', { id }) })))
+  const first = [...new Set(sent)]
+  return [...first, ...current.filter((id) => !first.includes(id))]
+}

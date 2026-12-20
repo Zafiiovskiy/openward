@@ -1,13 +1,13 @@
 import { newId, type StatusId } from '#shared/ids'
 import { t } from '#shared/i18n'
 import type { Actor } from './audit'
-import type { BedLook, StatusBrief, StatusTone, StayStatus, Usage } from '#shared/fields/types'
+import type { BedLook, IgnoredValue, StatusBrief, StatusTone, StayStatus, Usage } from '#shared/fields/types'
 import type { z } from 'zod'
 import { updateStatusInput, type statusInput, type statusPatch } from '#shared/schemas/fields'
 import type { Db } from '../db/client'
 import type { StatusesTable } from '../db/schema'
 import { audit } from './audit'
-import { AppError, applyPatch, notFound } from './errors'
+import { AppError, applyPatch, fullOrder, notFound } from './errors'
 
 export function toStatus(row: StatusesTable): StayStatus {
   return {
@@ -50,8 +50,18 @@ async function checkNext(db: Db, next: string[], self: string) {
   return next.filter((k) => k !== self)
 }
 
-export async function createStatus(db: Db, user: Actor, input: Input): Promise<{ id: string; status: StayStatus; message: string }> {
+/** What a save did besides itself: the status that stopped being the first one, and `next` not kept on a status that ends the stay. */
+function sideEffects(input: { initial: boolean; endsStay: boolean }, sentNext: string[] | undefined, before: StayStatus | undefined) {
+  const notes: string[] = []
+  const ignored: IgnoredValue[] = []
+  if (input.initial && !input.endsStay && before) notes.push(t('fields.statuses.messages.initialMoved', { label: before.label }))
+  if (input.endsStay && sentNext?.length) ignored.push({ field: 'next', code: 'ends_stay', message: t('fields.statuses.ignoredNext') })
+  return { notes, ignored }
+}
+
+export async function createStatus(db: Db, user: Actor, input: Input): Promise<{ id: string; status: StayStatus; message: string; ignored: IgnoredValue[] }> {
   const all = await listStatuses(db)
+  const { notes, ignored } = sideEffects(input, input.next, input.initial ? all.find((s) => s.initial && !s.archived) : undefined)
   if (all.some((s) => s.key === input.key)) throw new AppError(409, 'key_taken', t('fields.statuses.errors.keyTaken'), 'key')
   const next = await checkNext(db, input.next, input.key)
   const id = newId('status')
@@ -63,16 +73,19 @@ export async function createStatus(db: Db, user: Actor, input: Input): Promise<{
     }).execute()
   })
   await audit(db, { userId: user.id, action: 'create', object: 'status', objectId: id, data: { key: input.key } })
-  return { id, status: toStatus(await db.selectFrom('statuses').selectAll().where('id', '=', id).executeTakeFirstOrThrow()), message: t('fields.statuses.messages.added', { label: input.label }) }
+  return { id, status: toStatus(await db.selectFrom('statuses').selectAll().where('id', '=', id).executeTakeFirstOrThrow()), message: [t('fields.statuses.messages.added', { label: input.label }), ...notes].join(' '), ignored }
 }
 
 /** Change a status: only what the patch sends; the rest stays. */
-export async function updateStatus(db: Db, user: Actor, id: string, patch: StatusPatch): Promise<{ status: StayStatus; message: string }> {
+export async function updateStatus(db: Db, user: Actor, id: string, patch: StatusPatch): Promise<{ status: StayStatus; message: string; ignored: IgnoredValue[] }> {
   const row = await db.selectFrom('statuses').selectAll().where('id', '=', id as StatusId).executeTakeFirst()
   if (!row) throw notFound(t('fields.nouns.status'))
   const current = toStatus(row)
   const input = applyPatch(updateStatusInput, { ...current }, patch)
   if (current.initial && !input.initial) throw new AppError(422, 'initial_required', t('fields.statuses.errors.initialRequired'), 'initial')
+  // The first status of every stay can't end it: that would leave the ward without one.
+  if (current.initial && input.endsStay) throw new AppError(422, 'initial_required', t('fields.statuses.errors.initialEnds'), 'endsStay')
+  const { notes, ignored } = sideEffects(input, patch.next, input.initial && !current.initial ? (await listStatuses(db)).find((s) => s.initial && !s.archived) : undefined)
   if (input.endsStay !== current.endsStay) {
     const open = await db.selectFrom('admissions').select('id').where('status_id', '=', current.id).where('discharged_at', 'is', null).executeTakeFirst()
     if (open) throw new AppError(409, 'status_in_use', t('fields.statuses.errors.inUse'), 'endsStay')
@@ -86,7 +99,7 @@ export async function updateStatus(db: Db, user: Actor, id: string, patch: Statu
     }).where('id', '=', current.id).execute()
   })
   await audit(db, { userId: user.id, action: 'update', object: 'status', objectId: current.id, data: { key: current.key } })
-  return { status: toStatus(await db.selectFrom('statuses').selectAll().where('id', '=', current.id).executeTakeFirstOrThrow()), message: t('fields.statuses.messages.saved', { label: input.label }) }
+  return { status: toStatus(await db.selectFrom('statuses').selectAll().where('id', '=', current.id).executeTakeFirstOrThrow()), message: [t('fields.statuses.messages.saved', { label: input.label }), ...notes].join(' '), ignored }
 }
 
 export async function setStatusArchived(db: Db, user: Actor, id: string, archived: boolean) {
@@ -100,7 +113,10 @@ export async function setStatusArchived(db: Db, user: Actor, id: string, archive
   }
   await db.updateTable('statuses').set({ archived_at: archived ? new Date().toISOString() : null }).where('id', '=', s.id).execute()
   await audit(db, { userId: user.id, action: archived ? 'archive' : 'restore', object: 'status', objectId: s.id, data: { key: s.key } })
-  return { message: t(archived ? 'fields.statuses.messages.archived' : 'fields.statuses.messages.restored') }
+  // Other statuses keep its key in their next steps, so bringing it back restores the way in; while archived it isn't offered.
+  const leading = (await listStatuses(db)).filter((x) => !x.archived && x.next.includes(s.key)).map((x) => x.label)
+  const steps = leading.length ? t(archived ? 'fields.statuses.messages.noLongerStep' : 'fields.statuses.messages.stepAgain', { list: leading.join(', ') }) : ''
+  return { message: [t(archived ? 'fields.statuses.messages.archived' : 'fields.statuses.messages.restored'), steps].filter(Boolean).join(' ') }
 }
 
 /** Stays that had this status (ever, and now), and statuses that lead to it. */
@@ -139,7 +155,8 @@ export async function deleteStatus(db: Db, user: Actor, id: string) {
 }
 
 /** Set the order statuses appear in (menus, Settings › Статуси) by their ids; archived ones keep their place after. */
-export async function reorderStatuses(db: Db, user: Actor, ids: string[]) {
+export async function reorderStatuses(db: Db, user: Actor, sent: string[]) {
+  const ids = fullOrder((await listStatuses(db)).sort((a, b) => a.sort - b.sort).map((s) => s.id as string), sent)
   await db.transaction().execute(async (trx) => {
     for (const [i, id] of ids.entries()) await trx.updateTable('statuses').set({ sort: (i + 1) * 10 }).where('id', '=', id as StatusId).where('object', '=', 'admission').execute()
   })
