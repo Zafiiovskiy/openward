@@ -14,6 +14,7 @@ const { station } = defineProps<{ station: ThisStation }>()
 const emit = defineEmits<{ password: [] }>()
 const route = useRoute()
 const auth = useAuth()
+const toast = useToast()
 
 const people = ref<StationUser[]>([])
 const chosen = ref<StationUser | null>(null)
@@ -49,6 +50,7 @@ async function signIn() {
   try {
     await $fetch('/api/station/sign-in', { method: 'POST', body: { userId: chosen.value.id, pin: pin.value } })
     await auth.refresh()
+    toast.success(t('app.switchUser.done', { name: displayName(auth.user.value?.name ?? chosen.value.name) }))
     const next = typeof route.query['next'] === 'string' && route.query['next'].startsWith('/') ? route.query['next'] : '/beds'
     await navigateTo(next)
   } catch (failure) {

@@ -20,6 +20,7 @@ export const app = {
     signOut: 'Вийти',
     continue: 'Продовжити',
     signIn: 'Увійти',
+    done: 'Ви увійшли як {name}',
   },
   newPin: {
     title: 'Новий PIN',

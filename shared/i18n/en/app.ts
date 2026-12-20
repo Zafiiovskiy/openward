@@ -22,6 +22,7 @@ export const app: Translation<typeof uk> = {
     signOut: 'Sign out',
     continue: 'Continue',
     signIn: 'Sign in',
+    done: 'Signed in as {name}',
   },
   newPin: {
     title: 'New PIN',

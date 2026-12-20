@@ -13,6 +13,7 @@ import type { StationUser } from '#shared/types/auth'
 const open = defineModel<boolean>('open', { required: true })
 const { locked = false } = defineProps<{ locked?: boolean }>()
 const auth = useAuth()
+const toast = useToast()
 const route = useRoute()
 
 const people = ref<StationUser[]>([])
@@ -60,6 +61,8 @@ async function signIn() {
     await $fetch('/api/auth/switch', { method: 'POST', body: { userId: chosen.value.id, pin: pin.value } })
     await auth.refresh()
     open.value = false
+    // The page looks the same for the next person: say plainly who is signed in now.
+    toast.success(t('app.switchUser.done', { name: displayName(auth.user.value?.name ?? chosen.value.name) }))
     // The new person may not be allowed on this page; otherwise reload its data as them.
     if (route.meta.can && !auth.can(route.meta.can)) await navigateTo('/beds')
     else await refreshNuxtData()
