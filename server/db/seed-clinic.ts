@@ -15,7 +15,7 @@ import { createRoom, renameWard, saveLayout, suggestLayout } from '../services/w
  * A lean demo for a children's oncology ward in Ukraine, to show a clinic how OpenWard would
  * work for them before it is installed on their own server: six rooms, seven patients, the
  * supportive-care drugs nurses write off every day, a few days of journal, and two people to
- * sign in as (a head nurse and a doctor) plus an administrator. Every name and number is made
+ * sign in as (a head nurse and a doctor) plus an administrator (PIN 1111). Every name and number is made
  * up. Passwords come from the environment, never from the code: this one runs on the internet.
  */
 const ROOMS: { name: string; kind: RoomKind; beds: number }[] = [
@@ -71,7 +71,8 @@ export async function seedClinicDemo(db: Db, passwords: { people: string; admin:
     }).execute()
     return toCurrentUser(await db.selectFrom('users').selectAll().where('id', '=', id).executeTakeFirstOrThrow())
   }
-  const admin = await person('Адміністратор демо', 'admin', 'admin', null, await hashSecret(passwords.admin))
+  // The administrator signs too (receiving stock, recounts), so it has a PIN like everyone else.
+  const admin = await person('Адміністратор демо', 'admin', 'admin', '1111', await hashSecret(passwords.admin))
   const head = await person('Коваль Наталія Іванівна', 'starsha', 'head_nurse', '1111')
   const doctor = await person('Гончар Віра Степанівна', 'likar', 'doctor', '2222')
 
